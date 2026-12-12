@@ -46,12 +46,15 @@ const normal = (t: string) => t.normalize('NFKC').replace(/[ً-ٰٟـ]/g, '').re
   .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const ONLY = new Set(['شكرا', 'you', 'bye', 'thank you']);
 const isFake = (t: string) => { const n = normal(t); return !n || ONLY.has(n) || HALLUCINATIONS.some((h) => n.includes(normal(h))); };
-export function cleanTranscript(segments: { text?: string; no_speech_prob?: number; avg_logprob?: number }[], text: string) {
+export function cleanTranscript(segments: { text?: string; no_speech_prob?: number; avg_logprob?: number; compression_ratio?: number }[], text: string) {
   const fake = isFake;
   if (!segments.length) return fake(text) ? '' : text;
+  // background voices, room noise and far-away talk come back as low-certainty or mostly-silent segments; loops
+  // ("the the the…") as a high compression ratio. Only clear speech near the microphone is kept.
   return segments
-    .filter((s) => !(typeof s.no_speech_prob === 'number' && s.no_speech_prob > 0.6 && (s.avg_logprob ?? 0) < -0.7))
-    .filter((s) => !(typeof s.avg_logprob === 'number' && s.avg_logprob < -1.2))
+    .filter((s) => !(typeof s.no_speech_prob === 'number' && s.no_speech_prob > 0.5 && (s.avg_logprob ?? 0) < -0.6))
+    .filter((s) => !(typeof s.avg_logprob === 'number' && s.avg_logprob < -1.0))
+    .filter((s) => !(typeof s.compression_ratio === 'number' && s.compression_ratio > 2.4))
     .map((s) => String(s.text ?? '').trim())
     .filter((t) => t && !fake(t))
     .join(' ').trim();

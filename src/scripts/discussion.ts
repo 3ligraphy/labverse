@@ -20,7 +20,7 @@ type AudioDraft = { group: number; blob: Blob; language: string; id: string; tar
 type Suggestion = { value: number | null; reasoning: string; evidence: string };
 type View = 'sessions' | 'schedule' | 'setup';
 type Phase = 'live' | 'waiting' | 'finished';
-type Tab = 'talk' | 'project' | 'marks' | 'report';
+type Tab = 'talk' | 'project' | 'marks' | 'report' | 'upload';
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -252,6 +252,7 @@ export function initDiscussion() {
     root.querySelectorAll<HTMLElement>('[data-ws-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.wsTab === next)));
     if (next === 'project') void refreshProject();
     if (next === 'report') renderReport();
+    if (next === 'upload') void loadUploads().catch(report);
   }
   root.querySelectorAll<HTMLElement>('[data-ws-tab]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.wsTab as Tab)));
   body.dataset.tab = 'talk';
@@ -482,8 +483,8 @@ export function initDiscussion() {
 
   async function loadSession(n: number) {
     if (n === group) ensureLive();
-    const latest = await discussionRequest<{ session: Discussion | null; joined?: string[] }>(groupURL(n));
-    if (group === n) { joined = latest.joined ?? []; acceptSession(latest.session); }
+    const latest = await discussionRequest<{ session: Discussion | null; joined?: string[]; presence?: Presence[] }>(groupURL(n));
+    if (group === n) { joined = latest.joined ?? []; presence = latest.presence ?? []; acceptSession(latest.session); renderPresence(); if (tab === 'upload') void loadUploads().catch(() => {}); }
   }
 
   /* --------------------------------------------------------------- timing */
@@ -870,6 +871,13 @@ export function initDiscussion() {
           a.scrollTop = a.scrollHeight;
         }
         partBase.set(i, fresh);
+        // the assistant's cleaned version: only the TA–student exchange, with a summary
+        const box = row.querySelector<HTMLElement>('[data-clean]')!;
+        const cl = (part as { clean?: { text: string; summary: string; at: string; removed?: number } } | undefined)?.clean;
+        box.hidden = !cl && !fresh.trim();
+        row.querySelector('[data-clean-sum]')!.textContent = cl?.summary ?? (data?.ai ? 'The cleaned transcript appears here while you record (about every 45 seconds), or press Clean now.' : '');
+        row.querySelector('[data-clean-text]')!.textContent = cl?.text ?? '';
+        row.querySelector('[data-clean-meta]')!.textContent = cl ? `updated ${new Date(cl.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${cl.removed ? ` · ${cl.removed} off-topic passage${cl.removed === 1 ? '' : 's'} removed` : ''}` : '';
         if (document.activeElement !== c && c.value !== (part?.comment ?? '')) c.value = part?.comment ?? '';
       }
       row.dataset.state = num.dataset.dirty ? 'pending' : saved ? 'saved' : 'empty';
@@ -962,6 +970,108 @@ export function initDiscussion() {
     });
   }
 
+  /* ------------------------------------------- where the other TAs stand */
+  type Presence = { email: string; name: string; page: number; member: string; question: string; at: string };
+  let presence: Presence[] = [];
+  const presenceBox = h('div', { class: 'dz-presence', hidden: true, 'aria-live': 'polite' });
+  askBar.after(presenceBox);
+  let presenceSent = '';
+  let presenceAt = 0;
+  /** tells the other TAs on this group where this TA is: the component, the student, the question */
+  function sendPresence(force = false) {
+    if (!group || !session) return;
+    const body = { action: 'presence', page, member: rubric()[page] && isIndividual(page) ? member : '', question: askInput.value.trim().slice(0, 300) };
+    const k = JSON.stringify([group, body]);
+    if (!force && k === presenceSent && Date.now() - presenceAt < 20000) return;
+    presenceSent = k;
+    presenceAt = Date.now();
+    void send(body, group).catch(() => { presenceSent = ''; });
+  }
+  window.setInterval(() => { if (!document.hidden) sendPresence(true); }, 20000);
+  function renderPresence() {
+    presenceBox.hidden = !presence.length || !session;
+    presenceBox.replaceChildren(...presence.map((p) => {
+      const c = rubric()[p.page];
+      const same = p.page === page;
+      return h('span', { class: 'dz-pres', 'data-same': same ? 'true' : undefined, title: `${p.email} · updated ${new Date(p.at).toLocaleTimeString()}` },
+        h('b', { text: p.name }), ` on ${c ? `${p.page + 1}. ${c.label}` : 'the group'}`,
+        p.member ? h('span', { class: 'dz-pres-who', text: `asking ${firstName(p.member)}` }) : null,
+        p.question ? h('q', { text: p.question.slice(0, 90) }) : null,
+        !same && c ? h('button', { class: 'dz-link', type: 'button', text: 'Go there', onclick: () => goTo(p.page) }) : null);
+    }));
+    // a small marker on the component another TA is on
+    get('marks').querySelectorAll<HTMLElement>('[data-mark]').forEach((row) => {
+      const here = presence.filter((p) => String(p.page) === row.dataset.mark).map((p) => p.name);
+      if (here.length) row.dataset.others = here.join(', '); else delete row.dataset.others;
+    });
+  }
+
+  /* ------------------------------------------- submission uploaded by staff */
+  type UploadRow = { id: string; name: string; size: number; by: string; at: string; files?: string[]; readFiles: number; hasText: boolean; error?: string;
+    analysis?: { summary: string; features: string[]; stack: string[]; structure: string; quality: string; aiSignals: string[]; questions: string[] } | null };
+  let upFolder = '';
+  const upList = get('up-list');
+  const upBusy = new Map<string, string>(); // local file name → progress text
+  const size = (b: number) => b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`;
+  async function loadUploads() {
+    if (!group) return;
+    const n = group;
+    const r = await send<{ folder: string; uploads: UploadRow[] }>({ action: 'uploads' }, n);
+    if (n !== group) return;
+    upFolder = r.folder;
+    renderUploads(r.uploads);
+  }
+  function renderUploads(list: UploadRow[]) {
+    const busy = [...upBusy.entries()].map(([name, state]) => h('li', 'dz-up dz-up-busy', h('strong', { text: name }), h('span', { text: state })));
+    upList.replaceChildren(...busy, ...[...list].reverse().map((u) => {
+      const a = u.analysis;
+      const sec = (title: string, items: string[]) => items.length ? h('div', 'dz-up-sec', h('h4', { text: title }), h('ul', {}, ...items.map((t) => h('li', { text: t })))) : null;
+      return h('li', 'dz-up',
+        h('div', 'dz-up-head', h('strong', { text: u.name }), h('span', { class: 'dz-up-meta', text: `${size(u.size)} · ${u.by} · ${new Date(u.at).toLocaleString()}${u.files?.length ? ` · ${u.files.length} files` : ''}` }),
+          h('span', 'dz-row',
+            h('button', { class: 'dz-link', type: 'button', text: 'Analyse again', onclick: () => run(async () => { upBusy.set(u.name, 'Analysing…'); renderUploads(list); try { await send({ action: 'upload-analyze', id: u.id }, group); } finally { upBusy.delete(u.name); } await loadUploads(); }) }),
+            h('button', { class: 'dz-link', type: 'button', text: 'Remove', onclick: () => run(async () => { await send({ action: 'upload-remove', id: u.id }, group); await loadUploads(); }) }))),
+        u.error ? h('p', { class: 'dz-up-err', text: u.error }) : null,
+        a ? h('div', 'dz-up-body',
+          h('p', { text: a.summary }),
+          a.structure ? h('p', {}, h('b', { text: 'Structure: ' }), a.structure) : null,
+          a.quality ? h('p', {}, h('b', { text: 'Quality: ' }), a.quality) : null,
+          sec('Features', a.features), sec('Stack', a.stack), sec('Signs of AI-generated code', a.aiSignals), sec('Questions to ask', a.questions))
+          : !u.error ? h('p', { class: 'dz-hint', text: data?.ai ? 'Not analysed yet.' : 'Stored. The assistant is not configured, so it was not analysed.' }) : null);
+    }));
+    if (!list.length && !busy.length) upList.append(h('li', 'dz-up-empty', h('span', { text: 'No files uploaded for this group yet.' })));
+  }
+  async function uploadFiles(files: File[]) {
+    if (!group || !files.length) return;
+    if (!upFolder) await loadUploads();
+    const n = group;
+    const { upload } = await import('@vercel/blob/client');
+    await Promise.all(files.map(async (file) => {
+      upBusy.set(file.name, 'Uploading… 0%');
+      renderUploads([]);
+      try {
+        const safe = file.name.replace(/[^\w.\-]+/g, '_').slice(-120);
+        const blob = await upload(`${upFolder}/${safe}`, file, {
+          access: 'public', handleUploadUrl: '/api/discussion-upload', multipart: file.size > 8 * 1024 * 1024,
+          clientPayload: JSON.stringify({ module, group: n }), contentType: file.type || undefined,
+          onUploadProgress: ({ percentage }) => { upBusy.set(file.name, `Uploading… ${Math.round(percentage)}%`); void loadUploads().catch(() => {}); },
+        });
+        upBusy.set(file.name, 'Reading and analysing… this can take a minute for a big project');
+        void loadUploads().catch(() => {});
+        await send({ action: 'upload-add', url: blob.url, pathname: blob.pathname, name: file.name }, n);
+      } finally {
+        upBusy.delete(file.name);
+      }
+    }));
+    if (n === group) await loadUploads();
+  }
+  const upInput = get<HTMLInputElement>('up-input');
+  upInput.addEventListener('change', () => { const f = [...(upInput.files ?? [])]; upInput.value = ''; run(() => uploadFiles(f)); });
+  const upDrop = get('up-drop');
+  upDrop.addEventListener('dragover', (e) => { e.preventDefault(); upDrop.dataset.over = 'true'; });
+  upDrop.addEventListener('dragleave', () => { delete upDrop.dataset.over; });
+  upDrop.addEventListener('drop', (e) => { e.preventDefault(); delete upDrop.dataset.over; run(() => uploadFiles([...(e.dataTransfer?.files ?? [])])); });
+
   /* --------------------------------------------- realtime (WebSocket) */
   // the server says "changed" the moment anything in this group is saved (either microphone, marks, the stage):
   // the page reloads the group at once. Without WebSockets (local dev) the 4-second poll still runs.
@@ -1002,6 +1112,7 @@ export function initDiscussion() {
     stageTimer = window.setTimeout(() => {
       if (!session || session.status !== 'live' || !rubric()[page]) return;
       const box = get('marks').querySelector<HTMLTextAreaElement>(`[data-mark="${page}"] [data-answer]`);
+      sendPresence();
       const question = (askInput.value.trim() || ((box?.value ?? '').split('\n').reverse().find((l) => /^Q:/i.test(l.trim()))?.trim().replace(/^Q:\s*/i, '') ?? '')).slice(0, 600);
       renderAsk();
       const body = { action: 'stage', index: page, member: isIndividual(page) ? member : '', question, rec: recording && recordTarget === page ? recordKind : '' };
@@ -1315,7 +1426,12 @@ export function initDiscussion() {
           onclick: () => { if (num.disabled) return; num.value = range.value = String(v); num.dataset.dirty = 'true'; paintRange(range); queueMark(i, row); } });
       })),
       h('div', 'dz-part-body',
-        h('div', 'dz-part-f', h('div', 'dz-part-l', h('span', { text: 'Questions and answers · live from both microphones' })), answer),
+        h('div', 'dz-part-f', h('div', 'dz-part-l', h('span', { text: 'Questions and answers · live from both microphones' })), answer,
+          h('div', { class: 'dz-clean', 'data-clean': '', hidden: true },
+            h('div', 'dz-clean-head', h('strong', { text: 'Clean transcript' }), h('span', { class: 'dz-clean-meta', 'data-clean-meta': '' }),
+              h('button', { class: 'dz-link', type: 'button', text: 'Clean now', onclick: () => run(async () => { await send({ action: 'clean-part', index: i }, group); await loadSession(group); }) })),
+            h('p', { class: 'dz-clean-sum', 'data-clean-sum': '' }),
+            h('div', { class: 'dz-clean-text', 'data-clean-text': '', dir: 'auto' }))),
         h('div', 'dz-part-f', h('div', 'dz-part-l', h('span', { text: 'Your comment' }), h('span', { class: 'dz-save', 'data-part-state': '' })), comment)),
       h('div', 'dz-page-foot',
         h('button', { type: 'button', class: 'dz-page-turn', 'data-page-prev': '', onclick: () => flip(-1) }, h('span', { text: '← Previous' }), h('small', {})),

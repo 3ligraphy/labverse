@@ -145,6 +145,7 @@ const asHref = (ta: string | null) => `/admin/discussion?module=${encodeURICompo
               <div class="dz-seg" role="tablist" aria-label="Workspace">
                 <button type="button" role="tab" data-ws-tab="talk" aria-selected="true" aria-controls="dz-talk">Discussion</button>
                 <button type="button" role="tab" data-ws-tab="project" aria-selected="false" aria-controls="dz-project">Project</button>
+                <button type="button" role="tab" data-ws-tab="upload" aria-selected="false" aria-controls="dz-upload">Submission</button>
                 <button type="button" role="tab" data-ws-tab="report" aria-selected="false" aria-controls="dz-report">Report</button>
                 <button type="button" role="tab" data-ws-tab="marks" aria-selected="false" aria-controls="dz-marks" class="dz-seg-marks">Summary</button>
               </div>
@@ -217,6 +218,17 @@ const asHref = (ta: string | null) => `/admin/discussion?module=${encodeURICompo
               <div class="dz-pane dz-pane-project" id="dz-project" data-ws-pane="project" role="tabpanel">
                 <div class="dz-sub"><h3>Submitted project</h3><button type="button" class="dz-link" data-project-refresh hidden>Refresh</button></div>
                 <div class="mk-proj" data-project-panel></div>
+              </div>
+
+              <div class="dz-pane dz-pane-upload" id="dz-upload" data-ws-pane="upload" role="tabpanel">
+                <div class="dz-sub"><h3>Submission uploaded by staff</h3></div>
+                <p class="dz-hint">Upload the group's project for them (a .zip of the code, a PDF report, or source files). Any size: files go straight to storage. Each file is read and analysed, and the analysis feeds every AI action in this discussion.</p>
+                <label class="dz-drop" data-up-drop>
+                  <input type="file" multiple data-up-input hidden />
+                  <strong>Choose files or drop them here</strong>
+                  <span>.zip · .pdf · source files · no size limit</span>
+                </label>
+                <ul class="dz-uploads" data-up-list></ul>
               </div>
             </section>
 

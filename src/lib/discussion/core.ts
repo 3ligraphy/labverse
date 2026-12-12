@@ -179,7 +179,10 @@ export function projectStarts(slots: Slot[], state: Map<number, { startedAt?: st
   return out;
 }
 /** voice: speech-timing signals of the answer clips recorded into this component (approximate) */
-export type Part = { answer: string; comment: string; by: string; at: string; voice?: VoiceSummary };
+export type Part = { answer: string; comment: string; by: string; at: string; voice?: VoiceSummary;
+  /** the transcript cleaned by the assistant: only the TA–student exchange, "TA:"/"Student:" lines, with a summary.
+   *  rawLen: how much of `answer` it covers (newer speech is shown after it until the next clean) */
+  clean?: { text: string; summary: string; at: string; rawLen: number; removed?: number } };
 /** A recorded clip. `index`/`kind`: the component and side (question or answer) it was recorded into, when known. */
 export type Clip = { id: string; at: string; index?: number; kind?: 'q' | 'a'; voice?: VoiceMetrics; /** which microphone: the TA's laptop (default) or the students' screen */ source?: 'ta' | 'student' };
 

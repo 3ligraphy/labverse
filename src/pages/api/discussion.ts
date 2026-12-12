@@ -11,6 +11,13 @@ import { submissionCode } from '@/lib/discussion/evidence';
 import { appendLog, compactDay, diffSlots, editSlot, insertSlot, moveGroup, placeGroup, setBreak, shiftFrom, undoChange, unbook, type LogEntry, type RunStates, type ScheduleLog } from '@/lib/discussion/schedule';
 import { syncSoon } from '@/lib/discussion/onedrive';
 import { pulse } from '@/lib/discussion/live';
+import { ANALYSIS_TASK, analysisFrom, readUpload, uploadFolder, type Upload } from '@/lib/discussion/uploads';
+import { del, head } from '@vercel/blob';
+import { blobToken } from '@/lib/project-files/server';
+
+/** where each TA on a group stands (component, student, question), shown to the other TAs; stale after 45 s */
+type Presence = Record<string, { name: string; page: number; member: string; question: string; at: string }>;
+const PRESENCE_MS = 45_000;
 import { waitUntil } from '@vercel/functions';
 
 export const prerender = false;
@@ -145,6 +152,26 @@ function realMembers(ids: string[], names: Record<string, string>): string[] {
 const withRealMembers = (config: Config, names: Record<string, string>): Config =>
   ({ ...config, teams: config.teams.map((t) => t.members ? { ...t, members: realMembers(t.members, names) } : t) });
 
+const CLEAN_TASK = 'Clean a raw speech-to-text transcript of ONE part of an oral project discussion between a TA and students (Egyptian Arabic mixed with English technical terms). Keep ONLY the exchange between the TA and the students about the project and the question asked: the TA\'s questions and the students\' answers. Remove background talk, other people\'s conversations, off-topic chatter, greetings, filler words, false starts, repeated phrases and recognition garbage. Fix obvious recognition errors of technical terms (write them in Latin letters). Do not translate: keep the students\' own words and language. Do not invent anything. Return JSON {clean, summary, removed}. clean: the cleaned exchange, one turn per line, each line starting with "TA: " or "Student: " (use "Q: " lines in the input as TA turns). summary: 2 or 3 sentences in English on what the students explained and how well. removed: how many off-topic or background passages you dropped (integer).';
+const CLEAN_EVERY_MS = 45_000;
+/** Cleans one component's transcript with the assistant and saves it on the part. */
+async function cleanPart(store: Store, sessionKey: string, index: number, label: string) {
+  const session = await store.getGroupData<Session>(sessionKey);
+  const raw = session?.parts?.[index]?.answer ?? '';
+  if (!raw.trim() || !analysisAvailable()) return null;
+  const result = await advise(CLEAN_TASK, { component: label, rawTranscript: raw.slice(-7000) }, { maxTokens: 2500, timeoutMs: 30000 });
+  const clean = typeof result?.clean === 'string' ? result.clean.trim().slice(0, 8000) : '';
+  if (!clean && !result?.summary) return null;
+  const value = { text: clean, summary: typeof result?.summary === 'string' ? result.summary.slice(0, 800) : '', at: new Date().toISOString(), rawLen: raw.length, removed: Number.isInteger(result?.removed) ? result!.removed as number : undefined };
+  await store.updateGroupData<Session>(sessionKey, (v) => {
+    const s = v as Session;
+    const part = s.parts?.[index];
+    if (!part) return s;
+    return { ...s, revision: s.revision + 1, parts: { ...s.parts, [index]: { ...part, clean: value } } };
+  });
+  return value;
+}
+
 /**
  * Transcribes a saved clip and merges it into its component's answer. The TA laptop and the students' screen record
  * at the same time; mergeLive keeps the better transcription where their clips overlap.
@@ -174,6 +201,16 @@ async function transcribeInto(store: Store, sessionKey: string, id: string, lang
     next.parts = { ...s.parts, [target]: { answer: result.answer, comment: old?.comment ?? '', by: old?.by ?? (source === 'student' ? 'Students’ screen' : ''), at: new Date().toISOString(), ...(pv ? { voice: pv } : old?.voice ? { voice: old.voice } : {}) } };
     return next;
   });
+  // the cleaned transcript follows the live one, at most every 45 s per component (one AI call)
+  const after = await store.getGroupData<Session>(sessionKey);
+  const ti = index ?? after?.clips.find((c) => c.id === id)?.index;
+  const part = ti !== undefined ? after?.parts?.[ti] : undefined;
+  if (merged && ti !== undefined && part && (!part.clean || Date.now() - Date.parse(part.clean.at) > CLEAN_EVERY_MS)) {
+    const m = /^discussion:v1:(.+):group:(\d+)$/.exec(sessionKey);
+    const module = m?.[1] ?? '';
+    const g = Number(m?.[2] ?? 0);
+    waitUntil(cleanPart(store, sessionKey, ti, `component ${ti + 1}`).then((c) => (c && module ? pulse(store, module, g) : undefined)).catch((e) => console.warn('[discussion] transcript clean failed', e instanceof Error ? e.message : e)));
+  }
   return { transcript, voice, merged };
 }
 /** recognition certainty of one clip, 0–100 (from Whisper's mean log-probability) */
@@ -262,7 +299,10 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
       const slot = config.slots.find((s) => s.group === team.number);
       const st = stageData?.stage;
       const c = st && session?.status === 'live' ? config.rubric[st.index] : undefined;
-      const answer = c ? session?.parts?.[st!.index]?.answer ?? '' : '';
+      const part = c ? session?.parts?.[st!.index] : undefined;
+      const raw = part?.answer ?? '';
+      // the cleaned exchange, then the speech that arrived after the last clean
+      const answer = part?.clean?.text ? `${part.clean.text}\n${raw.slice(part.clean.rawLen)}`.trim() : raw;
       return json({
         now: new Date().toISOString(), you: id, group: team.number,
         members: shown.map((m) => ({ id: m, name: names[m] ?? '', joined: Boolean(stageData?.joined?.[m]), absent: Boolean(session?.absent?.includes(m)) })),
@@ -321,8 +361,11 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
             headers: { 'content-type': audio.mime, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' },
           });
         }
-        const joined = Object.keys((await store.getGroupData<StageData>(`${key}:stage:${group}`))?.joined ?? {});
-        return json({ session: session && role !== 'admin' ? { ...session, clips: [] } : session, joined });
+        const [stageData, presence] = await Promise.all([store.getGroupData<StageData>(`${key}:stage:${group}`), store.getGroupData<Presence>(`${key}:presence:${group}`)]);
+        const joined = Object.keys(stageData?.joined ?? {});
+        const me = (a.user?.email ?? '').toLowerCase();
+        const others = Object.entries(presence ?? {}).filter(([email, p]) => email !== me && Date.now() - Date.parse(p.at) < PRESENCE_MS).map(([email, p]) => ({ email, ...p }));
+        return json({ session: session && role !== 'admin' ? { ...session, clips: [] } : session, joined, presence: others });
       }
       const sessions = await store.listGroupData<Pick<Session, 'group' | 'status' | 'by' | 'at' | 'scores' | 'startedAt' | 'endedAt' | 'plannedMinutes' | 'lateReason' | 'aiShare' | 'explainPenalty' | 'memberScores' | 'memberAi' | 'absent'>>(
         config.teams.map((t) => `${key}:group:${t.number}`), ['group', 'status', 'by', 'at', 'scores', 'startedAt', 'endedAt', 'plannedMinutes', 'lateReason', 'aiShare', 'explainPenalty', 'memberScores', 'memberAi', 'absent'],
@@ -577,6 +620,67 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
     }
 
     if (!known) return fail('Unknown group.', 404);
+    if (action === 'presence') {
+      const email = (a.user?.email ?? '').toLowerCase();
+      if (!email) return json({ ok: true });
+      const entry = { name: a.by.split(' ')[0] || email.split('@')[0], page: Number.isInteger(body.page) ? body.page : 0, member: text(body.member, 21).toUpperCase(), question: text(body.question, 300), at: new Date().toISOString() };
+      await store.updateGroupData<Presence>(`${key}:presence:${group}`, (v) => {
+        const cur = { ...((v as Presence | null) ?? {}) };
+        for (const [k, p] of Object.entries(cur)) if (Date.now() - Date.parse(p.at) > PRESENCE_MS) delete cur[k];
+        if (body.leave === true) delete cur[email]; else cur[email] = entry;
+        return cur;
+      });
+      return json({ ok: true });
+    }
+    const uploadsKey = `${key}:uploads:${group}`;
+    /** reads the file and asks the assistant for its analysis; saved on the upload */
+    const analyseUpload = async (u: Upload) => {
+      let next: Upload;
+      try {
+        const read = await readUpload(u.url, u.name);
+        next = { ...u, ...read, error: read.error };
+        if (analysisAvailable() && (read.code?.length || read.text || read.files?.length)) {
+          next.analysis = analysisFrom(await advise(ANALYSIS_TASK, { file: u.name, files: (read.files ?? []).slice(0, 300), documents: read.text ?? '', code: read.code ?? [] }, { maxTokens: 2500, timeoutMs: 45000 }));
+        }
+      } catch (error) {
+        next = { ...u, error: error instanceof Error ? error.message.slice(0, 300) : 'Could not analyse this file.' };
+      }
+      await store.updateGroupData<Upload[]>(uploadsKey, (v) => ((v as Upload[] | null) ?? []).map((x) => (x.id === u.id ? next : x)));
+      return next;
+    };
+    const lean = (list: Upload[]) => list.map(({ code: _c, text: _t, ...u }) => ({ ...u, readFiles: _c?.length ?? 0, hasText: Boolean(_t) }));
+    if (action === 'uploads') return json({ folder: uploadFolder(module, group), uploads: lean((await store.getGroupData<Upload[]>(uploadsKey)) ?? []) });
+    if (action === 'upload-add') {
+      const url = text(body.url, 1000);
+      const pathname = text(body.pathname, 600);
+      if (!pathname.startsWith(`${uploadFolder(module, group)}/`)) return fail('Invalid upload.');
+      const blob = await head(url, { token: blobToken() }).catch(() => null);
+      if (!blob || blob.pathname !== pathname) return fail('The uploaded file was not found.');
+      const u: Upload = { id: randomUUID(), name: text(body.name, 200) || pathname.split('/').pop()!, url: blob.url, pathname, size: blob.size, by: a.by, at: new Date().toISOString(), analysis: null };
+      await store.updateGroupData<Upload[]>(uploadsKey, (v) => [...((v as Upload[] | null) ?? []), u].slice(-30));
+      await pulse(store, module, group);
+      const done = await analyseUpload(u);
+      return json({ upload: lean([done])[0] });
+    }
+    if (action === 'upload-analyze') {
+      const u = ((await store.getGroupData<Upload[]>(uploadsKey)) ?? []).find((x) => x.id === body.id);
+      if (!u) return fail('Upload not found.', 404);
+      return json({ upload: lean([await analyseUpload(u)])[0] });
+    }
+    if (action === 'upload-remove') {
+      let gone: Upload | undefined;
+      await store.updateGroupData<Upload[]>(uploadsKey, (v) => ((v as Upload[] | null) ?? []).filter((x) => { if (x.id === body.id) { gone = x; return false; } return true; }));
+      if (gone) await del(gone.url, { token: blobToken() }).catch(() => {});
+      return json({ ok: true });
+    }
+    if (action === 'clean-part') {
+      const index = body.index;
+      if (!Number.isInteger(index) || !config.rubric[index]) return fail('Unknown marking component.');
+      if (!analysisAvailable()) return fail('The assistant is not configured on this server.', 503);
+      const clean = await cleanPart(store, sessionKey, index, config.rubric[index].label);
+      if (!clean) return fail('There is no transcript to clean yet.');
+      return json({ clean });
+    }
     if (action === 'transcribe') {
       if (!transcriptionAvailable()) return fail('Cloud transcription is unavailable.', 503);
       const session = await store.getGroupData<Session>(sessionKey);
@@ -594,7 +698,10 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
       const entryIds = new Set(source?.groups.find((g) => g.key === `G${group}`)?.entries ?? []);
       const entries = source?.entries.filter((e) => entryIds.has(e.id)).slice(0, 8) ?? [];
       const code = (await Promise.all(entries.filter((e) => /\.zip$/i.test(e.pathname)).slice(0, 2).map(submissionCode))).flat();
-      return { notes: entries.map((entry) => ({ note: entry.note.slice(0, 1000), extractedProjectIdeas: source?.plan.scans[entry.id]?.ideas.slice(0, 8) ?? [] })), code,
+      // submissions the TA uploaded on this page: their analysis, documents and code excerpts
+      const uploads = ((await store.getGroupData<Upload[]>(`${key}:uploads:${group}`)) ?? []).slice(-3);
+      if (uploads.length) code.push(...uploads.flatMap((u) => u.code ?? []).slice(0, 10).map((c) => ({ path: c.path, excerpt: c.excerpt.slice(0, 1500) })));
+      return { uploadedByTa: uploads.map((u) => ({ file: u.name, analysis: u.analysis, documents: (u.text ?? '').slice(0, 4000), fileList: (u.files ?? []).slice(0, 120) })), notes: entries.map((entry) => ({ note: entry.note.slice(0, 1000), extractedProjectIdeas: source?.plan.scans[entry.id]?.ideas.slice(0, 8) ?? [] })), code,
         reviewedReport: text(body.report, 12000), reviewedFiles: text(body.files, 3500), reviewedProjectCode: text(body.code, 7000) };
     };
     const needAi = () => { if (!analysisAvailable()) fail('The assistant is not configured on this server.', 503); if (!config.rubric.length) fail('Save a marking scheme first.'); };
