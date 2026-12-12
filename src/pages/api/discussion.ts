@@ -1018,7 +1018,9 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
       if (!input.generalTranscript.trim() && !input.components.some((c) => c.answer.trim())) return fail('Record or type the students’ answers first.');
       const result = await advise(`Read the communication of a group in an oral project discussion. ${SENTIMENT_RULES} Return JSON {overall:${SENTIMENT_SHAPE}, components:[{index, sentiment:${SENTIMENT_SHAPE}}]} with one entry per component that has an answer (zero-based index).`, input);
       const per = sentimentItems(result?.components);
-      return json({ overall: sentimentFrom(result?.overall) ?? null, components: [...per].map(([index, sentiment]) => ({ index, sentiment })), voice: input.voiceOverall });
+      const out = { overall: sentimentFrom(result?.overall) ?? null, components: [...per].map(([index, sentiment]) => ({ index, sentiment })), voice: input.voiceOverall };
+      await store.updateGroupData<Session>(sessionKey, (v) => v ? { ...(v as Session), sentimentSaved: { ...out, at: new Date().toISOString(), by: a.by }, revision: (v as Session).revision + 1 } : v as Session);
+      return json(out);
     }
     if (action === 'report') {
       needAi();
@@ -1071,6 +1073,7 @@ summary: an executive summary of 3 to 5 sentences (understanding, quality of the
           reviewedReport: text(body.report, 12000), reviewedFiles: text(body.files, 3500), reviewedProjectCode: text(body.code, 7000),
           reviewedCodeAndNotes: text(body.evidence, 32000), manualMarks: Object.fromEntries(Object.entries(session.scores).map(([i, score]) => [i, score.value])) },
       );
+      if (result) await store.updateGroupData<Session>(sessionKey, (v) => v ? { ...(v as Session), analysis: { result, at: new Date().toISOString(), by: a.by }, revision: (v as Session).revision + 1 } : v as Session);
       return json({ result });
     }
 

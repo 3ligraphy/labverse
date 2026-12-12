@@ -446,6 +446,7 @@ export function initDiscussion() {
     notesRevision = 0;
     lastAnalyzed = '';
     suggestions.clear(); drafts.clear(); questions.clear(); polished.clear(); recommendation = null;
+    analysisShown = sentimentShown = '';
     seen.marks = seen.clips = seen.rubric = '';
     window.clearTimeout(analysisTimer);
     get('advice').replaceChildren();
@@ -644,6 +645,9 @@ export function initDiscussion() {
     session = next;
     renderHead();
     renderOverview();
+    // the saved AI analysis and communication reading (after a reload, or made on the other laptop)
+    if (session?.analysis && session.analysis.at > analysisShown && !analyzing) showAnalysis(session.analysis.result as AnalysisResult, session.analysis.at);
+    if (session?.sentimentSaved && session.sentimentSaved.at > sentimentShown) showSentiment(session.sentimentSaved as Parameters<typeof showSentiment>[0], session.sentimentSaved.at);
     if (!session) { renderMarks(); renderAi(); renderReport(); return; }
     if (!dirty && !conflict) {
       if (transcript.value !== session.transcript) transcript.value = session.transcript;
@@ -1849,6 +1853,21 @@ export function initDiscussion() {
         const { result } = await send<{ result: Result }>({ action: 'analyze', transcript: answer, evidence: evidence.value, ...evidenceBody(rv) }, n);
         if (n !== group) return;
         lastAnalyzed = fingerprint;
+        showAnalysis(result, new Date().toISOString());
+      } catch (error) {
+        if (n === group) box.replaceChildren(h('p', { class: 'dz-hint', text: 'The analysis could not be generated. Try again.' }));
+        throw error;
+      } finally { analyzing = false; }
+    });
+  }
+  type AnalysisResult = { summary?: string; recommendation?: { total?: number; band?: string; confidence?: string; rationale?: string }; followUps?: string[]; components?: { index: number; suggestion: number | null; reasoning?: string; evidence?: string }[] };
+  /** the analysis on screen (fresh, or the saved one when the page loads) */
+  let analysisShown = '';
+  function showAnalysis(result: AnalysisResult, at: string) {
+    analysisShown = at;
+    const box = get('advice');
+    const r = rubric();
+    {
         if (Array.isArray(result.components)) for (const row of result.components.slice(0, 30)) {
           const c = r[row?.index];
           if (!c) continue;
@@ -1859,15 +1878,12 @@ export function initDiscussion() {
         recommendation = rc ? { total: typeof rc.total === 'number' ? Math.min(maxTotal(), Math.max(0, rc.total)) : null, band: rc.band ?? '', confidence: rc.confidence ?? '', rationale: rc.rationale ?? '' } : null;
         const ups = Array.isArray(result.followUps) ? result.followUps.filter((x): x is string => typeof x === 'string').slice(0, 5) : [];
         box.replaceChildren(
-          h('p', { class: 'dz-ai-meta', text: `Analysis · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` }),
+          h('p', { class: 'dz-ai-meta', text: `Analysis · ${new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` }),
           typeof result.summary === 'string' ? h('p', { class: 'dz-ai-sum', text: result.summary }) : '',
           ups.length ? h('p', { class: 'dz-ai-h', text: 'Ask next' }) : '',
           ups.length ? h('ul', 'dz-ai-q', ...ups.map((q) => h('li', {}, h('span', { text: q })))) : '');
-      } catch (error) {
-        if (n === group) box.replaceChildren(h('p', { class: 'dz-hint', text: 'The analysis could not be generated. Try again.' }));
-        throw error;
-      } finally { analyzing = false; }
-    });
+    }
+    renderAi();
   }
   get('analyze').addEventListener('click', () => run(() => analyze(true)));
   auto.addEventListener('change', () => { if (auto.checked) run(() => analyze(false)); else window.clearTimeout(analysisTimer); });
@@ -1940,6 +1956,17 @@ export function initDiscussion() {
     try {
       const res = await send<{ overall: Sentiment | null; components: { index: number; sentiment: Sentiment }[]; voice: VoiceSummary | null }>({ action: 'sentiment' }, n);
       if (n !== group) return;
+      showSentiment(res, new Date().toISOString());
+    } catch (error) {
+      if (n === group) sentimentOut.hidden = true;
+      throw error;
+    }
+  })));
+  let sentimentShown = '';
+  function showSentiment(res: { overall: Sentiment | null; components: { index: number; sentiment: Sentiment }[]; voice: VoiceSummary | null }, at: string) {
+    sentimentShown = at;
+    sentimentOut.hidden = false;
+    {
       const r = rubric();
       sentimentOut.replaceChildren(
         h('div', 'dz-senti-h', h('span', { class: 'dz-ai-tag', text: 'AI' }), h('strong', { text: SENTI_TITLE }),
@@ -1950,11 +1977,8 @@ export function initDiscussion() {
           h('span', { class: 'dz-mark-i', text: String(index + 1) }), h('span', { class: 'dz-senti-pl', text: r[index]?.label ?? '' }), toneChip(sentiment.tone),
           h('span', { class: 'num dz-muted', text: sentiment.confidence === null ? '' : `${sentiment.confidence}` })))) : '',
         h('p', { class: 'dz-hint', text: SENTI_NOTE }));
-    } catch (error) {
-      if (n === group) sentimentOut.hidden = true;
-      throw error;
     }
-  })));
+  }
 
   /* --------------------------------------------------------------- reports */
   type ReportTab = 'human' | 'ai' | 'full';
