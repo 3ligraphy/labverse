@@ -122,11 +122,27 @@ async function memberNames(store: Store, module: string): Promise<Record<string,
  * Placeholder IDs (hex codes like 0FD7090 from hand-ins with no real student ID) are not students: a member is
  * listed when the course knows their name or their ID is a real (all-digit) student ID.
  */
-const realMember = (names: Record<string, string>) => (id: string) => Boolean(names[id]) || /^\d{4,}$/.test(id);
-const withRealMembers = (config: Config, names: Record<string, string>): Config => {
-  const real = realMember(names);
-  return { ...config, teams: config.teams.map((t) => t.members ? { ...t, members: t.members.filter(real) } : t) };
-};
+const realId = (id: string) => /^\d{4,}$/.test(id);
+/**
+ * One entry per student: real (all-digit) IDs first; a placeholder ID is kept only when it has a name that no member
+ * listed before it shares (same full name or same first name), so "Yahia Waleed 0FD7090" goes when "Yahia 242805" is there.
+ */
+function realMembers(ids: string[], names: Record<string, string>): string[] {
+  const key = (name: string) => name.trim().toLowerCase().replace(/\s+/g, ' ');
+  const kept: string[] = [];
+  const full = new Set<string>();
+  const first = new Set<string>();
+  for (const id of [...ids.filter(realId), ...ids.filter((i) => !realId(i))]) {
+    const name = key(names[id] ?? '');
+    if (!realId(id) && (!name || full.has(name) || first.has(name.split(' ')[0]))) continue;
+    if (kept.includes(id)) continue;
+    kept.push(id);
+    if (name) { full.add(name); first.add(name.split(' ')[0]); }
+  }
+  return ids.filter((id) => kept.includes(id));
+}
+const withRealMembers = (config: Config, names: Record<string, string>): Config =>
+  ({ ...config, teams: config.teams.map((t) => t.members ? { ...t, members: realMembers(t.members, names) } : t) });
 
 const handle: APIRoute = async ({ request, url, cookies }) => {
   try {
@@ -166,14 +182,15 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
         return json({ joined: Object.keys(saved.joined ?? {}) });
       }
       const [session, stageData, names] = await Promise.all([store.getGroupData<Session>(gKey), store.getGroupData<StageData>(stageKey), memberNames(store, module)]);
-      const ids = [...new Set([team.leader, ...(team.members ?? [])].filter(Boolean))].filter(realMember(names));
+      const ids = [...new Set([team.leader, ...(team.members ?? [])].filter(Boolean))];
+      const shown = realMembers(ids, names);
       const slot = config.slots.find((s) => s.group === team.number);
       const st = stageData?.stage;
       const c = st && session?.status === 'live' ? config.rubric[st.index] : undefined;
       const answer = c ? session?.parts?.[st!.index]?.answer ?? '' : '';
       return json({
         now: new Date().toISOString(), you: id, group: team.number,
-        members: ids.map((m) => ({ id: m, name: names[m] ?? '', joined: Boolean(stageData?.joined?.[m]), absent: Boolean(session?.absent?.includes(m)) })),
+        members: shown.map((m) => ({ id: m, name: names[m] ?? '', joined: Boolean(stageData?.joined?.[m]), absent: Boolean(session?.absent?.includes(m)) })),
         slot: slot ? { start: slot.start, minutes: slot.minutes, tbd: Boolean(slot.draft), location: locationOf(config, slot.start) } : null,
         status: session?.status ?? 'waiting', startedAt: session?.startedAt ?? null, endedAt: session?.endedAt ?? null, plannedMinutes: session?.plannedMinutes ?? slot?.minutes ?? 30,
         total: config.rubric.length,
