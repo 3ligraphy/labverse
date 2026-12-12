@@ -16,7 +16,7 @@ type Speech = {
   onresult: ((event: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
   onerror: (() => void) | null;
 };
-type AudioDraft = { group: number; blob: Blob; language: string; id: string; target: number; kind: 'q' | 'a'; /** individual components: the student being asked */ member?: string };
+type AudioDraft = { group: number; blob: Blob; language: string; id: string; target: number; kind: 'q' | 'a'; /** individual components: the student being asked */ member?: string; /** the selected student (the server uses it if the clip turns out to answer an individual component) */ selected?: string; pinned?: boolean };
 type Suggestion = { value: number | null; reasoning: string; evidence: string };
 type View = 'sessions' | 'schedule' | 'setup';
 type Phase = 'live' | 'waiting' | 'finished';
@@ -1156,7 +1156,7 @@ export function initDiscussion() {
       sendPresence();
       const question = ((at === page ? askInput.value.trim() : '') || ((box?.value ?? '').split('\n').reverse().find((l) => /^Q:/i.test(l.trim()))?.trim().replace(/^Q:\s*/i, '') ?? '')).slice(0, 600);
       renderAsk();
-      const body = { action: 'stage', index: at, member: isIndividual(at) ? member : '', question, rec: recording && recordTarget === at ? recordKind : '' };
+      const body = { action: 'stage', index: at, member: isIndividual(at) ? member : '', question, rec: recording && recordTarget === at ? recordKind : '', pinned: recording && micPinned };
       const n = group;
       const k = JSON.stringify([n, body]);
       if (k === stageSent) return;
@@ -2134,10 +2134,28 @@ export function initDiscussion() {
       return li;
     }));
   }
-  async function transcribeClip(n: number, clip: string, lang: string, target = -1, kind: 'q' | 'a' = 'a', who = '') {
+  /** clips of side talk in a row; after SIDE_STOP (about a minute) recording stops by itself */
+  let sideRun = 0;
+  const SIDE_STOP = 3;
+  let movedToast = 0;
+  async function transcribeClip(n: number, clip: string, lang: string, target = -1, kind: 'q' | 'a' = 'a', who = '', pinned = false) {
     // the target travels with the clip so the server can keep its voice metrics on that component
-    const { transcript: answer } = await send<{ transcript: string }>({ action: 'transcribe', clip, language: lang.slice(0, 2), ...(target >= 0 ? { index: target, kind, ...(who ? { member: who } : {}) } : {}) }, n);
+    const { transcript: answer, offTopic, routed } = await send<{ transcript: string; offTopic?: boolean; routed?: number | null }>({ action: 'transcribe', clip, language: lang.slice(0, 2), ...(target >= 0 ? { index: target, kind, pinned, ...(who ? { member: who } : {}) } : {}) }, n);
     if (n !== group || !root.isConnected) return;
+    if (target >= 0) {
+      // side talk is kept out of the transcript; a minute of it in a row stops the recording
+      sideRun = offTopic ? sideRun + 1 : 0;
+      if (offTopic && sideRun >= SIDE_STOP && recording) {
+        sideRun = 0;
+        stopRecording();
+        toast('Recording stopped: about a minute of side talk, nothing about the questions. Press Record or Mic here to continue.', 'info');
+      } else if (offTopic) get('speech').textContent = `${speechHint()} · side talk skipped`;
+      // the assistant put this clip on another question it clearly answers
+      if (!offTopic && typeof routed === 'number' && routed !== target && rubric()[routed] && Date.now() - movedToast > 8000) {
+        movedToast = Date.now();
+        toast(`That answer was about ${routed + 1}. ${rubric()[routed].label}: added there.`, 'info');
+      }
+    }
     // a component's answer is merged on the server (with the students' screen recording): just reload it
     if (target >= 0) await loadSession(n); else addAnswer(answer, target, kind);
   }
@@ -2161,7 +2179,7 @@ export function initDiscussion() {
       if (data!.stt) {
         // at the speech provider's rate limit: wait and try again (the clip is already saved on the server)
         for (let attempt = 0; ; attempt++) {
-          try { await transcribeClip(draft.group, id, draft.language, draft.target, draft.kind, draft.member); break; } catch (error) {
+          try { await transcribeClip(draft.group, id, draft.language, draft.target, draft.kind, draft.selected || draft.member, draft.pinned); break; } catch (error) {
             if ((error as { status?: number })?.status !== 429 || attempt >= 3 || !root.isConnected) { report(error); break; }
             await new Promise((r) => setTimeout(r, 15000 * (attempt + 1)));
           }
@@ -2179,9 +2197,11 @@ export function initDiscussion() {
     const clipTarget = recordTarget;
     const clipKind = recordKind;
     const clipMember = clipTarget >= 0 && isIndividual(clipTarget) ? member : '';
+    const clipSelected = member;
+    const clipPinned = micPinned;
     current.onstop = () => {
       recorder = undefined;
-      if (parts.length) uploadAudio({ group: n, blob: new Blob(parts, { type: current.mimeType || parts[0].type }), language: lang, id: crypto.randomUUID(), target: clipTarget, kind: clipKind, member: clipMember });
+      if (parts.length) uploadAudio({ group: n, blob: new Blob(parts, { type: current.mimeType || parts[0].type }), language: lang, id: crypto.randomUUID(), target: clipTarget, kind: clipKind, member: clipMember, selected: clipSelected, pinned: clipPinned });
       if (recording) {
         try { segment(n, lang); } catch (error) { stopRecording(); report(error); }
       } else {

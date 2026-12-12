@@ -398,3 +398,15 @@ test('separateByStudent gives each clip to the student marked next on that compo
   assert.equal(r.assigned, 3);
   assert.equal(partOf({ memberParts: r.memberParts }, 2, 'S2')?.answer, 'three');
 });
+
+/* ------------------------------------------------ routing a clip to the right question */
+import { routeClip } from '../src/lib/discussion/core.ts';
+test('routeClip keeps the open component unless the assistant is clearly sure', () => {
+  assert.equal(routeClip(2, false, null, 5), 2);
+  assert.equal(routeClip(2, false, { component: 4, offTopic: false, confidence: 0.6 }, 5), 2);
+  assert.equal(routeClip(2, false, { component: 4, offTopic: false, confidence: 0.9 }, 5), 4);
+  assert.equal(routeClip(2, true, { component: 4, offTopic: false, confidence: 0.95 }, 5), 2, 'a pinned microphone stays');
+  assert.equal(routeClip(2, true, { component: null, offTopic: true, confidence: 0.8 }, 5), null, 'side talk goes nowhere');
+  assert.equal(routeClip(2, false, { component: null, offTopic: true, confidence: 0.4 }, 5), 2);
+  assert.equal(routeClip(2, false, { component: 9, offTopic: false, confidence: 0.99 }, 5), 2, 'unknown component');
+});

@@ -5,7 +5,7 @@ import { defaultSource, loadMarking, markGroups, prepared, staffList } from '@/l
 import { getFilesStore } from '@/lib/project-files/server';
 import { canonFor, itemGroups, loadCanon } from '@/lib/project-files/course-groups';
 import { json } from '@/lib/progress/server';
-import { isBreak, locationOf, setLocation, rescaleRubric, rescaleScore, rubricChangeAllowed, aiPolicyFrom, finalTotal, memberTotal, groupAverage, scopeOf, policyOf, canBook, ensureCapacity, setDayDate, LATE_REASONS, addSeries, addSlot, assign, assignTa, distribute, CHANGE_WINDOW_MS, defaultModule, DiscussionError, emptyConfig, fail, groupId, mergeTeams, moduleSlug, release, removeTeam, reportTiming, reserve, rubricFrom, sentimentFrom, studentId, voiceSummary, mergeLive, partOf, withPart, separateByStudent, type LiveEntry, type Config, type Discussion, type Score, type Sentiment, type Team, type VoiceMetrics } from '@/lib/discussion/core';
+import { isBreak, locationOf, setLocation, rescaleRubric, rescaleScore, rubricChangeAllowed, aiPolicyFrom, finalTotal, memberTotal, groupAverage, scopeOf, policyOf, canBook, ensureCapacity, setDayDate, LATE_REASONS, addSeries, addSlot, assign, assignTa, distribute, CHANGE_WINDOW_MS, defaultModule, DiscussionError, emptyConfig, fail, groupId, mergeTeams, moduleSlug, release, removeTeam, reportTiming, reserve, rubricFrom, sentimentFrom, studentId, voiceSummary, mergeLive, partOf, withPart, separateByStudent, routeClip, type ClipClass, type Criterion, type LiveEntry, type Config, type Discussion, type Score, type Sentiment, type Team, type VoiceMetrics } from '@/lib/discussion/core';
 import { advise, analysisAvailable, configFor, staffRoster, discussionKey, discussionRole, transcribe, transcriptionAvailable, type Store } from '@/lib/discussion/server';
 import { submissionCode } from '@/lib/discussion/evidence';
 import { appendLog, compactDay, diffSlots, editSlot, insertSlot, moveGroup, placeGroup, setBreak, shiftFrom, undoChange, unbook, type LogEntry, type RunStates, type ScheduleLog } from '@/lib/discussion/schedule';
@@ -24,7 +24,7 @@ export const prerender = false;
 const audioTypes = ['audio/webm', 'audio/ogg', 'audio/mp4'];
 const maxAudio = 3 * 1024 * 1024;
 /** what the students' stage screen shows: the component being asked, who is asked, the question; and who joined */
-type Stage = { index: number; member: string; question: string; askedAt: string; rec: '' | 'q' | 'a' };
+type Stage = { index: number; member: string; question: string; askedAt: string; rec: '' | 'q' | 'a'; /** the TA pinned the microphone to this component */ pinned?: boolean };
 type StageData = { stage?: Stage; joined?: Record<string, string> };
 /** the brief a student sees: the marking guidance without the marker-only "Full:" wording and deductions */
 const briefOf = (guidance: string) => guidance.replace(/^(Full|Inferred):\s*/i, '').split(/(?<=\.)\s/)[0].slice(0, 220);
@@ -176,12 +176,50 @@ async function cleanPart(store: Store, sessionKey: string, index: number, label:
  * Transcribes a saved clip and merges it into its component's answer. The TA laptop and the students' screen record
  * at the same time; mergeLive keeps the better transcription where their clips overlap.
  */
-async function transcribeInto(store: Store, sessionKey: string, id: string, language: string, source: 'ta' | 'student', index?: number, kind?: 'q' | 'a', member?: string) {
+type Route = { rubric: Criterion[]; pinned: boolean; /** the student selected / on stage (used only on individual components) */ asked?: string };
+const CLASSIFY_TASK = 'Decide where ONE short speech-to-text clip from an oral project discussion belongs. Students speak Egyptian Arabic mixed with English technical terms. You get the marking components (index, label, hint), the component the TA has open and the question being asked there. Return JSON {component, offTopic, confidence}. component: the index of the component this speech answers or asks about; prefer the open component when it plausibly fits. offTopic: true only for side talk that is about none of them (chatting, logistics, someone else in the room, noise). confidence: 0 to 1 for your decision.';
+/** Asks a small model where a clip belongs; null when it cannot tell (the open component is kept). */
+async function classifyClip(text: string, route: Route, target: number, question: string): Promise<ClipClass | null> {
+  if (!analysisAvailable() || text.split(/\s+/).filter(Boolean).length < 5 || route.rubric.length < 2) return null;
+  try {
+    const r = await advise(CLASSIFY_TASK, {
+      components: route.rubric.map((c, i) => ({ index: i, label: c.label, hint: (c.guidance ?? '').slice(0, 140) })),
+      openComponent: target, questionBeingAsked: question.slice(0, 300), clip: text.slice(0, 1500),
+    }, { maxTokens: 400, timeoutMs: 9000, smallFirst: true });
+    if (!r) return null;
+    const component = Number.isInteger(r.component) ? r.component as number : null;
+    const confidence = typeof r.confidence === 'number' ? Math.max(0, Math.min(1, r.confidence)) : 0.5;
+    return { component, offTopic: r.offTopic === true, confidence };
+  } catch { return null; }
+}
+
+async function transcribeInto(store: Store, sessionKey: string, id: string, language: string, source: 'ta' | 'student', index?: number, kind?: 'q' | 'a', member?: string, route?: Route) {
   const audio = await store.getGroupData<Audio & { transcript?: string; voice?: VoiceMetrics | null }>(`${sessionKey}:audio:${id}`);
   if (!audio) return fail('Recording not found.', 404);
-  if (audio.transcript !== undefined) return { transcript: audio.transcript, voice: audio.voice ?? null, merged: false };
+  if (audio.transcript !== undefined) return { transcript: audio.transcript, voice: audio.voice ?? null, merged: false, offTopic: false, routed: index ?? null };
   const { text: transcript, voice } = await transcribe(Uint8Array.from(Buffer.from(audio.base64, 'base64')), audio.mime, language);
   await store.setGroupData(`${sessionKey}:audio:${id}`, { ...audio, transcript, voice });
+  // which question it answers: the open one unless the assistant is clearly sure; side talk goes nowhere.
+  // Both laptops record the same moment, so a clip overlapping one already decided reuses that decision.
+  let routed: number | null = index ?? null;
+  let offTopic = false;
+  if (route && index !== undefined && transcript.trim()) {
+    const before = await store.getGroupData<Session>(sessionKey);
+    const end = Date.parse(before?.clips.find((c) => c.id === id)?.at ?? new Date().toISOString());
+    const start = end - (voice?.duration || 20) * 1000;
+    const twin = (before?.live ?? []).find((e) => e.source !== source && Math.min(e.end, end) - Math.max(e.start, start) >= 0.5 * Math.min(e.end - e.start, end - start));
+    if (twin) { routed = twin.offTopic ? null : twin.index; }
+    else {
+      const open = partOf(before, index, scopeOf(route.rubric[index]) === 'individual' ? route.asked : undefined)?.answer ?? '';
+      const question = open.split('\n').reverse().find((l) => /^Q:/i.test(l.trim()))?.replace(/^\s*Q:\s*/i, '') ?? '';
+      routed = routeClip(index, route.pinned, await classifyClip(transcript, route, index, question), route.rubric.length);
+    }
+    offTopic = routed === null;
+    if (routed !== null) {
+      index = routed;
+      member = scopeOf(route.rubric[routed]) === 'individual' ? route.asked : undefined;
+    }
+  }
   let merged = false;
   await store.updateGroupData<Session>(sessionKey, (value) => {
     const s = value as Session;
@@ -195,6 +233,10 @@ async function transcribeInto(store: Store, sessionKey: string, id: string, lang
     const old = partOf(s, target, who);
     const end = Date.parse(clip!.at);
     const seconds = voice?.duration || 20;
+    if (offTopic) {
+      next.live = [...(s.live ?? []).filter((e) => e.clip !== id), { clip: id, index: target, offTopic: true, source, start: Date.parse(clip!.at) - (voice?.duration || 20) * 1000, end: Date.parse(clip!.at), text: transcript, clarity: voice ? clarityOfVoice(voice) : null, words: 0, used: false }].slice(-800);
+      return next;
+    }
     const entry: LiveEntry = { clip: id, index: target, ...(who ? { member: who } : {}), source, start: end - seconds * 1000, end, text: transcript, clarity: voice ? clarityOfVoice(voice) : null, words: transcript.split(/\s+/).filter(Boolean).length, used: false };
     const result = mergeLive(old?.answer ?? '', s.live ?? [], entry);
     merged = result.used;
@@ -214,7 +256,7 @@ async function transcribeInto(store: Store, sessionKey: string, id: string, lang
     const g = Number(m?.[2] ?? 0);
     waitUntil(cleanPart(store, sessionKey, ti, `component ${ti + 1}`, who).then((c) => (c && module ? pulse(store, module, g) : undefined)).catch((e) => console.warn('[discussion] transcript clean failed', e instanceof Error ? e.message : e)));
   }
-  return { transcript, voice, merged };
+  return { transcript, voice, merged, offTopic, routed };
 }
 /** recognition certainty of one clip, 0–100 (from Whisper's mean log-probability) */
 const clarityOfVoice = (v: VoiceMetrics) => v.logprob === null ? null : Math.round(Math.min(100, Math.max(0, (1 + v.logprob / 1.2) * 100)));
@@ -277,7 +319,8 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
         await pulse(store, module, team.number);
         if (!transcriptionAvailable()) return json({ id: clipId });
         const asked = scopeOf(config.rubric[st.index]) === 'individual' && st.member ? st.member : undefined;
-        const { merged } = await transcribeInto(store, gKey, clipId, (url.searchParams.get('language') ?? 'ar').slice(0, 2), 'student', st.index, 'a', asked);
+        const { merged } = await transcribeInto(store, gKey, clipId, (url.searchParams.get('language') ?? 'ar').slice(0, 2), 'student', st.index, 'a', asked,
+          { rubric: config.rubric, pinned: st.pinned === true, asked: st.member || undefined });
         await pulse(store, module, team.number);
         return json({ id: clipId, merged });
       }
@@ -731,8 +774,11 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
       // where the clip was recorded (a component's question or answer); clips into the general transcript carry no index
       const index = Number.isInteger(body.index) && config.rubric[body.index] ? body.index as number : undefined;
       const kind = body.kind === 'q' || body.kind === 'a' ? body.kind as 'q' | 'a' : undefined;
-      const { transcript, voice, merged } = await transcribeInto(store, sessionKey, id, text(body.language, 2), 'ta', index, kind, memberFor(index));
-      return json({ transcript, voice, merged, index: index ?? null });
+      const selected = text(body.member, 21).toUpperCase();
+      const known = (config.teams.find((t) => t.number === group)?.members ?? []).includes(selected) ? selected : undefined;
+      const { transcript, voice, merged, offTopic, routed } = await transcribeInto(store, sessionKey, id, text(body.language, 2), 'ta', index, kind, memberFor(index),
+        index !== undefined ? { rubric: config.rubric, pinned: body.pinned === true, asked: known } : undefined);
+      return json({ transcript, voice, merged, index: index ?? null, offTopic, routed });
     }
     const submissionEvidence = async () => {
       const source = config.source ? await sourceGroups(store, module, config.source) : null;
@@ -890,7 +936,7 @@ summary: an executive summary of 3 to 5 sentences (understanding, quality of the
         const old = cur.stage;
         // the question timer restarts when a new question, component or student comes up
         const fresh = !old || old.index !== index || old.member !== member || old.question !== question;
-        return { ...cur, stage: { index, member, question, rec, askedAt: fresh ? new Date().toISOString() : old!.askedAt } };
+        return { ...cur, stage: { index, member, question, rec, pinned: body.pinned === true, askedAt: fresh ? new Date().toISOString() : old!.askedAt } };
       });
       return json({ joined: Object.keys(saved.joined ?? {}) });
     }

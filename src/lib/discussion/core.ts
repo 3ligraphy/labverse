@@ -193,7 +193,7 @@ export type Clip = { id: string; at: string; index?: number; kind?: 'q' | 'a'; v
  * TA clip and a student clip overlap in time, only the better transcription (recognition certainty, then length) is
  * kept in the answer: `used` marks the pieces that are in it.
  */
-export type LiveEntry = { clip: string; index: number; /** individual components: whose answer */ member?: string; source: 'ta' | 'student'; /** ms since epoch */ start: number; end: number; text: string; clarity: number | null; words: number; used: boolean };
+export type LiveEntry = { clip: string; index: number; /** individual components: whose answer */ member?: string; /** side talk: kept out of every answer */ offTopic?: boolean; source: 'ta' | 'student'; /** ms since epoch */ start: number; end: number; text: string; clarity: number | null; words: number; used: boolean };
 
 /** Appends transcribed speech to an answer: a new line after a "Q:" line, otherwise it continues the last line. */
 export function appendAnswer(prev: string, text: string) {
@@ -677,4 +677,19 @@ export function separateByStudent(
     }
   }
   return { memberParts, clipMember, assigned };
+}
+
+/** What the assistant said about one clip: which component it answers, or side talk. */
+export type ClipClass = { component: number | null; offTopic: boolean; confidence: number };
+/**
+ * Where a transcribed clip goes. The open (or pinned) component wins unless the assistant is clearly sure: side talk
+ * (confidence 0.6+) goes nowhere; another component (confidence 0.75+) only when the microphone is not pinned.
+ * Returns the component index, or null for side talk.
+ */
+export function routeClip(target: number, pinned: boolean, c: ClipClass | null, count: number): number | null {
+  if (!c) return target;
+  if (c.offTopic && c.confidence >= 0.6) return null;
+  const other = c.component;
+  if (!pinned && other !== null && Number.isInteger(other) && other >= 0 && other < count && other !== target && c.confidence >= 0.75) return other;
+  return target;
 }
