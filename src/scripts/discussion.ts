@@ -892,6 +892,8 @@ export function initDiscussion() {
     if (askKey !== `${group}:${page}`) { askKey = `${group}:${page}`; syncAsk(true); }
     pushStage();
     renderAsk();
+    renderPresence();
+    sendPresence();
     const totals = totalsOf(session);
     const final = totals.final;
     const max = maxTotal();
@@ -949,7 +951,7 @@ export function initDiscussion() {
     const last = (box?.value ?? '').split('\n').reverse().find((l) => /^Q:/i.test(l.trim()))?.trim().replace(/^Q:\s*/i, '');
     if (last !== q) addAnswer(q, page, 'q');
   }
-  askInput.addEventListener('input', () => pushStage());
+  askInput.addEventListener('input', () => { pushStage(); renderPresence(); });
   askInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addAsked(); } });
   /** on a new component: the input shows that component's last question (unless the marker is typing) */
   function syncAsk(pageChanged = false) {
@@ -979,7 +981,7 @@ export function initDiscussion() {
   let presenceAt = 0;
   /** tells the other TAs on this group where this TA is: the component, the student, the question */
   function sendPresence(force = false) {
-    if (!group || !session) return;
+    if (!group || !rubric().length) return;
     const body = { action: 'presence', page, member: rubric()[page] && isIndividual(page) ? member : '', question: askInput.value.trim().slice(0, 300) };
     const k = JSON.stringify([group, body]);
     if (!force && k === presenceSent && Date.now() - presenceAt < 20000) return;
@@ -988,9 +990,16 @@ export function initDiscussion() {
     void send(body, group).catch(() => { presenceSent = ''; });
   }
   window.setInterval(() => { if (!document.hidden) sendPresence(true); }, 20000);
+  const initialsOf = (name: string) => name.split(/[\s.@_-]+/).filter(Boolean).slice(0, 2).map((x) => x[0]!.toUpperCase()).join('');
   function renderPresence() {
-    presenceBox.hidden = !presence.length || !session;
-    presenceBox.replaceChildren(...presence.map((p) => {
+    const r = rubric();
+    presenceBox.hidden = !group || !r.length;
+    const mineQ = askInput.value.trim();
+    const mine = h('span', { class: 'dz-pres dz-pres-me' },
+      h('b', { text: 'You' }), ` on ${r[page] ? `${page + 1}. ${r[page].label}` : 'the group'}`,
+      r[page] && isIndividual(page) && member ? h('span', { class: 'dz-pres-who', text: `asking ${firstName(member)}` }) : h('span', { class: 'dz-pres-who', text: 'whole group' }),
+      mineQ ? h('q', { text: mineQ.slice(0, 90) }) : null);
+    presenceBox.replaceChildren(h('span', { class: 'dz-pres-k', text: presence.length ? 'Where the TAs are' : 'Where you are' }), mine, ...presence.map((p) => {
       const c = rubric()[p.page];
       const same = p.page === page;
       return h('span', { class: 'dz-pres', 'data-same': same ? 'true' : undefined, title: `${p.email} · updated ${new Date(p.at).toLocaleTimeString()}` },
@@ -999,6 +1008,13 @@ export function initDiscussion() {
         p.question ? h('q', { text: p.question.slice(0, 90) }) : null,
         !same && c ? h('button', { class: 'dz-link', type: 'button', text: 'Go there', onclick: () => goTo(p.page) }) : null);
     }));
+    // initials on the component dots: you and each other TA
+    bookNav().querySelectorAll<HTMLElement>('.dz-toc-dot').forEach((dot) => {
+      const i = Number(dot.dataset.i);
+      const who = [...(i === page ? ['You'] : []), ...presence.filter((p) => p.page === i).map((p) => initialsOf(p.name))];
+      if (who.length) dot.dataset.who = who.join(' '); else delete dot.dataset.who;
+      dot.title = dot.title.replace(/ · here: .*$/, '') + (who.length ? ` · here: ${[...(i === page ? ['you'] : []), ...presence.filter((p) => p.page === i).map((p) => p.name)].join(', ')}` : '');
+    });
     // a small marker on the component another TA is on
     get('marks').querySelectorAll<HTMLElement>('[data-mark]').forEach((row) => {
       const here = presence.filter((p) => String(p.page) === row.dataset.mark).map((p) => p.name);
@@ -1358,6 +1374,8 @@ export function initDiscussion() {
     if (recording && recordTarget >= 0) { recordTarget = next; recordKind = 'a'; get('speech').textContent = speechHint(); }
     renderBook(d);
     syncAsk(true);
+    renderPresence();
+    sendPresence();
     pushStage();
     markAiCurrent();
     // keep the page in view without jumping: only scroll when its top is off screen
@@ -1393,7 +1411,7 @@ export function initDiscussion() {
       h('span', { class: 'dz-toc-l', text: g.name, title: g.name }),
       h('span', 'dz-toc-dots', ...g.indices.map((i) => {
         const saved = scoreFor(i);
-        const b = h('button', { class: 'dz-toc-dot', type: 'button', text: String(i + 1), title: `${i + 1}. ${r[i].label}${saved ? ` · ${fmtNum(saved.value)}/${fmtNum(r[i].max)}` : ''}`, 'aria-label': `Component ${i + 1}: ${r[i].label}`, onclick: () => goTo(i) });
+        const b = h('button', { class: 'dz-toc-dot', type: 'button', 'data-i': String(i), text: String(i + 1), title: `${i + 1}. ${r[i].label}${saved ? ` · ${fmtNum(saved.value)}/${fmtNum(r[i].max)}` : ''}`, 'aria-label': `Component ${i + 1}: ${r[i].label}`, onclick: () => goTo(i) });
         if (i === page) b.setAttribute('aria-current', 'step');
         b.dataset.state = saved ? 'saved' : (session?.parts?.[i]?.answer ? 'notes' : 'empty');
         if (recording && recordTarget === i) b.dataset.rec = 'true';
