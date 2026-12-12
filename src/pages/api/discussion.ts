@@ -153,13 +153,15 @@ const withRealMembers = (config: Config, names: Record<string, string>): Config 
   ({ ...config, teams: config.teams.map((t) => t.members ? { ...t, members: realMembers(t.members, names) } : t) });
 
 const CLEAN_TASK = 'Clean a raw speech-to-text transcript of ONE part of an oral project discussion between a TA and students (Egyptian Arabic mixed with English technical terms). Keep ONLY the exchange between the TA and the students about the project and the question asked: the TA\'s questions and the students\' answers. Remove background talk, other people\'s conversations, off-topic chatter, greetings, filler words, false starts, repeated phrases and recognition garbage. Fix obvious recognition errors of technical terms (write them in Latin letters). Do not translate: keep the students\' own words and language. Do not invent anything. Return JSON {clean, summary, removed}. clean: the cleaned exchange, one turn per line, each line starting with "TA: " or "Student: " (use "Q: " lines in the input as TA turns). summary: 2 or 3 sentences in English on what the students explained and how well. removed: how many off-topic or background passages you dropped (integer).';
-const CLEAN_EVERY_MS = 45_000;
+/** background cleaning: at most every 2 minutes per answer, and only with enough new speech */
+const CLEAN_EVERY_MS = 120_000;
+const CLEAN_MIN_NEW = 150;
 /** Cleans one component's transcript with the assistant and saves it on the part. */
 async function cleanPart(store: Store, sessionKey: string, index: number, label: string, member?: string) {
   const session = await store.getGroupData<Session>(sessionKey);
   const raw = partOf(session, index, member)?.answer ?? '';
   if (!raw.trim() || !analysisAvailable()) return null;
-  const result = await advise(CLEAN_TASK, { component: label, rawTranscript: raw.slice(-7000) }, { maxTokens: 2500, timeoutMs: 30000 });
+  const result = await advise(CLEAN_TASK, { component: label, rawTranscript: raw.slice(-7000) }, { maxTokens: 2500, timeoutMs: 30000, small: true });
   const clean = typeof result?.clean === 'string' ? result.clean.trim().slice(0, 8000) : '';
   if (!clean && !result?.summary) return null;
   const value = { text: clean, summary: typeof result?.summary === 'string' ? result.summary.slice(0, 800) : '', at: new Date().toISOString(), rawLen: raw.length, removed: Number.isInteger(result?.removed) ? result!.removed as number : undefined };
@@ -185,7 +187,7 @@ async function classifyClip(text: string, route: Route, target: number, question
     const r = await advise(CLASSIFY_TASK, {
       components: route.rubric.map((c, i) => ({ index: i, label: c.label, hint: (c.guidance ?? '').slice(0, 140) })),
       openComponent: target, questionBeingAsked: question.slice(0, 300), clip: text.slice(0, 1500),
-    }, { maxTokens: 400, timeoutMs: 9000, smallFirst: true });
+    }, { maxTokens: 400, timeoutMs: 9000, small: true });
     if (!r) return null;
     const component = Number.isInteger(r.component) ? r.component as number : null;
     const confidence = typeof r.confidence === 'number' ? Math.max(0, Math.min(1, r.confidence)) : 0.5;
@@ -250,7 +252,7 @@ async function transcribeInto(store: Store, sessionKey: string, id: string, lang
   const ti = index ?? after?.clips.find((c) => c.id === id)?.index;
   const who = after?.clips.find((c) => c.id === id)?.member || undefined;
   const part = ti !== undefined ? partOf(after, ti, who) : undefined;
-  if (merged && ti !== undefined && part && (!part.clean || Date.now() - Date.parse(part.clean.at) > CLEAN_EVERY_MS)) {
+  if (merged && ti !== undefined && part && (!part.clean || (Date.now() - Date.parse(part.clean.at) > CLEAN_EVERY_MS && part.answer.length - part.clean.rawLen >= CLEAN_MIN_NEW))) {
     const m = /^discussion:v1:(.+):group:(\d+)$/.exec(sessionKey);
     const module = m?.[1] ?? '';
     const g = Number(m?.[2] ?? 0);

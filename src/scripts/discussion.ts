@@ -893,7 +893,7 @@ export function initDiscussion() {
         const box = row.querySelector<HTMLElement>('[data-clean]')!;
         const cl = (part as { clean?: { text: string; summary: string; at: string; removed?: number } } | undefined)?.clean;
         box.hidden = !cl && !fresh.trim();
-        row.querySelector('[data-clean-sum]')!.textContent = cl?.summary ?? (data?.ai ? 'The cleaned transcript appears here while you record (about every 45 seconds), or press Clean now.' : '');
+        row.querySelector('[data-clean-sum]')!.textContent = cl?.summary ?? (data?.ai ? 'The cleaned transcript appears here while you record (about every 2 minutes), or press Clean now.' : '');
         row.querySelector('[data-clean-text]')!.textContent = cl?.text ?? '';
         row.querySelector('[data-clean-meta]')!.textContent = cl ? `updated ${new Date(cl.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${cl.removed ? ` · ${cl.removed} off-topic passage${cl.removed === 1 ? '' : 's'} removed` : ''}` : '';
         if (document.activeElement !== c && c.value !== (part?.comment ?? '')) c.value = part?.comment ?? '';
