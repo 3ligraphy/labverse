@@ -805,7 +805,46 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
       return next;
     };
     const lean = (list: Upload[]) => list.map(({ code: _c, text: _t, ...u }) => ({ ...u, readFiles: _c?.length ?? 0, hasText: Boolean(_t) }));
-    if (action === 'uploads') return json({ folder: uploadFolder(module, group), uploads: lean((await store.getGroupData<Upload[]>(uploadsKey)) ?? []) });
+    /**
+     * A staff upload becomes a real hand-in of the course item, under a group member's student ID (one with no hand-in
+     * of their own, or one an earlier staff upload used), so the Project tab, the emulator and the hand-ins list read it.
+     */
+    const STAFF_NOTE = 'Uploaded by staff (discussion)';
+    const registerHandIns = async (g: number) => {
+      const list = (await store.getGroupData<Upload[]>(`${key}:uploads:${g}`)) ?? [];
+      const todo = list.filter((u) => !u.handIn && /\.(zip|pdf|docx)$/i.test(u.name));
+      if (!todo.length || !config.source) return 0;
+      const item = await store.get(config.source);
+      const team = config.teams.find((t) => t.number === g);
+      if (!item || !team) return 0;
+      const ids = [...new Set([team.leader, ...(team.members ?? [])].filter(Boolean))];
+      const entries = await store.listEntries(item.id);
+      const taken = new Map(entries.filter((e) => ids.includes(e.student_id)).map((e) => [e.student_id, e]));
+      const used = new Set(list.map((u) => u.handIn).filter(Boolean));
+      const names = await memberNames(store, module);
+      const done = new Map<string, string>();
+      // zips first: the app's code (the emulator builds it)
+      for (const u of [...todo].sort((x, y) => Number(/\.zip$/i.test(y.name)) - Number(/\.zip$/i.test(x.name)))) {
+        const sid = ids.find((m) => !taken.has(m)) ?? ids.find((m) => taken.get(m)?.note === STAFF_NOTE && !used.has(taken.get(m)!.id));
+        if (!sid) break;
+        const { entry } = await store.saveEntry(item.id, { name: names[sid] || sid, studentId: sid, group: String(g), note: STAFF_NOTE, deviceKey: 'staff' }, { url: u.url, pathname: u.pathname, size: u.size });
+        taken.set(sid, entry);
+        used.add(entry.id);
+        done.set(u.id, entry.id);
+      }
+      if (done.size) await store.updateGroupData<Upload[]>(`${key}:uploads:${g}`, (v) => ((v as Upload[] | null) ?? []).map((x) => (done.has(x.id) ? { ...x, handIn: done.get(x.id) } : x)));
+      return done.size;
+    };
+    if (action === 'uploads') {
+      await registerHandIns(group).catch((e) => console.warn('[discussion] hand-in registration failed', e instanceof Error ? e.message : e));
+      return json({ folder: uploadFolder(module, group), uploads: lean((await store.getGroupData<Upload[]>(uploadsKey)) ?? []) });
+    }
+    if (action === 'register-handins') {
+      // every group's staff uploads (those made before uploads were registered as hand-ins)
+      let n = 0;
+      for (const t of config.teams) n += await registerHandIns(t.number).catch(() => 0);
+      return json({ registered: n });
+    }
     if (action === 'upload-add') {
       const url = text(body.url, 1000);
       const pathname = text(body.pathname, 600);
@@ -814,6 +853,7 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
       if (!blob || blob.pathname !== pathname) return fail('The uploaded file was not found.');
       const u: Upload = { id: randomUUID(), name: text(body.name, 200) || pathname.split('/').pop()!, url: blob.url, pathname, size: blob.size, by: a.by, at: new Date().toISOString(), analysis: null };
       await store.updateGroupData<Upload[]>(uploadsKey, (v) => [...((v as Upload[] | null) ?? []), u].slice(-30));
+      await registerHandIns(group).catch((e) => console.warn('[discussion] hand-in registration failed', e instanceof Error ? e.message : e));
       await pulse(store, module, group);
       const done = await analyseUpload(u);
       return json({ upload: lean([done])[0] });
@@ -826,6 +866,7 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
     if (action === 'upload-remove') {
       let gone: Upload | undefined;
       await store.updateGroupData<Upload[]>(uploadsKey, (v) => ((v as Upload[] | null) ?? []).filter((x) => { if (x.id === body.id) { gone = x; return false; } return true; }));
+      if (gone?.handIn) await store.removeEntry(gone.handIn).catch(() => {});
       if (gone) await del(gone.url, { token: blobToken() }).catch(() => {});
       return json({ ok: true });
     }

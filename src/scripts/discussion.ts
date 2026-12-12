@@ -1079,6 +1079,8 @@ export function initDiscussion() {
   const upBusy = new Map<string, string>(); // local file name → progress text
   const size = (b: number) => b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`;
   async function loadUploads() {
+    handInsChecked.delete(group);
+    delete projectHost.dataset.shown;
     if (!group) return;
     const n = group;
     const r = await send<{ folder: string; uploads: UploadRow[] }>({ action: 'uploads' }, n);
@@ -2421,10 +2423,17 @@ export function initDiscussion() {
         isAdmin ? h('button', { class: 'dz-link', text: 'Open Setup', onclick: () => setView('setup') }) : null));
       return;
     }
+    // the Submission tab's uploads are registered as this group's hand-ins (server side) before the panel reads them
+    if (!handInsChecked.has(group)) {
+      handInsChecked.add(group);
+      const r = await send<{ uploads: { handIn?: string }[] }>({ action: 'uploads' }, group).catch(() => null);
+      if (r?.uploads.some((u) => u.handIn)) force = true;
+    }
     if (!force && projectHost.dataset.shown === `${group}:${source}`) return;
     projectHost.dataset.shown = `${group}:${source}`;
     await project.show(group, force);
   }
+  const handInsChecked = new Set<number>();
   get('project-refresh').addEventListener('click', () => run(() => refreshProject(true)));
 
   /* ------------------------------------------------------------- schedule */

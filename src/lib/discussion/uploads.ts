@@ -14,6 +14,8 @@ export type Upload = {
   /** what the server could read: files in the archive, code excerpts, document text */
   files?: string[]; code?: { path: string; excerpt: string }[]; text?: string;
   analysis?: UploadAnalysis | null; error?: string;
+  /** the hand-in entry it was registered as (so the Project tab, the emulator and the hand-ins list show it) */
+  handIn?: string;
 };
 export type UploadAnalysis = { summary: string; features: string[]; stack: string[]; structure: string; quality: string; aiSignals: string[]; questions: string[] };
 

@@ -12,4 +12,4 @@ export function driverFor(url: string, onVercel: boolean): Driver {
 }
 
 /** node-postgres pool settings: serverless functions keep few connections and let idle ones go quickly. */
-export const POOL_OPTIONS = { max: 3, idleTimeoutMillis: 10_000, allowExitOnIdle: true } as const;
+export const POOL_OPTIONS = { max: 2, idleTimeoutMillis: 4_000, allowExitOnIdle: true } as const;

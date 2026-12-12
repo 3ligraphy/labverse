@@ -23,25 +23,51 @@ export async function pulse(store: Store, module: string, group: number) {
   await store.setGroupData(key, value).catch((e) => console.warn('[discussion] could not save the live pulse', e));
 }
 
+/**
+ * One database poll per group per function instance, shared by every connection watching it (the database has a
+ * connection limit: a poll per socket twice a second exhausted it). Changes made on this instance arrive at once
+ * through the bus; changes made elsewhere within POLL_MS.
+ */
+const POLL_MS = 3000;
+type Poller = { listeners: Set<(v: string | null) => void>; last: string | null | undefined; timer?: ReturnType<typeof setTimeout> };
+const pollers = new Map<string, Poller>();
+
 /** Calls `onChange` whenever the group changes, until the returned function is called. */
-export function watch(store: Store, module: string, group: number, onChange: () => void, everyMs = 500) {
+export function watch(store: Store, module: string, group: number, onChange: () => void, _everyMs = POLL_MS) {
   const key = pulseKey(module, group);
   let last: string | null | undefined;
-  let stopped = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   const seen = (value: string | null) => {
-    if (stopped || value === last) return;
+    if (value === last) return;
     const first = last === undefined;
     last = value;
     if (!first) onChange();
   };
   const local = (value: string) => seen(value);
   bus.on(key, local);
-  const check = async () => {
-    if (stopped) return;
-    try { seen(await store.getGroupData<string>(key)); } catch { /* a slow read: try again next tick */ }
-    if (!stopped) timer = setTimeout(check, everyMs);
+  let poller = pollers.get(key);
+  if (!poller) {
+    const p: Poller = { listeners: new Set(), last: undefined };
+    poller = p;
+    pollers.set(key, p);
+    const check = async () => {
+      if (!p.listeners.size) return;
+      try {
+        const v = await store.getGroupData<string>(key);
+        p.last = v;
+        for (const l of p.listeners) l(v);
+      } catch { /* busy database: try again next tick */ }
+      if (p.listeners.size) p.timer = setTimeout(check, POLL_MS);
+    };
+    p.listeners.add(seen);
+    void check();
+  } else {
+    poller.listeners.add(seen);
+    if (poller.last !== undefined) seen(poller.last);
+  }
+  const mine = poller;
+  return () => {
+    bus.off(key, local);
+    mine.listeners.delete(seen);
+    if (!mine.listeners.size) { clearTimeout(mine.timer); pollers.delete(key); }
   };
-  void check();
-  return () => { stopped = true; clearTimeout(timer); bus.off(key, local); };
 }
