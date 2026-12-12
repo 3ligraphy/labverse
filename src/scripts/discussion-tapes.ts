@@ -388,64 +388,123 @@ export function createTapes(d: Deps) {
     } finally { busy = ''; render(); }
   }
 
+  let moreSummary = false;
+
+  /** Off / Normal / Strong as a segmented switch */
   function noiseControl() {
-    const sel = el('select', { class: 'input tp-noise-sel', 'aria-label': 'Background noise remover' },
-      ...(['off', 'normal', 'strong'] as NoiseLevel[]).map((v) => { const o = el('option', { value: v, text: v === 'off' ? 'Off' : v === 'normal' ? 'Normal' : 'Strong' }); if (v === level) o.selected = true; return o; })) as HTMLSelectElement;
-    sel.addEventListener('change', () => { level = sel.value as NoiseLevel; try { localStorage.setItem(levelKey, level); } catch { /* private mode */ } d.toast(`Background noise remover: ${sel.selectedOptions[0].text}. Applies to what you play or download next.`, 'info'); });
-    return el('label', { class: 'tp-noise', title: 'Removes room noise (fans, hum, chatter) from the tape, the answers and the podcast' }, el('span', { text: 'Noise remover' }), sel);
+    const names: Record<NoiseLevel, string> = { off: 'Off', normal: 'Normal', strong: 'Strong' };
+    return el('div', { class: 'tp-seg-ctl', role: 'radiogroup', 'aria-label': 'Background noise remover', title: 'Removes room noise (fans, hum, chatter) from the tape, the answers and the podcast' },
+      ...(['off', 'normal', 'strong'] as NoiseLevel[]).map((v) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(v === level), text: names[v],
+        onclick: () => { level = v; try { localStorage.setItem(levelKey, level); } catch { /* private mode */ } render(); } })));
+  }
+
+  /** the timeline: only the stretch with questions, numbered blocks, a time scale and a hot spot lane that stacks */
+  function timeline(r: TapesResult) {
+    const spans = r.qa.filter((q) => q.end > q.start);
+    const from = spans.length ? Math.min(...spans.map((q) => q.start), ...r.hotspots.map((h) => h.at)) : 0;
+    const to = spans.length ? Math.max(...spans.map((q) => q.end), ...r.hotspots.map((h) => h.at + 1)) : Math.max(1, r.minutes * 60);
+    const len = Math.max(1, to - from);
+    const pos = (t: number) => `${((t - from) / len) * 100}%`;
+    // hot spots: a new row when one would sit on top of the previous in that row
+    const rows: number[] = [];
+    const pins = [...r.hotspots.map((h, i) => ({ h, i }))].sort((x, y) => x.h.at - y.h.at).map(({ h, i }) => {
+      const x = (h.at - from) / len;
+      let row = rows.findIndex((end) => x - end > 0.045);
+      if (row < 0) { row = rows.length; rows.push(x); } else rows[row] = x;
+      return { h, i, row };
+    });
+    const lanes = Math.max(1, Math.min(4, rows.length));
+    const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => from + f * len);
+    return el('div', { class: 'tp-tl' },
+      el('div', { class: 'tp-tl-q' }, ...spans.map((q) => el('button', { type: 'button', class: 'tp-tl-seg', 'data-quality': q.quality || 'none', 'data-on': q.n === current ? 'true' : undefined,
+        style: `left:${pos(q.start)};width:max(22px, ${((q.end - q.start) / len) * 100}%)`, title: `Q${q.n} · ${q.question}`, text: String(q.n),
+        onclick: () => host().querySelector(`[data-qa="${q.n}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }))),
+      r.hotspots.length ? el('div', { class: 'tp-tl-hot', style: `height:${lanes * 24}px` }, ...pins.map(({ h, i, row }) => el('button', { type: 'button', class: 'tp-tl-pin', 'data-kind': h.kind,
+        style: `left:${pos(h.at)};top:${Math.min(row, lanes - 1) * 24}px`, title: `${KIND[h.kind].label} · ${mmss(h.at)} · ${h.title}`, text: KIND[h.kind].icon,
+        onclick: () => { filter = ''; render(); host().querySelector(`[data-hot="${i}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }))) : null,
+      el('div', { class: 'tp-tl-axis' }, ...ticks.map((t) => el('span', { text: mmss(t) }))),
+      el('div', { class: 'tp-tl-legend' },
+        el('span', { 'data-quality': 'strong', text: 'Strong answer' }), el('span', { 'data-quality': 'ok', text: 'OK' }), el('span', { 'data-quality': 'weak', text: 'Weak' }),
+        ...[...new Set(r.hotspots.map((h) => h.kind))].map((k) => el('span', { class: 'tp-tl-lk', 'data-kind': k, text: `${KIND[k].icon} ${KIND[k].label}` }))));
+  }
+
+  /** while the podcast plays: what is on, previous / stop / next */
+  function nowPlaying(r: TapesResult) {
+    if (!playing) return null;
+    const q = r.qa.find((x) => x.n === current);
+    return el('div', { class: 'tp-now', role: 'status' },
+      el('span', { class: 'tp-now-dot', 'aria-hidden': 'true' }),
+      el('div', { class: 'tp-now-t' }, el('small', { text: q ? `Now playing · question ${q.n} of ${r.qa.length}` : 'Now playing' }), el('strong', { text: q?.question ?? 'Introduction' })),
+      el('div', { class: 'tp-now-acts' },
+        el('button', { class: 'tp-icon', type: 'button', 'aria-label': 'Previous question', text: '⏮', disabled: !q || q.n <= 1, onclick: () => q && d.run(() => podcast(Math.max(1, q.n - 1))) }),
+        el('button', { class: 'tp-icon tp-icon-main', type: 'button', 'aria-label': 'Stop', text: '■', onclick: () => stop() }),
+        el('button', { class: 'tp-icon', type: 'button', 'aria-label': 'Next question', text: '⏭', disabled: !q || q.n >= r.qa.length, onclick: () => q && d.run(() => podcast(q.n + 1)) })));
   }
 
   function render() {
     const r = result();
     const saved = d.saved();
-    const head = el('div', { class: 'tp-head' },
-      el('div', {}, el('h3', { text: 'Tapes' }), el('p', { class: 'dz-hint', text: r ? `${r.qa.length} questions · ${r.hotspots.length} hot spots · about ${r.minutes} min · analysed ${new Date(saved!.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} by ${saved!.by}` : 'Every recording of this discussion as numbered questions and answers, who said what, hot spots, an enhanced recording and a podcast.' })),
-      el('div', { class: 'tp-acts' },
-        el('button', { class: 'btn btn-primary btn-sm', type: 'button', disabled: Boolean(busy), text: busy === 'analyse' ? 'Analysing all recordings…' : r ? 'Re-analyse' : 'Analyse all recordings', onclick: () => d.run(() => analyse(Boolean(r))) }),
-        r ? el('button', { class: 'btn btn-sm', type: 'button', text: playing && !current ? '■ Stop' : playing ? '■ Stop podcast' : '▶ Play podcast', onclick: () => (playing ? stop() : d.run(() => podcast())) }) : null,
-        r && d.isAdmin ? el('button', { class: 'btn btn-sm', type: 'button', disabled: Boolean(busy), text: busy === 'audio' ? 'Enhancing audio…' : '⤓ Enhanced audio (WAV)', title: 'Only the questions and answers, in order: noise reduced, silences cut, voices evened',
-          onclick: () => d.run(() => downloadAudio(r.qa.some((q) => q.clips.length) ? r.qa.flatMap((q) => q.clips) : d.allClips(), `group-${d.group()}-discussion.wav`)) }) : null,
-        r && d.isAdmin ? noiseControl() : null,
-        r ? el('button', { class: 'btn btn-sm', type: 'button', text: '⤓ Q&A (.md)', onclick: () => download(markdown(r), `group-${d.group()}-tapes.md`) }) : null));
-    if (!r) { host().replaceChildren(head); return; }
-
-    // timeline with hot spot markers
-    const length = Math.max(1, r.minutes * 60, ...r.qa.map((q) => q.end));
-    const timeline = el('div', { class: 'tp-line', role: 'img', 'aria-label': 'Timeline of the discussion with hot spots' },
-      ...r.qa.map((q) => el('span', { class: 'tp-seg', 'data-quality': q.quality || 'none', 'data-on': q.n === current ? 'true' : undefined, style: `left:${(q.start / length) * 100}%;width:${Math.max(0.6, ((q.end - q.start) / length) * 100)}%`, title: `${q.n}. ${q.question}` })),
-      ...r.hotspots.map((h) => el('button', { class: 'tp-pin', type: 'button', 'data-kind': h.kind, style: `left:${(h.at / length) * 100}%`, title: `${KIND[h.kind].label}: ${h.title}`, text: KIND[h.kind].icon,
-        onclick: () => host().querySelector(`[data-hot="${r.hotspots.indexOf(h)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }) })));
+    const analyseBtn = el('button', { class: r ? 'btn btn-sm tp-ghost' : 'btn btn-primary', type: 'button', disabled: Boolean(busy),
+      text: busy === 'analyse' ? 'Analysing all recordings…' : r ? '↻ Re-analyse' : 'Analyse all recordings', onclick: () => d.run(() => analyse(Boolean(r))) });
+    if (!r) {
+      host().replaceChildren(el('div', { class: 'tp-empty' },
+        el('h3', { text: 'Tapes' }),
+        el('p', { text: 'Turn every recording of this discussion into numbered questions and answers with who said what, hot spots, a clean enhanced recording and a podcast.' }),
+        analyseBtn));
+      return;
+    }
+    const allIds = r.qa.some((q) => q.clips.length) ? r.qa.flatMap((q) => q.clips) : d.allClips();
+    const head = el('header', { class: 'tp-hero' },
+      el('div', { class: 'tp-hero-t' },
+        el('h3', { text: 'Tapes' }),
+        el('div', { class: 'tp-stats' },
+          el('span', { text: `${r.qa.length} questions` }), el('span', { text: `${r.hotspots.length} hot spots` }), el('span', { text: `~${r.minutes} min` }),
+          el('span', { class: 'tp-stat-quiet', text: `analysed ${new Date(saved!.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} · ${saved!.by}` }))),
+      el('div', { class: 'tp-hero-acts' },
+        el('button', { class: 'btn btn-primary tp-play', type: 'button', text: playing ? '■ Stop podcast' : '▶ Play podcast', onclick: () => (playing ? stop() : d.run(() => podcast())) }),
+        analyseBtn));
+    const tools = el('div', { class: 'tp-tools' },
+      d.isAdmin ? el('div', { class: 'tp-tool' }, el('span', { class: 'tp-tool-k', text: 'Noise remover' }), noiseControl()) : null,
+      el('div', { class: 'tp-tool' }, el('span', { class: 'tp-tool-k', text: 'Download' }),
+        d.isAdmin ? el('button', { class: 'tp-dl', type: 'button', disabled: Boolean(busy), text: busy === 'audio' ? 'Preparing audio…' : '♪ Enhanced audio · WAV', title: 'Only the questions and answers, in order: noise removed, silences cut, voices evened',
+          onclick: () => d.run(() => downloadAudio(allIds, `group-${d.group()}-discussion.wav`)) }) : null,
+        el('button', { class: 'tp-dl', type: 'button', text: '≡ Q&A · Markdown', onclick: () => download(markdown(r), `group-${d.group()}-tapes.md`) })));
 
     const kinds = [...new Set(r.hotspots.map((h) => h.kind))];
     const hot = r.hotspots.length ? el('section', { class: 'tp-sec' },
-      el('div', { class: 'tp-sub' }, el('h4', { text: 'Hot spots' }),
+      el('div', { class: 'tp-sub' }, el('h4', { text: `Hot spots · ${r.hotspots.length}` }),
         el('div', { class: 'tp-filters' }, el('button', { class: 'tp-chip', type: 'button', 'aria-pressed': String(!filter), text: 'All', onclick: () => { filter = ''; render(); } }),
           ...kinds.map((k) => el('button', { class: 'tp-chip', type: 'button', 'data-kind': k, 'aria-pressed': String(filter === k), text: `${KIND[k].icon} ${KIND[k].label} · ${r.hotspots.filter((h) => h.kind === k).length}`, onclick: () => { filter = filter === k ? '' : k; render(); } })))),
       el('ol', { class: 'tp-hots' }, ...r.hotspots.map((h, i) => ({ h, i })).filter(({ h }) => !filter || h.kind === filter).map(({ h, i }) => el('li', { 'data-kind': h.kind, 'data-hot': i },
         el('span', { class: 'tp-kind', text: `${KIND[h.kind].icon} ${KIND[h.kind].label}` }),
-        el('div', {}, el('strong', { text: h.title }), el('p', { text: h.detail }), h.quote ? el('blockquote', { text: `${h.speaker ? `${h.speaker}: ` : ''}“${h.quote}”` }) : null),
-        el('div', { class: 'tp-hot-acts' }, el('span', { class: 'mono dz-muted', text: mmss(h.at) }), h.qa ? el('button', { class: 'dz-link', type: 'button', text: `Q${h.qa}`, onclick: () => host().querySelector(`[data-qa="${h.qa}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }) : null,
-          d.isAdmin && h.clips.length ? el('button', { class: 'dz-link', type: 'button', text: '▶ Play', onclick: () => d.run(() => playOne(h.clips)) }) : null))))) : null;
+        el('div', { class: 'tp-hot-b' }, el('strong', { text: h.title }), el('p', { text: h.detail }), h.quote ? el('blockquote', { text: `${h.speaker ? `${h.speaker}: ` : ''}“${h.quote}”` }) : null),
+        el('div', { class: 'tp-hot-acts' }, el('span', { class: 'mono dz-muted', text: mmss(h.at) }),
+          h.qa ? el('button', { class: 'tp-link', type: 'button', text: `Q${h.qa}`, onclick: () => host().querySelector(`[data-qa="${h.qa}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }) : null,
+          d.isAdmin && h.clips.length ? el('button', { class: 'tp-link', type: 'button', text: '▶ Play', onclick: () => d.run(() => playOne(h.clips)) }) : null))))) : null;
 
-    const overview = el('section', { class: 'tp-sec tp-overview' }, el('p', { text: r.summary }),
+    const summary = el('p', { class: 'tp-summary', 'data-open': moreSummary ? 'true' : undefined, text: r.summary });
+    const overview = el('section', { class: 'tp-sec tp-overview' },
+      el('div', { class: 'tp-sub' }, el('h4', { text: 'Summary' })),
+      summary,
+      r.summary.length > 260 ? el('button', { class: 'tp-link', type: 'button', text: moreSummary ? 'Show less' : 'Show more', onclick: () => { moreSummary = !moreSummary; render(); } }) : null,
       el('div', { class: 'tp-cols' },
-        r.strengths.length ? el('div', {}, el('h4', { text: 'Strengths' }), el('ul', {}, ...r.strengths.map((s) => el('li', { text: s })))) : null,
-        r.gaps.length ? el('div', {}, el('h4', { text: 'Gaps' }), el('ul', {}, ...r.gaps.map((s) => el('li', { text: s })))) : null));
+        r.strengths.length ? el('div', { class: 'tp-card', 'data-tone': 'good' }, el('h5', { text: `Strengths · ${r.strengths.length}` }), el('ul', {}, ...r.strengths.map((s) => el('li', { text: s })))) : null,
+        r.gaps.length ? el('div', { class: 'tp-card', 'data-tone': 'bad' }, el('h5', { text: `Gaps · ${r.gaps.length}` }), el('ul', {}, ...r.gaps.map((s) => el('li', { text: s })))) : null));
 
-    const qa = el('section', { class: 'tp-sec' }, el('div', { class: 'tp-sub' }, el('h4', { text: 'Questions and answers' })),
-      el('ol', { class: 'tp-qa' }, ...r.qa.map((q: TapeQA) => el('li', { 'data-qa': q.n, 'data-on': q.n === current ? 'true' : undefined },
+    const qa = el('section', { class: 'tp-sec' }, el('div', { class: 'tp-sub' }, el('h4', { text: `Questions and answers · ${r.qa.length}` })),
+      el('ol', { class: 'tp-qa' }, ...r.qa.map((q: TapeQA) => el('li', { 'data-qa': q.n, 'data-on': q.n === current ? 'true' : undefined, 'data-quality': q.quality || undefined },
         el('div', { class: 'tp-qa-h' }, el('span', { class: 'tp-n', text: String(q.n) }),
           el('div', { class: 'tp-qa-t' }, el('strong', { text: q.question }),
             el('span', { class: 'dz-hint', text: [q.component === null ? '' : d.label(q.component), q.student, `${mmss(q.start)}–${mmss(q.end)}`].filter(Boolean).join(' · ') })),
-          q.quality ? el('span', { class: 'tp-q', 'data-quality': q.quality, text: q.quality }) : null,
-          el('div', { class: 'tp-qa-acts' },
-            el('button', { class: 'dz-link', type: 'button', text: current === q.n && playing ? '■' : '▶ From here', title: 'Play the podcast from this question', onclick: () => (current === q.n && playing ? stop() : d.run(() => podcast(q.n))) }),
-            d.isAdmin && q.clips.length ? el('button', { class: 'dz-link', type: 'button', text: '♪ Answer', title: 'Play this answer (enhanced)', onclick: () => d.run(() => playOne(q.clips, q.n)) }) : null)),
+          q.quality ? el('span', { class: 'tp-q', 'data-quality': q.quality, text: q.quality }) : null),
         q.turns.length ? el('div', { class: 'tp-turns' }, ...q.turns.map((t) => el('p', { 'data-ta': /^ta$/i.test(t.speaker) ? 'true' : undefined }, el('b', { text: t.speaker }), el('span', { text: t.text })))) : null,
         el('p', { class: 'tp-ans' }, el('b', { text: 'Answer · ' }), q.answer),
-        q.assessment ? el('p', { class: 'tp-assess' }, el('b', { text: 'Assessment · ' }), q.assessment) : null))));
+        q.assessment ? el('p', { class: 'tp-assess' }, el('b', { text: 'Assessment · ' }), q.assessment) : null,
+        el('div', { class: 'tp-qa-acts' },
+          el('button', { class: 'tp-link', type: 'button', text: current === q.n && playing ? '■ Stop' : '▶ Podcast from here', onclick: () => (current === q.n && playing ? stop() : d.run(() => podcast(q.n))) }),
+          d.isAdmin && q.clips.length ? el('button', { class: 'tp-link', type: 'button', text: '♪ Play answer', onclick: () => d.run(() => playOne(q.clips, q.n)) }) : null)))));
 
-    host().replaceChildren(head, timeline, overview, hot ?? '', qa);
+    host().replaceChildren(...[nowPlaying(r), head, tools, el('section', { class: 'tp-sec' }, el('div', { class: 'tp-sub' }, el('h4', { text: 'Timeline' })), timeline(r)), overview, hot, qa].filter((x): x is HTMLElement => Boolean(x)));
   }
 
   return { render, stop };
