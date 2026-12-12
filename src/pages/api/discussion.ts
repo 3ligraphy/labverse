@@ -6,7 +6,7 @@ import { getFilesStore } from '@/lib/project-files/server';
 import { canonFor, itemGroups, loadCanon } from '@/lib/project-files/course-groups';
 import { json } from '@/lib/progress/server';
 import { isBreak, locationOf, setLocation, rescaleRubric, rescaleScore, rubricChangeAllowed, aiPolicyFrom, finalTotal, memberTotal, groupAverage, scopeOf, policyOf, canBook, ensureCapacity, setDayDate, LATE_REASONS, addSeries, addSlot, assign, assignTa, distribute, CHANGE_WINDOW_MS, defaultModule, DiscussionError, emptyConfig, fail, groupId, mergeTeams, moduleSlug, release, removeTeam, reportTiming, reserve, rubricFrom, sentimentFrom, studentId, voiceSummary, mergeLive, partOf, withPart, separateByStudent, routeClip, type ClipClass, type Criterion, type LiveEntry, type Part, type Draft, tapeMoments, tapesFrom, type Config, type Discussion, type Score, type Sentiment, type Team, type VoiceMetrics } from '@/lib/discussion/core';
-import { advise, analysisAvailable, configFor, staffRoster, discussionKey, discussionRole, transcribe, transcriptionAvailable, type Store } from '@/lib/discussion/server';
+import { advise, paidAvailable, PATIENT_MS, analysisAvailable, configFor, staffRoster, discussionKey, discussionRole, transcribe, transcriptionAvailable, type Store } from '@/lib/discussion/server';
 import { submissionCode } from '@/lib/discussion/evidence';
 import { appendLog, compactDay, diffSlots, editSlot, insertSlot, moveGroup, placeGroup, setBreak, shiftFrom, undoChange, unbook, type LogEntry, type RunStates, type ScheduleLog } from '@/lib/discussion/schedule';
 import { syncSoon } from '@/lib/discussion/onedrive';
@@ -794,21 +794,43 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
       if (s.tapes?.hash === hash && body.force !== true) return json({ tapes: s.tapes });
       if (!analysisAvailable()) return fail('The assistant is not configured on this server.', 503);
       const names = await memberNames(store, module);
+      // Groq's free tier allows ~8000 tokens a minute per model: the recordings go in batches that fit, the request
+      // waits out the minute limit when needed, and a last small call writes the summary
       const t0 = moments[0].start;
-      const result = tapesFrom(await advise([
-        'You get every recording of an oral project discussion in time order: clip id, seconds from the start, the marking component it was filed under, the student asked (for individual components) and its speech-to-text (Egyptian Arabic mixed with English technical terms; the TA asks, students answer).',
-        'Return JSON {summary, strengths:[string], gaps:[string], intro, outro, qa:[{component, student, question, answer, assessment, quality, clips:[clip id], narration, turns:[{speaker, text}]}], hotspots:[{kind, title, detail, speaker, quote, qa, clips:[clip id]}]}.',
-        'turns: who said what in that question, at most 6 short turns (condense long answers): speaker is "TA" for the examiner (the one asking) or the student\'s name (use the student field and, when given, voice: the student the voice matched); text is that turn cleaned of recognition noise, in the language spoken.',
-        'hotspots: the key moments (up to 12): kind is "red-flag" (could not explain their own code, signs of copied or AI-written work), "struggle" (hesitation, vague or wrong answer), "contradiction" (contradicts the submission or an earlier answer), "strong" (clear, insightful answer) or "key-claim" (a claim worth checking in the code); title short; detail one sentence; speaker who; quote their exact words; qa the question number (1-based) it belongs to; clips its recording ids.',
-        'qa: every question the TA asked, in order, each ONCE (merge follow-ups into the same question when they are about the same point): component is the zero-based index it belongs to; student the name of who answered (or "Group"); question in clear English; answer a faithful English summary of what was said (2-4 sentences); assessment one sentence on correctness and depth; quality "strong", "ok" or "weak"; clips the ids of the recordings that contain this question and answer; narration one short sentence a podcast host says before playing it (e.g. "Question 3: Ahmed explains how the app stores reports offline.").',
-        'summary: 4-6 sentences on the whole discussion. strengths and gaps: up to 5 each, concrete. intro and outro: 2-3 sentences each for the podcast host (no marks). Skip side talk. Never invent content that is not in the recordings.',
-      ].join(' '), {
-        components: config.rubric.map((c, i) => ({ index: i, label: c.label, scope: scopeOf(c) })),
-        recordings: moments.map((m) => {
-          const heard = s.clips.find((c) => c.id === m.clip)?.speaker;
-          return { clip: m.clip, at: Math.round((m.start - t0) / 1000), component: m.index, student: m.member ? names[m.member] || m.member : undefined, ...(heard ? { voice: names[heard] || heard } : {}), text: m.text.slice(0, 1200) };
-        }),
-      }, { maxTokens: 6000, timeoutMs: 45000, stable: true }), moments, config.rubric.length);
+      const rows = moments.map((m) => {
+        const heard = s.clips.find((c) => c.id === m.clip)?.speaker;
+        return { clip: m.clip, at: Math.round((m.start - t0) / 1000), component: m.index, student: m.member ? names[m.member] || m.member : undefined, ...(heard ? { voice: names[heard] || heard } : {}), text: m.text.slice(0, 1200) };
+      });
+      const batches: typeof rows[] = [];
+      for (const r of rows) {
+        const last = batches[batches.length - 1];
+        // paid models take the whole discussion at once (up to ~60k characters a part); Groq's free tier a small part
+        if (last && JSON.stringify(last).length + JSON.stringify(r).length < (paidAvailable() ? 60000 : 7500)) last.push(r); else batches.push([r]);
+      }
+      const until = Date.now() + PATIENT_MS;
+      const components = config.rubric.map((c, i) => ({ index: i, label: c.label, scope: scopeOf(c) }));
+      const qaRaw: Record<string, unknown>[] = [];
+      const hotRaw: Record<string, unknown>[] = [];
+      for (const [k, batch] of batches.entries()) {
+        const left = until - Date.now();
+        if (left < 25000) break;
+        const part = await advise([
+          'You get the recordings of PART ' + (k + 1) + ' of ' + batches.length + ' of an oral project discussion in time order: clip id, seconds from the start, the marking component it was filed under, the student asked (for individual components), voice (the student the voice matched, when known) and its speech-to-text (Egyptian Arabic mixed with English technical terms; the TA asks, students answer).',
+          'Return JSON {qa:[{component, student, question, answer, assessment, quality, clips:[clip id], narration, turns:[{speaker, text}]}], hotspots:[{kind, title, detail, speaker, quote, qa, clips:[clip id]}]} for THIS PART only; hotspot qa is the 1-based number of the question within this part.',
+          'qa: every question the TA asked, in order, each ONCE (merge follow-ups into the same question when they are about the same point): component is the zero-based index it belongs to; student the name of who answered (or \"Group\"); question in clear English; answer a faithful English summary of what was said (2-4 sentences); assessment one sentence on correctness and depth; quality \"strong\", \"ok\" or \"weak\"; clips the ids of the recordings that contain this question and answer; narration one short sentence a podcast host says before playing it (e.g. \"Question 3: Ahmed explains how the app stores reports offline.\").',
+          'turns: who said what in that question, at most 6 short turns (condense long answers): speaker is \"TA\" for the examiner (the one asking) or the student\'s name (use the student field and, when given, voice: the student the voice matched); text is that turn cleaned of recognition noise, in the language spoken.',
+          'hotspots: the key moments (up to 12): kind is \"red-flag\" (could not explain their own code, signs of copied or AI-written work), \"struggle\" (hesitation, vague or wrong answer), \"contradiction\" (contradicts the submission or an earlier answer), \"strong\" (clear, insightful answer) or \"key-claim\" (a claim worth checking in the code); title short; detail one sentence; speaker who; quote their exact words; qa the question number (1-based) it belongs to; clips its recording ids.',
+          'Skip side talk. Never invent content that is not in the recordings.',
+        ].join(' '), { components, recordings: batch }, { maxTokens: paidAvailable() ? 12000 : 3000, timeoutMs: 40000, stable: true, deadlineMs: left }).catch((e) => { console.warn('[discussion] tapes batch failed', e instanceof Error ? e.message : e); return null; });
+        const offset = qaRaw.length;
+        if (Array.isArray(part?.qa)) qaRaw.push(...(part!.qa as Record<string, unknown>[]));
+        if (Array.isArray(part?.hotspots)) hotRaw.push(...(part!.hotspots as Record<string, unknown>[]).map((h) => ({ ...h, qa: Number.isInteger(h?.qa) ? (h.qa as number) + offset : null })));
+      }
+      if (!qaRaw.length) return fail('The assistant could not analyse the recordings (the free AI quota is used up for now). Try again in a few minutes.', 503);
+      const overview = await advise('You get the numbered questions and answers of an oral project discussion (already analysed). Return JSON {summary, strengths:[string], gaps:[string], intro, outro}: summary 4-6 sentences on the whole discussion; strengths and gaps up to 5 each, concrete; intro and outro 2-3 sentences each for a podcast host (no marks).',
+        { components, qa: qaRaw.map((q, i) => ({ n: i + 1, component: q.component, student: q.student, question: q.question, answer: String(q.answer ?? '').slice(0, 400), quality: q.quality })) },
+        { maxTokens: 1500, timeoutMs: 30000, stable: true, deadlineMs: Math.max(30000, until - Date.now() + 30000) }).catch(() => null);
+      const result = tapesFrom({ ...(overview ?? {}), qa: qaRaw, hotspots: hotRaw }, moments, config.rubric.length);
       if (!result) return fail('The assistant could not analyse the recordings. Try again in a minute.', 503);
       const tapes = { result, at: new Date().toISOString(), by: a.by, hash };
       await store.updateGroupData<Session>(sessionKey, (v) => v ? { ...(v as Session), tapes, revision: (v as Session).revision + 1 } : v as Session);
