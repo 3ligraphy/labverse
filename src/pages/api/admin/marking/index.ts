@@ -17,7 +17,9 @@ import { canManageSubmissions } from '@/lib/accounts/labscope';
 import { json } from '@/lib/progress/server';
 import { getFilesStore } from '@/lib/project-files/server';
 import { MARKING_KEY, applyImport, applyMarks, cleanDoc, groupNumber, loadFromRows, memberChanges, myRow, setCall, type ImportRow } from '@/lib/marking/doc';
-import { defaultSource, loadMarking, markGroups, markerOf, prepared, staffList } from '@/lib/marking/server';
+import { MARKING_MODULE, defaultSource, loadMarking, markGroups, markerOf, prepared, staffList } from '@/lib/marking/server';
+import { syncSoon } from '@/lib/discussion/onedrive';
+import { waitUntil } from '@vercel/functions';
 
 export const prerender = false;
 
@@ -51,7 +53,15 @@ export const GET: APIRoute = async ({ cookies }) => {
   }
 };
 
-export const PUT: APIRoute = async ({ cookies, request }) => {
+/** a saved Phase 1 change: the OneDrive copy of the coursework sheet follows */
+export const PUT: APIRoute = async (context) => {
+  const response = await savePhase1(context);
+  const store = response.ok ? getFilesStore() : null;
+  if (store) waitUntil(syncSoon(store, MARKING_MODULE).catch((e) => console.error('[onedrive] could not queue a sync', e)));
+  return response;
+};
+
+const savePhase1: APIRoute = async ({ cookies, request }) => {
   const c = await context(cookies);
   if (c instanceof Response) return c;
   const { store, me } = c;

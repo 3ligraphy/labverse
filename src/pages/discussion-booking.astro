@@ -1,0 +1,137 @@
+---
+import Base from '@/layouts/Base.astro';
+import { access } from '@/lib/accounts/access';
+import { hubData } from '@/lib/accounts/hub';
+import { defaultModule, moduleSlug } from '@/lib/discussion/core';
+import '@/styles/discussion-booking.css';
+
+export const prerender = false;
+Astro.response.headers.set('cache-control', 'private, no-store');
+const module = Astro.url.searchParams.get('module') ?? defaultModule;
+if (!moduleSlug(module)) return Astro.redirect('/', 303);
+const a = await access(Astro.cookies);
+const signedIn = Boolean(a.user?.studentId);
+let course = module.replaceAll('-', ' ');
+try {
+  course = (await hubData()).cards.find((c) => c.slug === module)?.title ?? course;
+} catch { /* keep the slug-derived title */ }
+const loginHref = `/login?next=${encodeURIComponent(`/discussion-booking?module=${module}`)}`;
+const stepLabels = ['Choose group', 'Pick a time', 'Confirmed'];
+---
+<Base title="Book a project discussion" noindex>
+  <section class="bk" data-booking={module} data-course={course} aria-labelledby="bk-title">
+    <header class="bk-hero">
+      <p class="bk-kicker"><span>{course}</span><span aria-hidden="true">·</span><span>Final project</span></p>
+      <h1 id="bk-title">Book your project discussion</h1>
+      <p class="bk-lead">Any member of a group can reserve one slot for the whole team. You can change it until 2 hours before.</p>
+      {signedIn && (
+        <ol class="bk-steps" aria-label="Booking progress">
+          {stepLabels.map((label, i) => (
+            <li class="bk-step" data-bk-step data-state={i === 0 ? 'current' : 'todo'}>
+              <span class="bk-step-dot" aria-hidden="true">{i + 1}</span>
+              <span class="bk-step-label">{label}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </header>
+
+    {signedIn ? (
+      <div class="bk-app" data-bk-app>
+        <p class="bk-alert" role="status" aria-live="polite" data-bk-status hidden></p>
+
+        <div class="bk-card bk-skeleton" data-bk-loading aria-hidden="true">
+          <span></span><span></span><span></span>
+        </div>
+
+        <div class="bk-card bk-empty" data-bk-empty hidden>
+          <div class="bk-empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><path d="M17 4.5a3.5 3.5 0 0 1 0 7M19 14.8c1.3.9 2.2 2.7 2.5 5.2"/></svg>
+          </div>
+          <h2>We couldn't find your group</h2>
+          <p>Your student ID <span class="bk-id mono" data-bk-leader></span> isn't in a group that handed in the final project for {course}.</p>
+          <p class="bk-muted">Ask a teammate to book, or contact course staff if your group handed in and you're missing.</p>
+        </div>
+
+        <div class="bk-groups" data-bk-groups hidden></div>
+
+        <article class="bk-ticket" data-bk-ticket hidden aria-labelledby="bk-ticket-title">
+          <div class="bk-ticket-head">
+            <span class="bk-badge"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Confirmed</span>
+            <h2 id="bk-ticket-title" class="sr-only">Your booking</h2>
+          </div>
+          <div class="bk-ticket-body">
+            <div class="bk-cal" aria-hidden="true"><span data-bk-t-month></span><strong data-bk-t-day></strong></div>
+            <div class="bk-ticket-info">
+              <p class="bk-ticket-date" data-bk-t-date></p>
+              <p class="bk-ticket-time mono" data-bk-t-time></p>
+              <p class="bk-ticket-loc" data-bk-t-loc hidden><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 14.5s4.5-4.2 4.5-8a4.5 4.5 0 0 0-9 0c0 3.8 4.5 8 4.5 8z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="6.5" r="1.6" fill="currentColor"/></svg><span></span></p>
+              <p class="bk-ticket-meta" data-bk-t-meta></p>
+            </div>
+          </div>
+          <div class="bk-ticket-tear" aria-hidden="true"></div>
+          <div class="bk-ticket-foot">
+            <button type="button" class="btn btn-primary btn-sm" data-bk-ics>
+              <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg>
+              Add to calendar
+            </button>
+            <div class="bk-ticket-actions" data-bk-t-actions>
+              <button type="button" class="btn btn-ghost btn-sm" data-bk-change aria-controls="bk-picker">Change time</button>
+              <button type="button" class="btn btn-ghost btn-sm bk-danger" data-bk-cancel>Cancel booking</button>
+            </div>
+            <p class="bk-locked" data-bk-t-locked hidden>Your discussion is within 2 hours — contact course staff to change it.</p>
+          </div>
+        </article>
+
+        <div class="bk-card bk-picker" id="bk-picker" data-bk-picker hidden>
+          <div class="bk-picker-head">
+            <h2 data-bk-picker-title>Pick a time</h2>
+            <button type="button" class="btn btn-ghost btn-sm" data-bk-picker-cancel hidden>Keep current time</button>
+          </div>
+          <p class="bk-note" role="alert" data-bk-note hidden></p>
+          <div class="bk-days" data-bk-days role="group" aria-label="Choose a day"></div>
+          <fieldset class="bk-times" data-bk-times>
+            <legend class="bk-legend" data-bk-times-legend>Available times</legend>
+            <div class="bk-times-grid" data-bk-times-grid></div>
+          </fieldset>
+          <div class="bk-noslots" data-bk-noslots hidden>
+            <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            <h3>No open times right now</h3>
+            <p>Course staff add new slots regularly. This page refreshes on its own — check back soon.</p>
+          </div>
+        </div>
+
+        <div class="bk-bar" data-bk-bar hidden>
+          <div class="bk-bar-inner">
+            <p class="bk-bar-text"><span class="bk-bar-kicker">Selected</span><span data-bk-bar-text></span></p>
+            <button type="button" class="btn btn-primary" data-bk-confirm>Confirm booking</button>
+          </div>
+        </div>
+
+        <dialog class="bk-dialog" data-bk-dialog aria-labelledby="bk-dialog-title">
+          <form method="dialog">
+            <h2 id="bk-dialog-title">Cancel this booking?</h2>
+            <p data-bk-dialog-text></p>
+            <div class="bk-dialog-actions">
+              <button class="btn btn-ghost" value="dismiss" autofocus>Keep booking</button>
+              <button class="btn bk-btn-danger" value="confirm">Cancel booking</button>
+            </div>
+          </form>
+        </dialog>
+      </div>
+    ) : (
+      <div class="bk-card bk-signin">
+        <div class="bk-empty-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+        </div>
+        <h2>Sign in to book</h2>
+        <p class="bk-muted">Use your student account. We'll recognise your groups automatically.</p>
+        <a class="btn btn-primary btn-lg" href={loginHref}>Sign in with your student account</a>
+      </div>
+    )}
+  </section>
+</Base>
+<script>
+  import { initBooking } from '@/scripts/discussion-booking';
+  document.addEventListener('astro:page-load', initBooking);
+</script>

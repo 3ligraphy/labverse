@@ -12,8 +12,8 @@ import '@/styles/global.css';
 
 /** `module`: the builder module this page belongs to (its sections replace the course nav). */
 /** `module.skin`: the module's design ('neon' = the futuristic AI for Coding look); sets data-skin on <html>. */
-interface Props { title?: string; description?: string; noindex?: boolean; module?: { slug: string; title: string; color?: string; skin?: string } }
-const { title, description = platform.tagline, noindex = false, module } = Astro.props;
+interface Props { title?: string; description?: string; noindex?: boolean; immersive?: boolean; module?: { slug: string; title: string; color?: string; skin?: string } }
+const { title, description = platform.tagline, noindex = false, immersive = false, module } = Astro.props;
 const fullTitle = title ? `${title} · ${platform.name}` : `${platform.name} — ${platform.tagline}`;
 const builtInCourse = /^\/mobile-development(\/|$)/.test(Astro.url.pathname);
 // the admin workspace has its own menu and a Back button instead of the site navbar
@@ -124,7 +124,7 @@ const staffBar = adminArea ? null
     <main id="main" tabindex="-1" transition:name="main">
       <slot />
     </main>
-    <Footer />
+    {!immersive && <Footer />}
     <SearchPalette indexUrl={module ? `/api/search?module=${encodeURIComponent(module.slug)}${Astro.url.searchParams.has('preview') ? '&preview' : ''}` : builtInCourse ? '/search-index.json' : '/api/search'} label={module?.title ?? (builtInCourse ? 'Mobile Development' : 'the platform')} />
     {builtInCourse && <Announce />}
     {builtInCourse && <ModuleAnnounce module="mobile-development" color="#c8ff4d" />}

@@ -8,6 +8,8 @@
 import { access } from '@/lib/accounts/access';
 import { hubData } from '@/lib/accounts/hub';
 import { ROLE_NAMES } from '@/lib/accounts/permissions';
+import { defaultModule } from '@/lib/discussion/core';
+import { discussionRole } from '@/lib/discussion/server';
 import { platform } from '@/site.config';
 import Logo from '@/components/Logo.astro';
 import Icon from '@/components/Icon.astro';
@@ -31,7 +33,9 @@ const manageable = cards
 type Item = { key: string; label: string; href: string; icon: string; show: boolean };
 /** Teaching tools: each page picks its own module and lab. */
 const firstModule = manageable[0]?.slug ?? 'mobile-development';
+const discussionModule = discussionRole(a, defaultModule) ? defaultModule : manageable.find(({ slug }) => discussionRole(a, slug))?.slug;
 const teaching: Item[] = [
+  { key: 'discussion', label: 'Project discussion', href: `/admin/discussion?module=${encodeURIComponent(discussionModule ?? defaultModule)}`, icon: '◉', show: Boolean(discussionModule) },
   { key: 'sessions', label: 'Attendance', href: '/admin/sessions', icon: '◷', show: any('module.sessions') || any('module.progress') },
   { key: 'attendance', label: 'Absence warnings', href: '/admin/attendance', icon: '⚠', show: any('module.sessions') || any('module.progress') },
   { key: 'progress', label: 'Lab progress', href: '/admin/progress', icon: '▤', show: any('module.progress') },
@@ -89,7 +93,7 @@ const short: Record<string, string> = { resets: 'Passwords', home: 'Home', sessi
       {groups.map((g) => (
         <div class="ash-group">
           <p class="ash-gt mono">{g.title}</p>
-          {g.items.map((i) => <a class:list={['ash-link', { on: i.key === active }]} href={i.href} aria-current={i.key === active ? 'page' : undefined}><span class="ash-ic" aria-hidden="true">{i.icon}</span>{i.label}{i.key === 'resets' && <span class="ash-badge" data-reset-badge hidden></span>}{i.key === 'submissions' && <span class="ash-badge" data-sub-badge hidden></span>}</a>)}
+          {g.items.map((i) => <a class:list={['ash-link', { on: i.key === active }]} href={i.href} data-astro-reload={i.key === 'discussion' ? '' : undefined} aria-current={i.key === active ? 'page' : undefined}><span class="ash-ic" aria-hidden="true">{i.icon}</span>{i.label}{i.key === 'resets' && <span class="ash-badge" data-reset-badge hidden></span>}{i.key === 'submissions' && <span class="ash-badge" data-sub-badge hidden></span>}</a>)}
         </div>
       ))}
     </nav>
@@ -101,7 +105,7 @@ const short: Record<string, string> = { resets: 'Passwords', home: 'Home', sessi
   <div class="ash-main"><slot /></div>
 
   <nav class="ash-tabbar" aria-label="Admin sections">
-    {tabItems.map((i) => <a class="ash-tab" href={i.href} aria-current={i.key === active ? 'page' : undefined}><span class="ash-ic" aria-hidden="true">{i.icon}</span>{short[i.key] ?? i.label}</a>)}
+    {tabItems.map((i) => <a class="ash-tab" href={i.href} data-astro-reload={i.key === 'discussion' ? '' : undefined} aria-current={i.key === active ? 'page' : undefined}><span class="ash-ic" aria-hidden="true">{i.icon}</span>{short[i.key] ?? i.label}</a>)}
     <button type="button" class="ash-tab" data-ash-more aria-expanded="false" aria-controls="ash-more"><span class="ash-ic" aria-hidden="true">⋯</span>More<span class="ash-badge dot" data-reset-badge hidden></span><span class="ash-badge dot" data-sub-badge hidden></span></button>
   </nav>
   <div class="ash-scrim" data-ash-scrim hidden></div>
@@ -115,7 +119,7 @@ const short: Record<string, string> = { resets: 'Passwords', home: 'Home', sessi
       <div class="ash-sheet-group">
         <p class="ash-gt mono">{g.title}</p>
         <div class="ash-sheet-grid">
-          {g.items.map((i) => <a class:list={['ash-sheet-item', { on: i.key === active }]} href={i.href}><span class="ash-ic" aria-hidden="true">{i.icon}</span>{i.label}{i.key === 'resets' && <span class="ash-badge" data-reset-badge hidden></span>}{i.key === 'submissions' && <span class="ash-badge" data-sub-badge hidden></span>}</a>)}
+          {g.items.map((i) => <a class:list={['ash-sheet-item', { on: i.key === active }]} href={i.href} data-astro-reload={i.key === 'discussion' ? '' : undefined}><span class="ash-ic" aria-hidden="true">{i.icon}</span>{i.label}{i.key === 'resets' && <span class="ash-badge" data-reset-badge hidden></span>}{i.key === 'submissions' && <span class="ash-badge" data-sub-badge hidden></span>}</a>)}
         </div>
       </div>
     ))}

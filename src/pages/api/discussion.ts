@@ -1,0 +1,844 @@
+import type { APIRoute } from 'astro';
+import { randomUUID } from 'node:crypto';
+import { access } from '@/lib/accounts/access';
+import { defaultSource, loadMarking, markGroups, prepared, staffList } from '@/lib/marking/server';
+import { getFilesStore } from '@/lib/project-files/server';
+import { canonFor, itemGroups, loadCanon } from '@/lib/project-files/course-groups';
+import { json } from '@/lib/progress/server';
+import { isBreak, locationOf, setLocation, rescaleRubric, rescaleScore, rubricChangeAllowed, aiPolicyFrom, finalTotal, memberTotal, groupAverage, scopeOf, policyOf, canBook, ensureCapacity, setDayDate, LATE_REASONS, addSeries, addSlot, assign, assignTa, distribute, CHANGE_WINDOW_MS, defaultModule, DiscussionError, emptyConfig, fail, groupId, mergeTeams, moduleSlug, release, removeTeam, reportTiming, reserve, rubricFrom, sentimentFrom, studentId, voiceSummary, type Config, type Discussion, type Score, type Sentiment, type Team, type VoiceMetrics } from '@/lib/discussion/core';
+import { advise, analysisAvailable, configFor, staffRoster, discussionKey, discussionRole, transcribe, transcriptionAvailable, type Store } from '@/lib/discussion/server';
+import { submissionCode } from '@/lib/discussion/evidence';
+import { appendLog, compactDay, diffSlots, editSlot, insertSlot, moveGroup, placeGroup, setBreak, shiftFrom, undoChange, unbook, type LogEntry, type RunStates, type ScheduleLog } from '@/lib/discussion/schedule';
+import { syncSoon } from '@/lib/discussion/onedrive';
+import { waitUntil } from '@vercel/functions';
+
+export const prerender = false;
+const audioTypes = ['audio/webm', 'audio/ogg', 'audio/mp4'];
+const maxAudio = 3 * 1024 * 1024;
+/** what the students' stage screen shows: the component being asked, who is asked, the question; and who joined */
+type Stage = { index: number; member: string; question: string; askedAt: string; rec: '' | 'q' | 'a' };
+type StageData = { stage?: Stage; joined?: Record<string, string> };
+/** the brief a student sees: the marking guidance without the marker-only "Full:" wording and deductions */
+const briefOf = (guidance: string) => guidance.replace(/^(Full|Inferred):\s*/i, '').split(/(?<=\.)\s/)[0].slice(0, 220);
+const lastQuestion = (answer: string) => answer.split('\n').reverse().find((l) => /^Q:/i.test(l.trim()))?.trim().replace(/^Q:\s*/i, '') ?? '';
+const afterQuestion = (answer: string) => { const lines = answer.split('\n'); let i = lines.length; while (i > 0 && !/^Q:/i.test(lines[i - 1].trim())) i--; return lines.slice(i).join('\n').trim().slice(-1500); };
+const text = (value: unknown, max: number) => typeof value === 'string' ? value.trim().slice(0, max) : '';
+type Session = Discussion & { group: number };
+type Audio = { mime: string; base64: string };
+
+async function sourceGroups(store: Store, module: string, source: string) {
+  const files = await store.list();
+  const file = files.find((f) => f.id === source && f.module === module);
+  if (!file) return fail('Select a submission item in this module.');
+  return itemGroups(store, file, canonFor(file, module === defaultModule ? await loadCanon(store, files) : null));
+}
+
+/**
+ * The groups that may book: every Phase 1 group (Admin → Marking's groups, with their members) plus any group that
+ * handed in the submission item chosen in Setup (the final phase). Any member may book. A group already on the list
+ * keeps the leader and TA staff gave it; members follow the submissions. Runs at most once a minute per instance.
+ */
+const lastSync = new Map<string, number>();
+async function syncTeams(store: Store, module: string, key: string, config: Config): Promise<Config> {
+  if (Date.now() - (lastSync.get(module) ?? 0) < 60_000) return config;
+  lastSync.set(module, Date.now());
+  try {
+    const ids = (list: (string | undefined)[]) => [...new Set(list.map((x) => String(x ?? '').trim().toUpperCase()).filter((x) => studentId(x)))].sort();
+    const byNumber = new Map<number, Team>();
+    const put = (number: number, leader: string, members: string[]) => {
+      if (!groupId(number) || !members.length) return;
+      const old = byNumber.get(number);
+      byNumber.set(number, { number, leader: old?.leader || leader || members[0], members: ids([...(old?.members ?? []), ...members]) });
+    };
+    if (module === defaultModule) {
+      const doc = await loadMarking(store);
+      const phase1 = doc.source ?? await defaultSource(store);
+      if (phase1) for (const g of await markGroups(store, phase1)) put(g.number, '', ids(g.members.map((m) => m.id)));
+    }
+    if (config.source) {
+      const { groups, entries } = await sourceGroups(store, module, config.source);
+      const byId = new Map(entries.map((e) => [e.id, e]));
+      for (const g of groups) {
+        const first = g.entries.map((id) => byId.get(id)).filter((e) => e && studentId(String(e.student_id).toUpperCase()))
+          .sort((x, y) => String(x!.created_at).localeCompare(String(y!.created_at)))[0];
+        put(Number(/^G(\d+)$/.exec(g.key)?.[1]), first ? String(first.student_id).toUpperCase() : '', ids([...g.members.map((m) => m.id), ...g.entries.map((id) => byId.get(id)?.student_id)]));
+      }
+    }
+    const found = [...byNumber.values()];
+    // TAs follow the Phase 1 marking load (Admin → Marking); a TA set here by hand is kept
+    const load = module === defaultModule ? prepared(await loadMarking(store), await staffList()).tas : [];
+    const taOf = new Map(load.flatMap((t) => t.email ? t.groups.map((g) => [g, t.email!.toLowerCase()] as const) : []));
+    for (const f of found) if (taOf.has(f.number)) f.ta = taOf.get(f.number);
+    const missing = (c: Config) => found.filter((f) => {
+      const t = c.teams.find((x) => x.number === f.number);
+      // members only grow: a student already on the team keeps their individual marks even if a submission drops them
+      return !t || !t.leader || (!t.ta && f.ta) || (f.members ?? []).some((m) => !(t.members ?? []).includes(m));
+    });
+    const short = (c: Config) => c.slots.some((s) => !s.draft) && c.teams.length + missing(c).filter((f) => !c.teams.some((t) => t.number === f.number)).length > c.slots.filter((s) => !isBreak(s)).length;
+    if (!missing(config).length && !short(config)) return config;
+    return await store.updateGroupData<Config>(key, (value) => {
+      const current = (value as Config | null) ?? emptyConfig();
+      const add = missing(current);
+      const teams = new Map(current.teams.map((t) => [t.number, t]));
+      for (const f of add) {
+        const old = teams.get(f.number);
+        teams.set(f.number, { ...old, number: f.number, leader: old?.leader || f.leader, members: [...new Set([...(old?.members ?? []), ...(f.members ?? [])])].sort(), ...(old?.ta || f.ta ? { ta: old?.ta || f.ta } : {}) });
+      }
+      const next = add.length ? { ...current, revision: current.revision + 1, teams: [...teams.values()].sort((x, y) => x.number - y.number) } : current;
+      return ensureCapacity(next, randomUUID);
+    });
+  } catch (error) {
+    console.error('[discussion] could not sync groups from submissions', error);
+    return config;
+  }
+}
+
+/** Student ID → display name from the Phase 1 marking groups (mobile-development), cached for a minute. */
+const nameCache = new Map<string, { at: number; names: Record<string, string> }>();
+async function memberNames(store: Store, module: string): Promise<Record<string, string>> {
+  const hit = nameCache.get(module);
+  if (hit && Date.now() - hit.at < 60_000) return hit.names;
+  const names: Record<string, string> = {};
+  try {
+    if (module === defaultModule) {
+      const doc = await loadMarking(store);
+      const phase1 = doc.source ?? await defaultSource(store);
+      if (phase1) for (const g of await markGroups(store, phase1)) for (const m of g.members) {
+        const id = String(m.id ?? '').trim().toUpperCase();
+        if (studentId(id) && m.name?.trim()) names[id] = m.name.trim();
+      }
+    }
+    const config = await configFor(store, module);
+    if (config.source) for (const g of (await sourceGroups(store, module, config.source)).groups) for (const m of g.members) {
+      const id = String(m.id ?? '').trim().toUpperCase();
+      if (studentId(id) && m.name?.trim() && m.name.trim().toUpperCase() !== id && !names[id]) names[id] = m.name.trim();
+    }
+  } catch (error) { console.error('[discussion] could not load member names', error); }
+  nameCache.set(module, { at: Date.now(), names });
+  return names;
+}
+
+/**
+ * Placeholder IDs (hex codes like 0FD7090 from hand-ins with no real student ID) are not students: a member is
+ * listed when the course knows their name or their ID is a real (all-digit) student ID.
+ */
+const realMember = (names: Record<string, string>) => (id: string) => Boolean(names[id]) || /^\d{4,}$/.test(id);
+const withRealMembers = (config: Config, names: Record<string, string>): Config => {
+  const real = realMember(names);
+  return { ...config, teams: config.teams.map((t) => t.members ? { ...t, members: t.members.filter(real) } : t) };
+};
+
+const handle: APIRoute = async ({ request, url, cookies }) => {
+  try {
+    const module = url.searchParams.get('module') ?? defaultModule;
+    if (!moduleSlug(module)) return fail('Invalid module.');
+    if (request.method !== 'GET' && request.headers.get('origin') !== url.origin) return fail('Invalid origin.', 403);
+    const a = await access(cookies);
+    const realRole = discussionRole(a, module);
+    // ?as=ta lets an admin act as a TA: the role can only go down, never up
+    const role = realRole === 'admin' && url.searchParams.get('as') === 'ta' ? 'ta' : realRole;
+    const booking = url.searchParams.has('booking');
+    const onStage = url.searchParams.has('stage');
+    if (!booking && !onStage && !role) return fail('Staff sign-in required.', 401);
+    const store = getFilesStore();
+    if (!store) return fail('Project discussion requires a connected database.', 503);
+    const key = discussionKey(module);
+    let config = await syncTeams(store, module, key, await configFor(store, module));
+    const group = Number(url.searchParams.get('group'));
+    const sessionKey = `${key}:group:${group}`;
+    const known = config.teams.some((t) => t.number === group);
+
+    if (onStage) {
+      // the students' screen: by student ID, no marks, no comments, no staff notes
+      const body = request.method === 'GET' ? null : await smallJson(request);
+      const id = (request.method === 'GET' ? url.searchParams.get('id') ?? '' : text(body?.id, 21)).trim().toUpperCase();
+      if (!studentId(id)) return fail('Enter your student ID.');
+      const team = config.teams.find((t) => canBook(t, id));
+      if (!team) return fail('This student ID is not in a discussion group for this module.', 404);
+      const gKey = `${key}:group:${team.number}`;
+      const stageKey = `${key}:stage:${team.number}`;
+      if (request.method !== 'GET') {
+        if (body?.action !== 'join') return fail('Unknown action.');
+        const saved = await store.updateGroupData<StageData>(stageKey, (v) => {
+          const cur = (v as StageData | null) ?? {};
+          return { ...cur, joined: { ...cur.joined, [id]: cur.joined?.[id] ?? new Date().toISOString() } };
+        });
+        return json({ joined: Object.keys(saved.joined ?? {}) });
+      }
+      const [session, stageData, names] = await Promise.all([store.getGroupData<Session>(gKey), store.getGroupData<StageData>(stageKey), memberNames(store, module)]);
+      const ids = [...new Set([team.leader, ...(team.members ?? [])].filter(Boolean))].filter(realMember(names));
+      const slot = config.slots.find((s) => s.group === team.number);
+      const st = stageData?.stage;
+      const c = st && session?.status === 'live' ? config.rubric[st.index] : undefined;
+      const answer = c ? session?.parts?.[st!.index]?.answer ?? '' : '';
+      return json({
+        now: new Date().toISOString(), you: id, group: team.number,
+        members: ids.map((m) => ({ id: m, name: names[m] ?? '', joined: Boolean(stageData?.joined?.[m]), absent: Boolean(session?.absent?.includes(m)) })),
+        slot: slot ? { start: slot.start, minutes: slot.minutes, tbd: Boolean(slot.draft), location: locationOf(config, slot.start) } : null,
+        status: session?.status ?? 'waiting', startedAt: session?.startedAt ?? null, endedAt: session?.endedAt ?? null, plannedMinutes: session?.plannedMinutes ?? slot?.minutes ?? 30,
+        total: config.rubric.length,
+        stage: c && st ? {
+          index: st.index, category: c.group ?? '', label: c.label, brief: briefOf(c.guidance ?? ''), scope: scopeOf(c),
+          member: scopeOf(c) === 'individual' ? st.member : '', question: st.question || lastQuestion(answer), askedAt: st.askedAt, rec: st.rec,
+          answer: afterQuestion(answer),
+        } : null,
+      });
+    }
+
+    if (booking) {
+      const leader = a.user?.studentId?.toUpperCase() ?? null;
+      const ownGroups = leader ? config.teams.filter((t) => canBook(t, leader)).map((t) => t.number) : [];
+      if (request.method === 'GET') {
+        return json({
+          signedIn: Boolean(a.user), leader, groups: ownGroups, changeWindowMs: CHANGE_WINDOW_MS,
+          slots: config.slots.filter((s) => !s.group && !isBreak(s) && Date.parse(s.start) > Date.now()).map(({ id, start, minutes, draft }) => ({ id, start, minutes, ...(draft ? { tbd: true } : {}), location: locationOf(config, start) })),
+          reservations: config.slots.filter((s) => s.group && ownGroups.includes(s.group)).map(({ note: _n, ...s }) => ({ ...s, location: locationOf(config, s.start) })),
+        });
+      }
+      if (!leader || !studentId(leader)) return fail('Sign in with your student account to book a slot.', 401);
+      const body = await smallJson(request);
+      if (!groupId(body.group) || !ownGroups.includes(body.group)) return fail('Your student ID is not in this group.', 403);
+      const slot = text(body.slot, 40);
+      let prev: Config = config;
+      const saved = await store.updateGroupData<Config>(key, (value) => { prev = (value as Config | null) ?? emptyConfig(); return body.action === 'cancel'
+        ? release(prev, body.group, leader, slot)
+        : reserve(prev, body.group, leader, slot); });
+      await logChange(store, key, prev, saved, `student ${leader}`, body.action === 'cancel' ? 'student-cancel' : 'student-book');
+      const mine = saved.slots.find((s) => s.group === body.group);
+      return json({ slot: mine ? { ...mine, location: locationOf(saved, mine.start) } : null });
+    }
+
+    if (request.method === 'GET' && url.searchParams.has('schedule-log')) {
+      const log = await store.getGroupData<ScheduleLog>(`${key}:schedule-log`);
+      // snapshots stay on the server: the page needs only whether a change can still be undone
+      return json({ entries: (log?.entries ?? []).map(({ before, after, ...e }) => ({ ...e, undoable: Boolean(before && after && !e.undone && !e.undoes) })) });
+    }
+
+    if (request.method === 'GET') {
+      if (group) {
+        if (!known) return fail('Unknown group.', 404);
+        const clip = url.searchParams.get('clip');
+        const session = await store.getGroupData<Session>(sessionKey);
+        if (clip) {
+          // recordings are evidence for course admins only (not TAs, not admins acting as a TA)
+          if (role !== 'admin') return fail('Only course admins can play discussion recordings.', 403);
+          if (!session?.clips.some((c) => c.id === clip)) return fail('Recording not found.', 404);
+          const audio = await store.getGroupData<Audio>(`${sessionKey}:audio:${clip}`);
+          if (!audio) return fail('Recording not found.', 404);
+          return new Response(Uint8Array.from(Buffer.from(audio.base64, 'base64')), {
+            headers: { 'content-type': audio.mime, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' },
+          });
+        }
+        const joined = Object.keys((await store.getGroupData<StageData>(`${key}:stage:${group}`))?.joined ?? {});
+        return json({ session: session && role !== 'admin' ? { ...session, clips: [] } : session, joined });
+      }
+      const sessions = await store.listGroupData<Pick<Session, 'group' | 'status' | 'by' | 'at' | 'scores' | 'startedAt' | 'endedAt' | 'plannedMinutes' | 'lateReason' | 'aiShare' | 'explainPenalty' | 'memberScores' | 'memberAi' | 'absent'>>(
+        config.teams.map((t) => `${key}:group:${t.number}`), ['group', 'status', 'by', 'at', 'scores', 'startedAt', 'endedAt', 'plannedMinutes', 'lateReason', 'aiShare', 'explainPenalty', 'memberScores', 'memberAi', 'absent'],
+      );
+      const names = await memberNames(store, module);
+      config = withRealMembers(config, names);
+      const policy = policyOf(config);
+      const staff = await staffRoster(module);
+      // acting as a TA: "me" is the chosen TA, so their assigned groups show as "My groups"
+      const actingAs = role !== realRole ? (url.searchParams.get('ta') ?? '').toLowerCase() : '';
+      const me = actingAs && staff.some((s) => s.email === actingAs) ? actingAs : (a.user?.email ?? '').toLowerCase();
+      return json({
+        role, me, staff, ai: analysisAvailable(), stt: transcriptionAvailable(), config: role === 'admin' ? { ...config, aiPolicy: policyOf(config) } : { source: config.source, rubric: config.rubric, aiPolicy: policyOf(config), teams: config.teams.map(({ number, ta, ta2, members }) => ({ number, ta, ta2, members })), slots: config.slots, locations: config.locations ?? {} },
+        files: role === 'admin' ? (await store.list()).filter((f) => f.module === module && ['submission', 'proposal'].includes(f.kind)).map(({ id, title }) => ({ id, title })) : [],
+        names, board: sessions.map((s) => {
+          const { group, status, by, at, scores, startedAt, endedAt, plannedMinutes, lateReason, aiShare, explainPenalty, memberScores, absent } = s;
+          // raw/total without members: the group's sum and final mark after the AI usage deductions.
+          // With members (individual marking): each member's own total (group-scope marks + their individual marks −
+          // group AI deduction − their explain penalty), and the group total is the AVERAGE of the members present.
+          const final = finalTotal(scores, config.rubric, { aiShare, explainPenalty }, policy);
+          const ids = config.teams.find((t) => t.number === group)?.members ?? [];
+          const members = ids.map((id) => { const m = memberTotal(s, config.rubric, policy, id); return { id, ...(names[id] ? { name: names[id] } : {}), total: m.total, raw: m.raw, absent: m.absent, aiDeduction: m.aiDeduction, explainDeduction: m.explainDeduction }; });
+          const avg = members.length ? groupAverage(members) : null;
+          const memberCount = Object.values(memberScores ?? {}).reduce((a, m) => a + Object.keys(m ?? {}).length, 0);
+          return {
+            group, status, by, at, startedAt, endedAt, plannedMinutes, lateReason, count: Object.keys(scores).length + memberCount,
+            total: members.length ? avg ?? 0 : final.total, raw: final.raw,
+            aiShare: aiShare?.value ?? null, aiSource: aiShare?.source ?? null, aiDeduction: final.aiDeduction, explainDeduction: final.explainDeduction,
+            scores: Object.fromEntries(Object.entries(scores).map(([index, score]) => [index, score.value])),
+            members, absent: absent ?? [],
+            memberScores: Object.fromEntries(Object.entries(memberScores ?? {}).map(([id, m]) => [id, Object.fromEntries(Object.entries(m ?? {}).map(([i, sc]) => [i, sc.value]))])),
+          };
+        }),
+      });
+    }
+
+    if (url.searchParams.has('audio')) {
+      if (!known) return fail('Unknown group.', 404);
+      const before = await store.getGroupData<Session>(sessionKey);
+      if (!before) return fail('Start the discussion before recording.');
+      const id = url.searchParams.get('audio') ?? '';
+      if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) return fail('Invalid recording ID.');
+      if (before.clips.some((clip) => clip.id === id)) return json({ id });
+      const mime = request.headers.get('content-type')?.split(';')[0] ?? '';
+      if (!audioTypes.includes(mime)) return fail('Unsupported recording format.');
+      const bytes = await readLimited(request, maxAudio);
+      if (!bytes.length) return fail('The recording is empty.');
+      const at = new Date().toISOString();
+      await store.updateGroupData<Session>(sessionKey, (value) => {
+        const session = value as Session;
+        if (session.clips.some((clip) => clip.id === id)) return session;
+        if (session.clips.length >= 600) return fail('This discussion has reached its recording limit (about 3 hours).', 409);
+        return { ...session, clips: [...session.clips, { id, at }], revision: session.revision + 1 };
+      }, 8, { key: `${sessionKey}:audio:${id}`, data: { mime, base64: bytes.toString('base64') } satisfies Audio });
+      return json({ id });
+    }
+
+    const body = await smallJson(request);
+    const action = body.action;
+    const requireAdmin = () => { if (role !== 'admin') fail('Only discussion administrators can change this.', 403); };
+    if (action === 'draft-rubric') {
+      requireAdmin();
+      const document = text(body.document, 24000);
+      const result = await advise(['This document is a coursework brief or marking scheme. Extract the marking scheme for the ORAL PROJECT DISCUSSION /',
+        'presentation / demo / viva part only (not the written report or the phase deliverables): markers use it live during the discussion.',
+        'Return JSON {rubric:[{group,label,max,guidance}]}: one entry per SUB-component. group is the category (the big component the document',
+        'gives for the discussion, with its exact name); split each category into 3 to 6 detailed, observable sub-components (label, max 160',
+        'characters) whose marks, in steps of 0.25 or 0.5, add up EXACTLY to the category total the document gives. Keep the exact categories and',
+        'marks the document gives for the discussion; list the sub-components of a category together. In each guidance',
+        '(max 400 characters) say what a full mark looks like, whether it is individual or group, and every deduction rule from the document that',
+        'applies during the discussion (e.g. cannot explain AI-generated code), with its marks. If the document has no discussion scheme, draft a',
+        'fair one from its learning outcomes and start each guidance with "Inferred:".'].join(' '), { document });
+      if (!result) return fail('AI rubric drafting is unavailable. Import explicit marks or enter them in the editor.', 503);
+      return json({ rubric: rubricFrom(result.rubric) });
+    }
+
+    if (action === 'assign-ta' || action === 'distribute') {
+      requireAdmin();
+      const roster = await staffRoster(module);
+      const emails = roster.map((s) => s.email);
+      const ta = text(body.ta, 200).toLowerCase();
+      const groups: number[] = Array.isArray(body.groups) ? body.groups.filter(groupId).slice(0, 600) : [];
+      const pool: string[] = Array.isArray(body.tas) ? body.tas.map((t: unknown) => text(t, 200).toLowerCase()).filter((t: string) => emails.includes(t)) : emails;
+      const saved = await store.updateGroupData<Config>(key, (value) => {
+        const current = (value as Config | null) ?? emptyConfig();
+        const next = action === 'distribute' ? distribute(current, pool) : assignTa(current, groups, ta, new Set(emails), body.which === 2 ? 2 : 1);
+        return { ...next, revision: current.revision + 1 };
+      });
+      return json({ config: saved });
+    }
+
+    if (['move-group', 'place-group', 'unbook', 'set-break', 'edit-slot', 'insert-slot', 'shift', 'compact', 'undo'].includes(action)) {
+      requireAdmin();
+      const states = await runStates(store, key, config);
+      const slotId = text(body.slot, 40);
+      let entry: LogEntry | undefined;
+      if (action === 'undo') {
+        const log = await store.getGroupData<ScheduleLog>(`${key}:schedule-log`);
+        entry = log?.entries.find((e) => e.id === text(body.entry, 40));
+        if (!entry) return fail('That change is not in the history.', 404);
+      }
+      let prev: Config = config;
+      const saved = await store.updateGroupData<Config>(key, (value) => {
+        prev = (value as Config | null) ?? emptyConfig();
+        // the preview the admin confirmed was computed on this revision
+        if (action === 'compact' && Number.isInteger(body.revision) && body.revision !== prev.revision) return fail('The schedule changed while you were looking. Review the new preview.', 409);
+        switch (action) {
+          case 'move-group': return moveGroup(prev, slotId, text(body.to, 40), states);
+          case 'place-group': return groupId(body.group) ? placeGroup(prev, body.group, slotId, states, body.replace === true) : fail('Choose a group.');
+          case 'unbook': return groupId(body.group) ? unbook(prev, body.group, states) : fail('Choose a group.');
+          case 'set-break': return setBreak(prev, slotId, body.label === null ? null : text(body.label, 60) || 'Break');
+          case 'edit-slot': return editSlot(prev, slotId, {
+            ...(typeof body.start === 'string' ? { start: body.start } : {}), ...(Number.isInteger(body.minutes) ? { minutes: body.minutes } : {}),
+            ...(typeof body.note === 'string' ? { note: body.note } : {}), ...(typeof body.label === 'string' ? { label: body.label } : {}) }, states);
+          case 'insert-slot': return insertSlot(prev, text(body.start, 40), body.minutes, randomUUID(), body.push === true, Number.isInteger(body.gap) ? body.gap : 0, states);
+          case 'shift': return shiftFrom(prev, text(body.day, 10), text(body.from, 40), body.minutes, states, body.keepBreaks !== false);
+          case 'compact': return compactDay(prev, text(body.day, 10), states, { gap: Number.isInteger(body.gap) ? body.gap : undefined, freed: body.freed === 'end' ? 'end' : 'remove', lead: Number.isInteger(body.lead) ? body.lead : 30 }).config;
+          default: return undoChange(prev, entry!, states);
+        }
+      });
+      await logChange(store, key, prev, saved, a.by, action, text(body.reason, 200), entry);
+      return json({ config: saved });
+    }
+
+    if (action === 'set-location') {
+      requireAdmin();
+      const day = text(body.day, 10);
+      const saved = await store.updateGroupData<Config>(key, (value) => setLocation((value as Config | null) ?? emptyConfig(), day, text(body.location, 200)));
+      return json({ config: saved });
+    }
+
+    if (action === 'reset') {
+      // a test or a false start: the group's discussion goes back to "not started" (marks, notes, transcript,
+      // recordings and the student screen are deleted); its booking and team stay
+      requireAdmin();
+      if (!known) return fail('Unknown group.', 404);
+      const current = await store.getGroupData<Session>(sessionKey);
+      if (current?.status === 'live' && body.confirm !== 'live') return fail('This discussion is live. Finish it first, or confirm resetting a live discussion.', 409);
+      const removed = await store.deleteGroupData([sessionKey, `${key}:stage:${group}`], [`${sessionKey}:audio:`]);
+      console.info('[discussion] reset', module, group, 'by', a.by, `(${removed} records)`);
+      return json({ session: null, removed });
+    }
+
+    if (action === 'rescale-rubric') {
+      // re-weight the scheme per category and move every saved mark with it (each session once per rescale)
+      requireAdmin();
+      const targets = body.targets && typeof body.targets === 'object' ? body.targets as Record<string, number> : {};
+      if (!Object.keys(targets).length) return fail('Give the new total of at least one category.');
+      const id = randomUUID();
+      let factors: number[] = [];
+      const oldTotal = config.rubric.reduce((a, c) => a + c.max, 0);
+      const saved = await store.updateGroupData<Config>(key, (value) => {
+        const current = (value as Config | null) ?? emptyConfig();
+        if ((current.rubricRevision ?? 0) !== body.revision) return fail('The rubric changed. Reload and try again.', 409);
+        const out = rescaleRubric(current.rubric, targets);
+        factors = out.factors;
+        const newTotal = out.rubric.reduce((a, c) => a + c.max, 0);
+        const k = oldTotal > 0 ? newTotal / oldTotal : 1;
+        const p = policyOf(current);
+        // the AI deductions follow the total (they were set for the old one)
+        const r2 = (v: number) => Math.round(v * 100) / 100;
+        const aiPolicy = body.scalePolicy === false ? current.aiPolicy : { ...p, perStep: r2(p.perStep * k), cap: r2(p.cap * k), explain: r2((p.explain ?? 2) * k) };
+        return { ...current, rubric: out.rubric, rubricRevision: (current.rubricRevision ?? 0) + 1, revision: current.revision + 1, ...(aiPolicy ? { aiPolicy } : {}) };
+      });
+      const scale = (m: Record<number, Score> | undefined) => Object.fromEntries(Object.entries(m ?? {}).map(([i, sc]) => [i, saved.rubric[Number(i)] ? { ...sc, value: rescaleScore(sc.value, factors[Number(i)] ?? 1, saved.rubric[Number(i)].max) } : sc]));
+      let sessions = 0;
+      for (const t of saved.teams) {
+        const sKey = `${key}:group:${t.number}`;
+        if (!(await store.getGroupData(sKey))) continue;
+        await store.updateGroupData<Session & { rescaled?: string[] }>(sKey, (value) => {
+          const cur = value as Session & { rescaled?: string[] };
+          if (cur.rescaled?.includes(id)) return cur;
+          return { ...cur, scores: scale(cur.scores), memberScores: Object.fromEntries(Object.entries(cur.memberScores ?? {}).map(([mid, m]) => [mid, scale(m)])), rescaled: [...(cur.rescaled ?? []), id].slice(-10), revision: cur.revision + 1 };
+        });
+        sessions++;
+      }
+      return json({ config: saved, sessions });
+    }
+
+    if (action === 'ai-policy') {
+      requireAdmin();
+      const aiPolicy = aiPolicyFrom(body.policy);
+      const saved = await store.updateGroupData<Config>(key, (value) => {
+        const current = (value as Config | null) ?? emptyConfig();
+        return { ...current, aiPolicy, revision: current.revision + 1 };
+      });
+      return json({ config: saved });
+    }
+
+    if (['team', 'teams', 'remove-team', 'add-slot', 'add-series', 'assign-slot', 'remove-slot', 'clear-booking', 'rubric', 'source', 'import-teams', 'set-day'].includes(action)) {
+      requireAdmin();
+      if (action === 'remove-team' && groupId(body.group) && await store.getGroupData(`${key}:group:${body.group}`)) {
+        return fail('This group already has a discussion record, so it stays on the list.', 409);
+      }
+      const teamRows: Team[] = action === 'teams' && Array.isArray(body.teams) ? body.teams.slice(0, 600).map((row: { group?: unknown; leader?: unknown }) => ({
+        number: Number(row?.group), leader: text(row?.leader, 21).toUpperCase(),
+      })) : [];
+      const source = action === 'source' ? text(body.source, 100) : config.source;
+      if (action === 'source' && source) {
+        if (!(await store.list()).some((f) => f.id === source && f.module === module && ['submission', 'proposal'].includes(f.kind))) return fail('Choose an item in this module.');
+      }
+      // a full rubric replacement is allowed only while no group of this module has a saved score
+      const anyScores = action === 'rubric' ? (await store.listGroupData<Pick<Session, 'scores'>>(config.teams.map((t) => `${key}:group:${t.number}`), ['scores']))
+        .some((s) => s && Object.keys(s.scores ?? {}).length > 0) : false;
+      const imported = action === 'import-teams' ? (await sourceGroups(store, module, source)).groups
+        .map((g) => Number(/^G(\d+)$/.exec(g.key)?.[1])).filter(groupId) : [];
+      if (action === 'import-teams' && !imported.length) return fail('The selected item has no numbered groups.');
+      let prevConfig: Config = config;
+      const saved = await store.updateGroupData<Config>(key, (value) => {
+        const current = (value as Config | null) ?? emptyConfig();
+        prevConfig = current;
+        let next = { ...current, revision: current.revision + 1 };
+        if (action === 'rubric') {
+          if ((current.rubricRevision ?? 0) !== body.revision) return fail('The rubric changed. Reload before saving your draft.', 409);
+          const rubric = rubricFrom(body.rubric);
+          // Component positions are the saved-score keys: once any group has a score, existing components keep their position,
+          // label and maximum (category and guidance may still change). Before that, the scheme can be replaced entirely.
+          if (!rubricChangeAllowed(current.rubric, rubric, anyScores)) {
+            return fail('Marks are already saved against this scheme, so components keep their labels, order and maxima. You can edit categories and guidance or append components.', 409);
+          }
+          next.rubric = rubric;
+          next.rubricRevision = (current.rubricRevision ?? 0) + 1;
+        } else if (action === 'source') next.source = source;
+        else if (action === 'import-teams') {
+          if (current.source !== source) return fail('The submission item changed. Try the import again.', 409);
+          const knownNumbers = new Set(current.teams.map((t) => t.number));
+          next.teams = [...current.teams, ...imported.filter((n) => !knownNumbers.has(n)).map((number) => ({ number, leader: '' }))];
+        } else if (action === 'team') {
+          const leader = text(body.leader, 21).toUpperCase();
+          if (!groupId(body.group) || !studentId(leader)) return fail('Enter a group number and a valid leader ID.');
+          const old = current.teams.find((t) => t.number === body.group);
+          next.teams = [...current.teams.filter((t) => t.number !== body.group), { ...old, number: body.group, leader }];
+        } else if (action === 'teams') next = mergeTeams(next, teamRows);
+        else if (action === 'remove-team') {
+          if (!groupId(body.group)) return fail('Choose a group to remove.');
+          next = removeTeam(next, body.group);
+        } else if (action === 'add-slot') next = addSlot(next, text(body.start, 40), body.minutes, randomUUID());
+        else if (action === 'add-series') next = addSeries(next, text(body.start, 40), body.count, body.minutes, body.gap ?? 0, randomUUID);
+        else if (action === 'assign-slot') next = assign(next, text(body.slot, 40), body.group === null ? null : groupId(body.group) ? body.group : fail('Choose a group.'));
+        else if (action === 'clear-booking') next = assign(next, text(body.slot, 40), null);
+        else if (action === 'set-day') next = setDayDate(next, text(body.from, 10), text(body.to, 10));
+        else {
+          if (current.slots.some((s) => s.id === body.slot && s.group)) return fail('Clear the reservation before removing this slot.', 409);
+          next.slots = current.slots.filter((s) => s.id !== body.slot);
+        }
+        if (next.teams.length > 500) return fail('This module supports up to 500 groups.');
+        next.teams.sort((x, y) => x.number - y.number);
+        return next;
+      });
+      await logChange(store, key, prevConfig, saved, a.by, action);
+      return json({ config: saved });
+    }
+
+    if (!known) return fail('Unknown group.', 404);
+    if (action === 'transcribe') {
+      if (!transcriptionAvailable()) return fail('Cloud transcription is unavailable.', 503);
+      const session = await store.getGroupData<Session>(sessionKey);
+      const id = text(body.clip, 36);
+      if (!session?.clips.some((c) => c.id === id)) return fail('Recording not found.', 404);
+      const audio = await store.getGroupData<Audio & { transcript?: string; voice?: VoiceMetrics | null }>(`${sessionKey}:audio:${id}`);
+      if (!audio) return fail('Recording not found.', 404);
+      if (audio.transcript !== undefined) return json({ transcript: audio.transcript, voice: audio.voice ?? null });
+      // where the clip was recorded (a component's question or answer); clips into the general transcript carry no index
+      const index = Number.isInteger(body.index) && config.rubric[body.index] ? body.index as number : undefined;
+      const kind = body.kind === 'q' || body.kind === 'a' ? body.kind as 'q' | 'a' : undefined;
+      const { text: transcript, voice } = await transcribe(Uint8Array.from(Buffer.from(audio.base64, 'base64')), audio.mime, text(body.language, 2));
+      await store.setGroupData(`${sessionKey}:audio:${id}`, { ...audio, transcript, voice });
+      if (voice || index !== undefined || kind) {
+        await store.updateGroupData<Session>(sessionKey, (value) => {
+          const s = value as Session;
+          const clips = s.clips.map((c) => c.id === id ? { ...c, ...(index !== undefined ? { index } : {}), ...(kind ? { kind } : {}), ...(voice ? { voice } : {}) } : c);
+          const next: Session = { ...s, clips, revision: s.revision + 1 };
+          const target = clips.find((c) => c.id === id)?.index;
+          const old = target !== undefined ? s.parts?.[target] : undefined;
+          // the part's voice is refreshed here when it exists, and on every part save otherwise
+          if (target !== undefined && old) {
+            const pv = voiceSummary(clips.filter((c) => c.index === target));
+            if (pv) next.parts = { ...s.parts, [target]: { ...old, voice: pv } };
+          }
+          return next;
+        });
+      }
+      return json({ transcript, voice });
+    }
+    const submissionEvidence = async () => {
+      const source = config.source ? await sourceGroups(store, module, config.source) : null;
+      const entryIds = new Set(source?.groups.find((g) => g.key === `G${group}`)?.entries ?? []);
+      const entries = source?.entries.filter((e) => entryIds.has(e.id)).slice(0, 8) ?? [];
+      const code = (await Promise.all(entries.filter((e) => /\.zip$/i.test(e.pathname)).slice(0, 2).map(submissionCode))).flat();
+      return { notes: entries.map((entry) => ({ note: entry.note.slice(0, 1000), extractedProjectIdeas: source?.plan.scans[entry.id]?.ideas.slice(0, 8) ?? [] })), code,
+        reviewedReport: text(body.report, 12000), reviewedFiles: text(body.files, 3500), reviewedProjectCode: text(body.code, 7000) };
+    };
+    const needAi = () => { if (!analysisAvailable()) fail('The assistant is not configured on this server.', 503); if (!config.rubric.length) fail('Save a marking scheme first.'); };
+    const component = () => { const i = body.index; const c = Number.isInteger(i) ? config.rubric[i] : undefined; return c ? { index: i as number, ...c } : fail('Unknown marking component.'); };
+    if (action === 'questions') {
+      needAi();
+      const c = component();
+      const result = await advise('Suggest 3 to 5 short oral questions for ONE marking component of a project discussion, from easy to probing, grounded in this group\'s actual submission (name their files, screens or choices). Return JSON {questions:[string]}. If an answer so far is given, ask follow-ups that test the gaps in it.',
+        { component: c, answerSoFar: text(body.answer, 6000), submission: await submissionEvidence() });
+      return json({ questions: Array.isArray(result?.questions) ? result!.questions.filter((q: unknown) => typeof q === 'string').slice(0, 6) : [] });
+    }
+    if (action === 'analyze-part') {
+      needAi();
+      const c = component();
+      const answer = text(body.answer, 8000);
+      if (!answer) return fail('Record or type the student’s answer for this component first.');
+      const result = await advise(`Mark ONE component of an oral project discussion from the student's answer and the submission. Return JSON {suggestion, reasoning, evidence, followUps:[string]}. suggestion is a number from 0 to ${c.max} in steps of 0.25, or null when there is too little evidence. reasoning: two sentences on what was right, wrong or missing. evidence: a short quote from the answer or a file path. followUps: up to 3 questions that would settle the mark. Never invent evidence.`,
+        { component: c, answer, markerComment: text(body.comment, 2000), submission: await submissionEvidence() });
+      const suggestion = typeof result?.suggestion === 'number' && result.suggestion >= 0 && result.suggestion <= c.max ? result.suggestion : null;
+      return json({ suggestion, reasoning: typeof result?.reasoning === 'string' ? result.reasoning : '', evidence: typeof result?.evidence === 'string' ? result.evidence : '',
+        followUps: Array.isArray(result?.followUps) ? result!.followUps.filter((q: unknown) => typeof q === 'string').slice(0, 3) : [] });
+    }
+    if (action === 'polish') {
+      needAi();
+      const comments = body.comments && typeof body.comments === 'object' ? Object.fromEntries(Object.entries(body.comments as Record<string, unknown>)
+        .filter(([i, v]) => config.rubric[Number(i)] && typeof v === 'string' && v.trim()).map(([i, v]) => [i, text(v, 2000)])) : {};
+      if (!Object.keys(comments).length) return fail('Write at least one comment to polish.');
+      const result = await advise('Rewrite each marker comment as clear, professional, constructive English feedback to a student group. Keep every judgement, fact and mark exactly as the marker meant it: improve language only, translate any Arabic, do not add new praise or criticism, keep each under 60 words. Return JSON {comments:{"<index>": string}} with the same keys.',
+        { rubric: config.rubric.map((c) => c.label), comments });
+      const out = result?.comments && typeof result.comments === 'object' ? result.comments as Record<string, unknown> : {};
+      return json({ comments: Object.fromEntries(Object.keys(comments).filter((k) => typeof out[k] === 'string').map((k) => [k, text(out[k], 2000)])) });
+    }
+    if (action === 'estimate-ai-share') {
+      needAi();
+      const session = await store.getGroupData<Session>(sessionKey);
+      const policy = policyOf(config);
+      const answers = session ? Object.fromEntries(Object.entries(session.parts ?? {}).map(([i, p]) => [config.rubric[Number(i)]?.label ?? i, p.answer.slice(0, 3000)])) : {};
+      const submission = await submissionEvidence();
+      if (!submission.code.length && !submission.reviewedReport && !submission.reviewedProjectCode) return fail('Open the group’s submission (report and code) first, so there is evidence to estimate from.');
+      const result = await advise([
+        'Estimate the share (0-100 %) of this group\'s project implementation that was AI-generated. This is an ESTIMATE to help a human marker:',
+        'it never decides a mark or a penalty on its own, and the marker may ignore it. Course rule: AI may write up to 30% of the implementation;',
+        `above ${policy.threshold}% a deduction applies. Use three sources: (1) the submitted code excerpts (signs such as uniform boilerplate style,`,
+        'generic comments that narrate the code, unused scaffolding, inconsistent naming between files, sudden jumps in quality, idioms unusual for',
+        'the rest of the codebase); (2) the AI engineering log in the report: compare the prompts and AI-assisted parts the students list with the code',
+        'that is actually present, and estimate how much code those prompts would have produced; (3) the discussion answers: could they explain the',
+        'parts that look generated? Return JSON {percent, confidence, signals:[string], undocumented:[string]}. percent: integer 0-100.',
+        'confidence: "high", "medium" or "low" (low when the evidence is thin). signals: up to 8 concrete observations, each naming a file, a',
+        'function, a report section or a quote. undocumented: up to 6 code parts that look AI-generated but are not covered by any prompt in the AI',
+        'log ([] if none). Never invent evidence; if there is too little evidence, say so in signals and use low confidence.'].join(' '),
+        { policy, submission, discussionAnswers: answers, generalTranscript: session?.transcript.slice(0, 6000) ?? '' }, { maxTokens: 2000, timeoutMs: 45000 });
+      const arr = (v: unknown, n: number) => Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && Boolean(x.trim())).map((x) => x.trim().slice(0, 400)).slice(0, n) : [];
+      const pct = typeof result?.percent === 'number' && Number.isFinite(result.percent) ? Math.round(Math.min(100, Math.max(0, result.percent))) : null;
+      if (pct === null) return fail('The assistant could not estimate an AI share from this evidence.', 502);
+      const confidence = ['high', 'medium', 'low'].includes(result?.confidence as string) ? result!.confidence as string : 'low';
+      return json({ percent: pct, confidence, signals: arr(result?.signals, 8), undocumented: arr(result?.undocumented, 6) });
+    }
+    // communication signals for the sentiment action and the full report: transcript per component + voice metrics
+    const communication = (session: Session) => ({
+      components: config.rubric.map((c, index) => ({ index, label: c.label, answer: session.parts?.[index]?.answer ?? '',
+        voice: voiceSummary(session.clips.filter((clip) => clip.index === index)) ?? session.parts?.[index]?.voice ?? null })),
+      generalTranscript: session.transcript,
+      voiceOverall: voiceSummary(session.clips) ?? voiceSummary(Object.values(session.parts ?? {}).filter((p) => p.voice).map((p) => ({ voice: p.voice }))),
+      voiceMetricsGuide: `duration/pauseSeconds in seconds; rate in words per minute (typical conversational 110-170; code-switched technical speech is often slower); pauses are gaps over 1.2 s between recognised segments, longSilences over 3 s; clarity 0-100 is recognition certainty, which drops with noise, accent and language mixing as well as mumbling; fillers counts words like يعني/امم/uh/um/like.`,
+    });
+    const SENTIMENT_RULES = 'Assess COMMUNICATION only (how the students explained: confidence, clarity, engagement, hesitation), never emotion, personality or technical correctness. Never penalise Egyptian Arabic/English code-switching, Arabizi, dialect, accent or grammar. Sentiment never changes, raises or lowers marks. Voice metrics come from speech-to-text timing of short clips, are approximate (background noise and the marker\'s voice can leak in) and are weak supporting signals only, never sole evidence. confidence, clarity and engagement are integers 0-100 or null when there is too little evidence. tone is one word such as confident, hesitant, defensive, enthusiastic, uncertain, calm or mixed. stress: up to 3 short observed hesitation or stress signals (e.g. long silences, many restarts, deflecting a question). evidence: up to 3 short quotes from the transcript in the students\' original words and language (do not translate). notes: one or two sentences in English.';
+    const SENTIMENT_SHAPE = '{confidence, clarity, engagement, tone, stress:[string], evidence:[string], notes}';
+    const sentimentItems = (v: unknown) => new Map((Array.isArray(v) ? v as Record<string, unknown>[] : [])
+      .filter((x) => config.rubric[x?.index as number]).map((x) => [x.index as number, sentimentFrom(x.sentiment)] as const)
+      .filter((x): x is readonly [number, Sentiment] => Boolean(x[1])));
+    if (action === 'sentiment') {
+      needAi();
+      const session = await store.getGroupData<Session>(sessionKey);
+      if (!session) return fail('Start the discussion first.');
+      const input = communication(session);
+      if (!input.generalTranscript.trim() && !input.components.some((c) => c.answer.trim())) return fail('Record or type the students’ answers first.');
+      const result = await advise(`Read the communication of a group in an oral project discussion. ${SENTIMENT_RULES} Return JSON {overall:${SENTIMENT_SHAPE}, components:[{index, sentiment:${SENTIMENT_SHAPE}}]} with one entry per component that has an answer (zero-based index).`, input);
+      const per = sentimentItems(result?.components);
+      return json({ overall: sentimentFrom(result?.overall) ?? null, components: [...per].map(([index, sentiment]) => ({ index, sentiment })), voice: input.voiceOverall });
+    }
+    if (action === 'report') {
+      needAi();
+      const session = await store.getGroupData<Session>(sessionKey);
+      if (!session) return fail('Start the discussion first.');
+      const timing = reportTiming(session, config.slots.find((s) => s.group === group));
+      const markerMarks = Object.fromEntries(Object.entries(session.scores).map(([i, sc]) => [i, sc.value]));
+      const result = await advise(`Write the full AI analysis report of an oral project discussion. Use the marker's saved marks and comments as the authority; your scores are an independent second opinion and never replace them. ${SENTIMENT_RULES}
+Return JSON {summary, timingNote, recommendation:{total, band, rationale}, items:[{index, asked:[string], answer, score, assessment, modelAnswer, sentiment:${SENTIMENT_SHAPE}}], sentiment:${SENTIMENT_SHAPE}, participation:[string], strengths:[string], improvements:[string], risks:[string], followUp:[string]}.
+summary: an executive summary of 3 to 5 sentences (understanding, quality of the work, how it was defended). timingNote: one sentence on punctuality and length from the timing facts (booked vs started vs ended, delay reason, overrun); do not blame students for staff or technical delays. One item per component (zero-based index). asked: the questions put to the students (from Q: lines in the answers, or inferred). answer: a faithful English summary of what the students said (they speak Egyptian Arabic mixed with English). score: your mark for that answer or null. assessment: one or two sentences. modelAnswer: a concise model answer for this group's project, 2 to 4 sentences. sentiment: the communication reading for that component. participation: up to 4 notes on who answered and how evenly (only from what the transcript shows; do not guess names). risks: concrete red flags only, e.g. could not explain their own code, answers contradict the submission, one member answered everything, signs of copied work; [] if none. followUp: up to 4 suggested follow-up actions or questions for the group. recommendation.band: Excellent, Good, Satisfactory, Weak or Insufficient evidence; rationale: two sentences that also mention where you differ from the marker.`,
+        { rubric: config.rubric, parts: Object.fromEntries(Object.entries(session.parts ?? {}).map(([i, p]) => [i, { answer: p.answer, markerComment: p.comment }])),
+          observations: session.evidence, markerMarks, timing,
+          individualMarks: Object.fromEntries(Object.entries(session.memberScores ?? {}).map(([id, m]) => [id, Object.fromEntries(Object.entries(m).map(([i, sc]) => [i, sc.value]))])), absent: session.absent ?? [], timeline: (session.timeline ?? []).slice(-30).map(({ at, event, note }) => ({ at, event, note })),
+          communication: communication(session), submission: await submissionEvidence() }, { maxTokens: 8000, timeoutMs: 55000 });
+      const arr = (v: unknown, n = 8) => Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && Boolean(x.trim())).slice(0, n) : [];
+      const rec = (result?.recommendation ?? {}) as Record<string, unknown>;
+      const sentiments = sentimentItems(result?.items);
+      const report: NonNullable<Discussion['report']> = {
+        at: new Date().toISOString(), by: a.by, summary: typeof result?.summary === 'string' ? result.summary : '',
+        recommendation: { total: typeof rec.total === 'number' ? rec.total : null, band: typeof rec.band === 'string' ? rec.band : '', rationale: typeof rec.rationale === 'string' ? rec.rationale : '' },
+        items: (Array.isArray(result?.items) ? result!.items as Record<string, unknown>[] : []).filter((it) => config.rubric[it?.index as number]).slice(0, 30).map((it) => ({
+          index: it.index as number, asked: arr(it.asked), answer: typeof it.answer === 'string' ? it.answer : '',
+          score: typeof it.score === 'number' && it.score >= 0 && it.score <= config.rubric[it.index as number].max ? it.score : null,
+          assessment: typeof it.assessment === 'string' ? it.assessment : '', modelAnswer: typeof it.modelAnswer === 'string' ? it.modelAnswer : '',
+          markerScore: session.scores[it.index as number]?.value ?? null, ...(sentiments.get(it.index as number) ? { sentiment: sentiments.get(it.index as number) } : {}) })),
+        strengths: arr(result?.strengths), improvements: arr(result?.improvements),
+        full: true, timing, timingNote: typeof result?.timingNote === 'string' ? result.timingNote : '', sentiment: sentimentFrom(result?.sentiment),
+        voice: communication(session).voiceOverall, participation: arr(result?.participation, 4), risks: arr(result?.risks, 6), followUp: arr(result?.followUp, 4),
+      };
+      const saved = await store.updateGroupData<Session>(sessionKey, (value) => ({ ...(value as Session), report, revision: (value as Session).revision + 1 }));
+      return json({ session: role !== 'admin' ? { ...saved, clips: [] } : saved });
+    }
+    if (action === 'analyze') {
+      const session = await store.getGroupData<Session>(sessionKey);
+      const transcript = text(body.transcript, 24000);
+      if (!session || !transcript) return fail('Add a student answer before requesting analysis.');
+      if (!config.rubric.length) return fail('Ask an admin to save a marking scheme first.');
+      if (!analysisAvailable()) return fail('AI analysis is unavailable. You can still record and enter marks manually.', 503);
+      const source = config.source ? await sourceGroups(store, module, config.source) : null;
+      const entryIds = new Set(source?.groups.find((g) => g.key === `G${group}`)?.entries ?? []);
+      const entries = source?.entries.filter((e) => entryIds.has(e.id)).slice(0, 8) ?? [];
+      const archives = entries.filter((e) => /\.zip$/i.test(e.pathname)).slice(0, 2);
+      const code = (await Promise.all(archives.map(submissionCode))).flat();
+      const submission = entries.map((entry) => ({
+        note: entry.note.slice(0, 1000), extractedProjectIdeas: source?.plan.scans[entry.id]?.ideas.slice(0, 8) ?? [],
+      }));
+      const result = await advise(
+        'Analyze the oral answer against the rubric and evidence. Return JSON {summary, recommendation:{total, band, confidence, rationale}, followUps:[string], components:[{index, suggestion, reasoning, evidence}]} using zero-based component indexes. recommendation.total is your recommended overall mark (sum of the component suggestions you could decide, scaled sensibly when some are null), band is one of "Excellent","Good","Satisfactory","Weak","Insufficient evidence", confidence is "high","medium" or "low", rationale is two sentences. Follow-up questions should be short and may be phrased in simple English a student can answer in Arabic or English. Use null when there is too little evidence for a mark. State whether claims are supported, contradicted or unverified, and cite concrete evidence. Ask short, adaptive next questions about the claims. Flag disagreements with manual marks. Never invent evidence.',
+        { rubric: config.rubric, transcript, submission, submittedCodeExcerpts: code,
+          reviewedReport: text(body.report, 12000), reviewedFiles: text(body.files, 3500), reviewedProjectCode: text(body.code, 7000),
+          reviewedCodeAndNotes: text(body.evidence, 32000), manualMarks: Object.fromEntries(Object.entries(session.scores).map(([i, score]) => [i, score.value])) },
+      );
+      return json({ result });
+    }
+
+    if (action === 'stage') {
+      if (!known) return fail('Unknown group.', 404);
+      const index = body.index;
+      if (!Number.isInteger(index) || !config.rubric[index]) return fail('Unknown marking component.');
+      const member = text(body.member, 21).toUpperCase();
+      const question = text(body.question, 600);
+      const rec = body.rec === 'q' || body.rec === 'a' ? body.rec : '';
+      const saved = await store.updateGroupData<StageData>(`${key}:stage:${group}`, (v) => {
+        const cur = (v as StageData | null) ?? {};
+        const old = cur.stage;
+        // the question timer restarts when a new question, component or student comes up
+        const fresh = !old || old.index !== index || old.member !== member || old.question !== question;
+        return { ...cur, stage: { index, member, question, rec, askedAt: fresh ? new Date().toISOString() : old!.askedAt } };
+      });
+      return json({ joined: Object.keys(saved.joined ?? {}) });
+    }
+
+    const at = new Date().toISOString();
+    const by = a.by;
+    const teamMembers = config.teams.find((t) => t.number === group)?.members ?? [];
+    const saved = await store.updateGroupData<Session>(sessionKey, (value) => {
+      const previous = value as Session | null;
+      if (!previous && action !== 'start') return fail('Start the discussion first.', 409);
+      const current: Session = previous ?? { group, status: 'live', by, at, revision: 0, notesRevision: 0, transcript: '', evidence: '', scores: {}, clips: [] };
+      const next: Session = { ...current, revision: current.revision + 1 };
+      const log = (event: string, note?: string) => { next.timeline = [...(current.timeline ?? []), { at, by, event, ...(note ? { note } : {}) }].slice(-200); };
+      if (action === 'start' || action === 'finish') {
+        if (action === 'start' && previous?.status === 'live') return previous;
+        if (action === 'finish' && body.revision !== current.revision) return fail('The discussion changed. Review the latest updates before finishing.', 409);
+        next.status = action === 'start' ? 'live' : 'finished';
+        next.by = by;
+        next.at = at;
+        if (action === 'start') {
+          const minutes = Number.isInteger(body.minutes) && body.minutes >= 1 && body.minutes <= 180 ? body.minutes : current.plannedMinutes ?? config.slots.find((s) => s.group === group)?.minutes ?? 15;
+          const reason = typeof body.reason === 'string' && LATE_REASONS[body.reason] ? body.reason : undefined;
+          const slot = config.slots.find((s) => s.group === group);
+          const late = slot ? Math.round((Date.parse(at) - Date.parse(slot.start)) / 60000) : null;
+          if (!previous) { next.startedAt = at; next.plannedMinutes = minutes; if (reason && late !== null && late > 1) next.lateReason = reason; }
+          log(previous ? 'reopened' : 'started', previous ? undefined : [late === null ? 'no booking' : late > 1 ? `${late} min late` : late < -1 ? `${-late} min early` : 'on time', `${minutes} min planned`, reason && late !== null && late > 1 ? LATE_REASONS[reason] : ''].filter(Boolean).join(' · '));
+        } else {
+          next.endedAt = at;
+          const over = current.startedAt && current.plannedMinutes ? Math.round((Date.parse(at) - Date.parse(current.startedAt)) / 60000 - current.plannedMinutes) : null;
+          log('finished', over === null ? undefined : over > 0 ? `ran ${over} min over` : over < 0 ? `ended ${-over} min early` : 'ended on time');
+        }
+      } else if (action === 'extend') {
+        const add = Number.isInteger(body.minutes) && body.minutes > 0 && body.minutes <= 60 ? body.minutes : 5;
+        next.plannedMinutes = Math.min(240, (current.plannedMinutes ?? 15) + add);
+        log('extended', `+${add} min (now ${next.plannedMinutes} min)`);
+      } else if (action === 'notes') {
+        if (body.revision !== current.notesRevision) return fail('Another marker saved notes. Copy your draft before reloading the shared notes.', 409);
+        next.notesRevision++;
+        next.transcript = text(body.transcript, 24000);
+        next.evidence = text(body.evidence, 32000);
+      } else if (action === 'part') {
+        const index = body.index;
+        if (!Number.isInteger(index) || !config.rubric[index]) return fail('Unknown marking component.');
+        const old = current.parts?.[index];
+        const voice = voiceSummary(current.clips.filter((c) => c.index === index)) ?? old?.voice;
+        next.parts = { ...current.parts, [index]: {
+          answer: typeof body.answer === 'string' ? text(body.answer, 8000) : old?.answer ?? '',
+          comment: typeof body.comment === 'string' ? text(body.comment, 2000) : old?.comment ?? '', by, at, ...(voice ? { voice } : {}) } };
+      } else if (action === 'score') {
+        const index = body.index;
+        const criterion = Number.isInteger(index) ? config.rubric[index] : undefined;
+        const score = body.score;
+        if (!criterion || typeof score !== 'number' || !Number.isFinite(score) || score < 0 || score > criterion.max) return fail('Enter a score within the component maximum.');
+        const individual = scopeOf(criterion) === 'individual';
+        const member = body.member === undefined || body.member === null ? null : text(body.member, 21).toUpperCase();
+        if (individual && !member && teamMembers.length) return fail('Choose the group member this individual mark is for.');
+        if (!individual && member) return fail('This component is marked for the whole group, not per member.');
+        if (member) {
+          if (!teamMembers.includes(member)) return fail('This student is not a member of this group.');
+          const own = current.memberScores?.[member] ?? {};
+          if ((own[index]?.version ?? own[index]?.at ?? null) !== body.previous) return fail('Another marker changed this score. Review the latest grade.', 409);
+          next.memberScores = { ...current.memberScores, [member]: { ...own, [index]: { value: score, at, by, version: randomUUID() } } };
+        } else {
+          if ((current.scores[index]?.version ?? current.scores[index]?.at ?? null) !== body.previous) return fail('Another marker changed this score. Review the latest grade.', 409);
+          next.scores = { ...current.scores, [index]: { value: score, at, by, version: randomUUID() } };
+        }
+      } else if (action === 'member-note' || action === 'member-explain' || action === 'absent') {
+        const member = text(body.member, 21).toUpperCase();
+        if (!teamMembers.includes(member)) return fail('This student is not a member of this group.');
+        if (action === 'member-note') {
+          const note = text(body.text, 2000);
+          const notes = { ...current.memberNotes };
+          if (note) notes[member] = note; else delete notes[member];
+          next.memberNotes = notes;
+        } else if (action === 'member-explain') {
+          next.memberAi = { ...current.memberAi, [member]: { ...current.memberAi?.[member], explainPenalty: body.on === true } };
+          log('explain penalty', `${member}: ${body.on === true ? 'could not explain AI-generated code' : 'removed'}`);
+        } else {
+          const set = new Set(current.absent ?? []);
+          if (body.on === true) set.add(member); else set.delete(member);
+          next.absent = [...set].sort();
+          if (!next.absent.length) delete next.absent;
+          log(body.on === true ? 'absent' : 'present', member);
+        }
+      } else if (action === 'ai-share') {
+        if (body.value === null) {
+          delete next.aiShare;
+          log('ai share cleared');
+        } else {
+          const value = body.value;
+          if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100) return fail('Enter an AI share from 0 to 100%.');
+          const source = body.source === 'ai' ? 'ai' : 'ta';
+          const note = text(body.note, 500);
+          next.aiShare = { value: Math.round(value * 10) / 10, by, at, source, ...(note ? { note } : {}) };
+          log('ai share', `${next.aiShare.value}% (${source === 'ai' ? 'assistant estimate applied' : 'set by staff'})`);
+        }
+      } else if (action === 'explain-penalty') {
+        next.explainPenalty = body.on === true;
+        if (!next.explainPenalty) delete next.explainPenalty;
+        log('explain penalty', body.on === true ? 'could not explain AI-generated code' : 'removed');
+      } else return fail('Unknown action.');
+      return next;
+    });
+    return json({ session: role !== 'admin' ? { ...saved, clips: [] } : saved });
+  } catch (error) {
+    if (error instanceof DiscussionError) return json({ error: error.message }, error.status);
+    console.error('[discussion]', error);
+    return json({ error: 'Could not complete the discussion request. Try again.' }, 500);
+  }
+};
+
+export const GET = handle;
+/** after a saved change (marks, bookings, absences…) the OneDrive copy of the coursework sheet follows */
+export const POST: APIRoute = async (context) => {
+  const response = await handle(context);
+  const module = context.url.searchParams.get('module') ?? defaultModule;
+  const store = response.ok && !context.url.searchParams.has('stage') && moduleSlug(module) ? getFilesStore() : null;
+  if (store) waitUntil(syncSoon(store, module).catch((e) => console.error('[onedrive] could not queue a sync', e)));
+  return response;
+};
+
+async function readLimited(request: Request, max: number) {
+  const reader = request.body?.getReader();
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  if (reader) {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      length += value.byteLength;
+      if (length > max) {
+        await reader.cancel();
+        return fail('The upload is too large.', 413);
+      }
+      chunks.push(value);
+    }
+  }
+  return Buffer.concat(chunks, length);
+}
+
+async function smallJson(request: Request) {
+  const raw = await readLimited(request, 256 * 1024);
+  try {
+    const body = JSON.parse(raw.toString());
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error();
+    return body;
+  } catch {
+    return fail('Invalid request.');
+  }
+}
+
+/** Where each group's discussion stands: started groups keep their slot. */
+async function runStates(store: Store, key: string, config: Config): Promise<RunStates> {
+  const rows = await store.listGroupData<Pick<Session, 'group' | 'status' | 'startedAt' | 'endedAt' | 'plannedMinutes'>>(
+    config.teams.map((t) => `${key}:group:${t.number}`), ['group', 'status', 'startedAt', 'endedAt', 'plannedMinutes']);
+  return new Map(rows.filter(Boolean).map((r) => [r.group, r]));
+}
+
+/** Records a schedule change (who, what, which groups moved) with the touched slots, so it can be reviewed and undone. */
+async function logChange(store: Store, key: string, prev: Config, next: Config, by: string, action: string, note = '', undid?: LogEntry) {
+  const diff = diffSlots(prev.slots, next.slots);
+  if (!diff.before.length && !diff.after.length) return;
+  const at = new Date().toISOString();
+  const small = diff.before.length + diff.after.length <= 240;
+  const entry: LogEntry = { id: randomUUID(), at, by, action, ...(note ? { note } : {}), moves: diff.moves, counts: diff.counts,
+    ...(small ? { before: diff.before, after: diff.after } : {}), ...(undid ? { undoes: undid.id } : {}) };
+  try {
+    await store.updateGroupData<ScheduleLog>(`${key}:schedule-log`, (value) => {
+      const log = appendLog(value as ScheduleLog | null, entry);
+      if (undid) log.entries = log.entries.map((e) => e.id === undid.id ? { ...e, undone: { at, by } } : e);
+      return log;
+    });
+  } catch (error) { console.error('[discussion] could not log a schedule change', error); }
+}

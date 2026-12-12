@@ -1,0 +1,63 @@
+---
+import Base from '@/layouts/Base.astro';
+import { defaultModule, moduleSlug } from '@/lib/discussion/core';
+import '@/styles/coursework-sheet.css';
+
+export const prerender = false;
+Astro.response.headers.set('cache-control', 'private, no-store');
+Astro.response.headers.set('x-robots-tag', 'noindex');
+const module = Astro.url.searchParams.get('module') ?? defaultModule;
+if (!moduleSlug(module)) return Astro.redirect('/', 303);
+const course = module.replaceAll('-', ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+---
+<Base title={`${course} · Coursework marks`} noindex immersive>
+  <section class="cs" data-sheet={module} aria-labelledby="cs-title">
+    <header class="cs-head">
+      <div>
+        <p class="cs-kicker"><span class="cs-live" data-cs-live>Live</span> {course} · Final project coursework · <span data-cs-kind>Read only</span></p>
+        <h1 id="cs-title">Coursework marks</h1>
+        <p class="cs-sub" data-cs-sub>Loading…</p>
+        <a class="cs-od" data-cs-od hidden target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 16" width="22" height="15" aria-hidden="true"><path d="M9.5 4.2A5.5 5.5 0 0 1 19.6 6a4.4 4.4 0 0 1-.6 8.8H6.2A4.2 4.2 0 0 1 5.4 6.5a5.3 5.3 0 0 1 4.1-2.3z" fill="#0078D4"/><path d="M9.5 4.2a5.5 5.5 0 0 1 10.1 1.8 4.4 4.4 0 0 1 3.4 6.3L13 8.4z" fill="#28A8EA" opacity=".9"/></svg>
+          <span data-cs-od-text>Synced to OneDrive</span>
+        </a>
+      </div>
+      <div class="cs-actions">
+        <a class="cs-btn cs-btn-primary" data-cs-xlsx href="#">Download Excel</a>
+        <button class="cs-btn" type="button" data-cs-history-open hidden>Change history</button>
+        <button class="cs-btn" type="button" data-cs-csv title="A link Excel (Data → From Web) or Google Sheets (=IMPORTDATA) can refresh">Copy live CSV link</button>
+      </div>
+    </header>
+
+    <ul class="cs-dist" data-cs-dist aria-label="Coursework distribution"></ul>
+    <ul class="cs-stats" data-cs-stats aria-label="Progress"></ul>
+
+    <div class="cs-editbar" data-cs-editbar hidden>
+      <span class="cs-edit-badge">✎ Edit access</span>
+      <label>Your name <input class="cs-search" data-cs-editor maxlength="60" autocomplete="name" placeholder="Required: every change is recorded with it" /></label>
+      <small>Open a student (▸) to change any component. Each change is saved at once, recorded with your name, and the course admins are notified.</small>
+    </div>
+
+    <div class="cs-bar">
+      <input class="cs-search" type="search" data-cs-search placeholder="Search by student ID, name, group or TA" aria-label="Search" />
+      <div class="cs-seg" role="tablist">
+        <button role="tab" aria-selected="true" data-cs-view="students">Students</button>
+        <button role="tab" aria-selected="false" data-cs-view="groups">Groups</button>
+      </div>
+      <button class="cs-btn" type="button" data-cs-expand>Expand all</button>
+    </div>
+
+    <p class="cs-error" data-cs-error role="alert" hidden></p>
+    <div class="cs-table-wrap"><table class="cs-table" data-cs-table></table></div>
+    <p class="cs-foot" data-cs-foot></p>
+    <p class="cs-toast" data-cs-toast role="status" hidden></p>
+    <dialog class="cs-history" data-cs-history aria-labelledby="cs-h-title">
+      <header><h2 id="cs-h-title">Change history</h2><button class="cs-btn" type="button" data-cs-history-close>Close</button></header>
+      <ol data-cs-history-list></ol>
+    </dialog>
+  </section>
+</Base>
+<script>
+  import { initSheet } from '@/scripts/coursework-sheet';
+  document.addEventListener('astro:page-load', initSheet);
+</script>

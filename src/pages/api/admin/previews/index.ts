@@ -15,9 +15,10 @@
 import type { APIRoute, AstroCookies } from 'astro';
 import { access } from '@/lib/accounts/access';
 import { canManageSubmissions } from '@/lib/accounts/labscope';
+import { discussionRole } from '@/lib/discussion/server';
 import { json } from '@/lib/progress/server';
-import { safeFileName } from '@/lib/project-files/core';
-import { withGroups } from '@/lib/project-files/course-groups';
+import { needsGroup, safeFileName } from '@/lib/project-files/core';
+import { itemGroups, withGroups } from '@/lib/project-files/course-groups';
 import { blobFolder, deleteStored, getFilesStore, saveLocal, storageMode } from '@/lib/project-files/server';
 import { MAX_BUILD_BYTES, buildList, cleanRepo } from '@/lib/previews/core';
 import { BUILDER_NAME, isBuilder } from '@/lib/previews/builder-auth';
@@ -57,7 +58,17 @@ export const GET: APIRoute = async ({ url, cookies, request }) => {
     }
     const item = await itemOf(store, url.searchParams.get('item'));
     if (!item) return json({ error: 'Unknown item.' }, 404);
-    const [entries, previews] = await Promise.all([withGroups(store, item.file, item.entries), loadPreviews(store)]);
+    const discussionModule = url.searchParams.get('discussion-module');
+    if (discussionModule && (role !== 'staff' || item.file.module !== discussionModule || !discussionRole(await access(cookies), discussionModule))) {
+      return json({ error: 'Unknown item.' }, 404);
+    }
+    const projectEntries = async () => {
+      if (!discussionModule || needsGroup(item.file)) return withGroups(store, item.file, item.entries);
+      const { groups } = await itemGroups(store, item.file, null, { entries: item.entries });
+      const groupByEntry = new Map(groups.filter((group) => group.numbered).flatMap((group) => group.entries.map((id) => [id, group.key] as const)));
+      return item.entries.map((entry) => ({ ...entry, group: groupByEntry.get(entry.id) }));
+    };
+    const [entries, previews] = await Promise.all([projectEntries(), loadPreviews(store)]);
     const info = Object.fromEntries(entries.filter((e) => previews[e.id]).map((e) => {
       const p = previews[e.id];
       return [e.id, { repo: p.repo, repoBy: p.repoBy, checked: p.checked, fail: p.fail ?? null, build: p.build ? { key: p.build.key, source: p.build.source, repo: p.build.repo, sha: p.build.sha, sdk: p.build.sdk, builtAt: p.build.builtAt, by: p.build.by, size: p.build.size } : null }];

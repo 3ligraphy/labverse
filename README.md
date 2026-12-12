@@ -20,6 +20,21 @@ npm run preview   # serve the built site
 
 ---
 
+## Project discussion
+
+Staff open **Admin → Project discussion** to select a course, prepare the marking scheme, register group leaders and publish booking times. Students sign in at `/discussion-booking?module=mobile-development` and reserve an available slot with their leader ID and group number. Staff can open the submission item to import numbered groups and link submission evidence. The assistant can review submission notes, stored project scan summaries, sampled source from submitted ZIPs and source excerpts pasted by staff.
+
+Use `LOCAL_DATABASE_URL` and `SESSION_SECRET` for local accounts, booking and marking. The app creates the required tables in the configured PostgreSQL database. Staff record audio on localhost or HTTPS, review the transcript and save marks per component.
+
+| Optional server variable | Purpose |
+| --- | --- |
+| `DISCUSSION_STT_KEY` | Enables Groq Whisper Large V3 Turbo transcription, including English and Arabic. Without it, the app uses browser speech recognition when available. |
+| `DISCUSSION_AI_KEY` | Enables suggested follow-ups, evidence checks, advisory marks and AI rubric drafts using Groq GPT-OSS 120B. |
+| `DISCUSSION_STT_MODEL`, `DISCUSSION_STT_URL` | Override the transcription model or OpenAI-compatible endpoint. |
+| `DISCUSSION_AI_MODEL`, `DISCUSSION_AI_URL` | Override the analysis model or OpenAI-compatible endpoint. |
+
+Cloud transcription sends recording clips to the configured speech provider. Analysis sends the rubric, answers, marks and relevant evidence to the configured analysis provider. Keep both keys on the server and use approved provider data settings for student data.
+
 ## Adding content
 
 | I want to add…            | Create / edit                                   | Appears at                |

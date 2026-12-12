@@ -1,0 +1,110 @@
+---
+import Base from '@/layouts/Base.astro';
+import { hubData } from '@/lib/accounts/hub';
+import { defaultModule, moduleSlug } from '@/lib/discussion/core';
+import '@/styles/discussion-stage.css';
+
+export const prerender = false;
+Astro.response.headers.set('cache-control', 'private, no-store');
+const module = Astro.url.searchParams.get('module') ?? defaultModule;
+if (!moduleSlug(module)) return Astro.redirect('/', 303);
+let course = module.replaceAll('-', ' ');
+try {
+  course = (await hubData()).cards.find((c) => c.slug === module)?.title ?? course;
+} catch { /* keep the slug-derived title */ }
+---
+<Base title="Project discussion · student screen" noindex immersive>
+  <section class="st" data-stage={module} data-course={course} data-view="enter" aria-label="Project discussion">
+    <div class="st-aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
+    <!-- 1. enter a student ID -->
+    <div class="st-enter" data-st-enter>
+      <p class="st-kicker">{course} · Final project</p>
+      <h1>Project discussion</h1>
+      <p class="st-lead">One screen for the whole group. Enter <strong>any member’s</strong> student ID, then every member joins on this laptop.</p>
+      <form class="st-id" data-st-form autocomplete="off">
+        <input class="st-id-in mono" data-st-id inputmode="text" maxlength="21" placeholder="Student ID" aria-label="Student ID" required />
+        <button class="st-btn st-btn-primary" type="submit">Continue <span aria-hidden="true">→</span></button>
+      </form>
+      <p class="st-error" data-st-error role="alert" hidden></p>
+    </div>
+
+    <!-- 2. the discussion -->
+    <div class="st-app" data-st-app hidden>
+      <header class="st-top">
+        <div class="st-brand">
+          <span class="st-live" data-st-status>Waiting</span>
+          <div>
+            <p class="st-kicker">{course}</p>
+            <h1 class="st-group">Group <span data-st-group></span></h1>
+            <p class="st-room" data-st-room hidden></p>
+          </div>
+        </div>
+        <div class="st-clocks">
+          <div class="st-clock" data-st-qclock hidden>
+            <span class="st-clock-k">This question</span>
+            <strong class="num" data-st-qtime>00:00</strong>
+          </div>
+          <div class="st-clock st-clock-main" data-st-mclock>
+            <span class="st-clock-k" data-st-mlabel>Starts in</span>
+            <strong class="num" data-st-mtime>--:--</strong>
+            <span class="st-meter" aria-hidden="true"><i data-st-mbar></i></span>
+          </div>
+        </div>
+        <div class="st-tools">
+          <button class="st-icon" type="button" data-st-full title="Full screen" aria-label="Full screen">⛶</button>
+          <button class="st-icon" type="button" data-st-leave title="Change student ID" aria-label="Change student ID">⎋</button>
+        </div>
+      </header>
+
+      <div class="st-team-bar">
+        <p class="st-team-k" data-st-team-k>Group members · one laptop</p>
+        <button class="st-btn st-btn-join st-join-all" type="button" data-st-join-all hidden>Join all present</button>
+      </div>
+      <ul class="st-team" data-st-team aria-label="Group members"></ul>
+
+      <main class="st-main">
+        <!-- waiting / finished -->
+        <div class="st-idle" data-st-idle>
+          <div class="st-orb" aria-hidden="true"><span></span></div>
+          <h2 data-st-idle-title>Waiting for your discussion to start</h2>
+          <p data-st-idle-text>Each member: press <strong>Join</strong> on your card. The questions appear here when the TA starts.</p>
+        </div>
+
+        <!-- the question being asked -->
+        <div class="st-now" data-st-now hidden aria-live="assertive">
+          <span class="st-now-k">Now answering</span>
+          <strong class="st-now-n" data-st-now-name></strong>
+        </div>
+        <article class="st-q" data-st-q hidden aria-live="polite">
+          <div class="st-q-head">
+            <span class="st-chip" data-st-cat></span>
+            <span class="st-chip st-chip-ghost" data-st-count></span>
+            <span class="st-chip st-chip-scope" data-st-scope></span>
+          </div>
+          <h2 class="st-q-title" data-st-title></h2>
+          <p class="st-q-brief" data-st-brief></p>
+          <div class="st-tabs" role="tablist">
+            <button role="tab" class="st-tab" data-st-tab="q" aria-selected="true">Question</button>
+            <button role="tab" class="st-tab" data-st-tab="a" aria-selected="false">Answer <span class="st-rec-dot" data-st-recdot hidden></span></button>
+          </div>
+          <div class="st-pane" data-st-pane="q">
+            <p class="st-who" data-st-who></p>
+            <blockquote class="st-question" data-st-question dir="auto"></blockquote>
+          </div>
+          <div class="st-pane" data-st-pane="a" hidden>
+            <div class="st-voice" data-st-voice>
+              <span class="st-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+              <span data-st-voice-text>Speak clearly. Your answer is transcribed as you talk.</span>
+            </div>
+            <div class="st-answer" data-st-answer dir="auto"></div>
+          </div>
+        </article>
+      </main>
+    </div>
+  </section>
+</Base>
+<script>
+  import { initStage } from '@/scripts/discussion-stage';
+  document.addEventListener('astro:page-load', initStage);
+</script>

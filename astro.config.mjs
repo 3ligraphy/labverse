@@ -52,7 +52,9 @@ export default defineConfig({
         },
       },
     ],
-    optimizeDeps: { exclude: ['monaco-editor'] },
+    // The rubric and submission tools load PDF.js on the first import. Prebundle it at startup so that import
+    // does not invalidate the dependency URLs already used by the open dashboard.
+    optimizeDeps: { include: ['pdfjs-dist/legacy/build/pdf.mjs'], exclude: ['monaco-editor'] },
     // dev only: the dev server adds no CORS headers of its own, so the APIs answer cross-origin requests (and their
     // OPTIONS preflights) exactly as in production — the lab previews (sandboxed iframes, origin "null") call them.
     // (With its own CORS on, both added Access-Control-Allow-Origin and the browser refused the answer.)

@@ -15,14 +15,16 @@ const STAFF = /^\/(admin|api\/admin)(\/|$)/;
 const HEADERS: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
-  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+  // microphone=(self): the discussion workspace records. The site swaps pages without a full reload, and a
+  // document keeps the policy of the page it was first loaded as, so every page must allow it (own origin only).
+  'Permissions-Policy': 'camera=(), microphone=(self), geolocation=(), payment=()',
 };
 const STAFF_HEADERS: Record<string, string> = {
   'X-Frame-Options': 'DENY',
   'Content-Security-Policy': "frame-ancestors 'none'",
 };
 
-function secured(res: Response, staff: boolean): Response {
+function secured(res: Response, staff: boolean, path = ''): Response {
   try {
     for (const [k, v] of Object.entries(HEADERS)) if (!res.headers.has(k)) res.headers.set(k, v);
     if (staff) for (const [k, v] of Object.entries(STAFF_HEADERS)) res.headers.set(k, v);
@@ -34,8 +36,9 @@ function secured(res: Response, staff: boolean): Response {
 
 export const onRequest = defineMiddleware(async (ctx, next) => {
   if (ctx.isPrerendered) return next();
-  const staff = STAFF.test(ctx.url.pathname);
-  if (!staff || !ctx.cookies.get(USER_COOKIE)) return secured(await next(), staff);
+  const discussion = ctx.url.pathname === '/api/discussion';
+  const staff = STAFF.test(ctx.url.pathname) || (discussion && !ctx.url.searchParams.has('booking'));
+  if ((!staff && !discussion) || !ctx.cookies.get(USER_COOKIE)) return secured(await next(), staff, ctx.url.pathname);
   const claims = viewer(ctx.cookies);
   const store = getAccountStore();
   let current = Boolean(claims);
@@ -44,7 +47,7 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
   } catch (error) {
     console.error('[accounts] could not re-check the account', error); // keep the signed token on a database hiccup
   }
-  if (current || masterAdmin(ctx.cookies)) return secured(await next(), staff);
+  if (current || masterAdmin(ctx.cookies)) return secured(await next(), staff, ctx.url.pathname);
   // revoked: clear the cookie and stop this request (the cookie was already read for it)
   const clear = `${USER_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`;
   if (ctx.url.pathname.startsWith('/api/')) {

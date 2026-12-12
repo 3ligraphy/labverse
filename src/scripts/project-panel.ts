@@ -16,7 +16,8 @@ type BuildInfo = { key: string; source: 'repo' | 'zip'; repo: string | null; sha
 type Info = { repo: string | null; repoBy: 'found' | 'staff' | null; checked: string; build: BuildInfo | null; fail?: { handIn: string; at: string; note: string } | null };
 type HandIn = { entry: string; group: number | null; studentId: string; url: string; updatedAt: string; repo: string | null; built: { key: string } | null };
 type Data = { list: { item: string; generatedAt: string; entries: HandIn[] }; info: Record<string, Info>; upload: 'blob' | 'local' | null; folder: string };
-type Tab = 'app' | 'report' | 'files';
+type Tab = 'app' | 'report' | 'files' | 'source';
+const tabLabels: Record<Tab, string> = { app: 'App', report: 'Report', files: 'Hand-in', source: 'Source' };
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const when = (iso: string) => (iso ? new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '');
@@ -130,27 +131,42 @@ async function reportText(url: string): Promise<string> {
 
 /* ------------------------------------------------------------------- panel */
 
-export function createProjectPanel(host: HTMLElement, opts: { item: () => string | null; onData?: (d: Data) => void }) {
+export function createProjectPanel(host: HTMLElement, opts: { item: () => string | null; onData?: (d: Data) => void; discussionModule?: string }) {
   let data: Data | null = null;
-  let loading: Promise<Data | null> | null = null;
+  let loading: { item: string; promise: Promise<Data | null> } | null = null;
   let group = 0;
   /** the hand-in staff chose when a group has several, and the one on screen */
   let picked = '';
   let shown = '';
-  let tab: Tab = (store.get('mk-proj-tab') as Tab) || 'app';
+  const tabs: Tab[] = opts.discussionModule ? ['app', 'report', 'files', 'source'] : ['app', 'report', 'files'];
+  const tabKey = opts.discussionModule ? 'discussion-proj-tab' : 'mk-proj-tab';
+  const previousTab = store.get(tabKey) as Tab;
+  let tab: Tab = tabs.includes(previousTab) ? previousTab : 'app';
   const finding = new Set<string>();
+  const reports = new Map<string, Promise<string>>();
 
   async function load(force = false): Promise<Data | null> {
     const item = opts.item();
-    if (!item) return null;
+    if (!item) { data = null; return null; }
     if (data && data.list.item === item && !force) return data;
-    if (!loading || force) {
-      loading = fetch(`/api/admin/previews?item=${encodeURIComponent(item)}`, { cache: 'no-store' })
-        .then(async (r) => (r.ok ? ((await r.json()) as Data) : null))
-        .then((d) => { data = d; loading = null; if (d) opts.onData?.(d); return d; })
-        .catch(() => { loading = null; return null; });
-    }
-    return loading;
+    if (loading?.item === item && !force) return loading.promise;
+    const query = new URLSearchParams({ item });
+    if (opts.discussionModule) query.set('discussion-module', opts.discussionModule);
+    const promise = fetch(`/api/admin/previews?${query}`, { cache: 'no-store' })
+      .then(async (r) => (r.ok ? ((await r.json()) as Data) : null))
+      .catch(() => null)
+      .then((result) => {
+        if (loading?.promise === promise) {
+          loading = null;
+          if (opts.item() === item) {
+            data = result;
+            if (result) opts.onData?.(result);
+          }
+        }
+        return result;
+      });
+    loading = { item, promise };
+    return promise;
   }
 
   const handIns = (n: number) => (data?.list.entries ?? []).filter((e) => e.group === n).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -167,21 +183,35 @@ export function createProjectPanel(host: HTMLElement, opts: { item: () => string
    * What the auto-marker reads from a group's hand-in: the report's text and the app's file paths (from the ZIP or
    * the repo). Parts that cannot be read are left empty; `notes` says which.
    */
-  async function evidence(n: number): Promise<{ report: string; files: string[]; notes: string[] } | null> {
+  async function evidence(n: number, includeCode = false): Promise<{ report: string; files: string[]; notes: string[]; code: string } | null> {
+    const item = opts.item();
     await load();
+    if (!item || opts.item() !== item || data?.list.item !== item) return null;
     const h = chosen(n);
     if (!h) return null;
     const notes: string[] = [];
-    const [report, files] = await Promise.all([
-      reportText(h.url).catch(() => { notes.push('the report could not be read'); return ''; }),
-      sourceOf(h).then((s) => [...s.files.keys()]).catch((e: Error) => { notes.push(e.message.replace(/\.$/, '')); return [] as string[]; }),
+    const key = `${h.url}:${h.updatedAt}`;
+    let reading = reports.get(key);
+    if (!reading) {
+      reading = reportText(h.url);
+      reports.set(key, reading);
+      void reading.catch(() => reports.delete(key));
+    }
+    const [report, source] = await Promise.all([
+      reading.catch(() => { notes.push('the report could not be read'); return ''; }),
+      sourceOf(h).catch((e: Error) => { notes.push(e.message.replace(/\.$/, '')); return null; }),
     ]);
     if (!report) notes.push('no report text was found');
-    return { report, files, notes };
+    const files = source ? [...source.files.keys()] : [];
+    const decoder = new TextDecoder();
+    const code = includeCode && source ? files.filter((path) => /\.(tsx?|jsx?|swift|kts?|java|dart|py|vue|svelte|sql)$/i.test(path) && !skipped(path))
+      .slice(0, 8).map((path) => `${path}\n${decoder.decode(source.files.get(path)?.subarray(0, 1400))}`).join('\n\n').slice(0, 7000) : '';
+    return { report, files, notes, code };
   }
 
   /** "Open in BUENOVA Code": the app's code as a project of the browser IDE, with its phone emulator, in a new tab. */
   async function openIde(btn: HTMLButtonElement) {
+    const number = group;
     const h = handIns(group).find((x) => x.entry === shown) ?? chosen(group);
     if (!h) return;
     const say = host.querySelector<HTMLElement>('[data-proj-ide-msg]');
@@ -193,7 +223,7 @@ export function createProjectPanel(host: HTMLElement, opts: { item: () => string
       const src = await sourceOf(h);
       tell(`Copying ${src.files.size} files…`);
       const { ideProjectFor } = await import('@/scripts/open-in-ide');
-      const url = await ideProjectFor(`${h.entry}:${h.updatedAt}:${src.repo ?? ''}`, `Group ${group} · ${h.studentId}${src.from === 'repo' ? ` · ${src.repo}` : ''}`, src, tell);
+      const url = await ideProjectFor(`${h.entry}:${h.updatedAt}:${src.repo ?? ''}`, `Group ${number} · ${h.studentId}${src.from === 'repo' ? ` · ${src.repo}` : ''}`, src, tell);
       tab.go(url);
       tell(`Opened in a new tab (${src.files.size} files from ${src.from === 'repo' ? 'GitHub' : 'the hand-in ZIP'}).`);
     } catch (error) {
@@ -204,17 +234,18 @@ export function createProjectPanel(host: HTMLElement, opts: { item: () => string
     }
   }
 
-  async function show(n: number) {
+  async function show(n: number, force = false) {
+    const item = opts.item();
     if (n !== group) picked = '';
     group = n;
     host.innerHTML = `<div class="mk-proj-head">
         <div class="mk-proj-tabs" role="tablist" aria-label="Project of group ${n}">
-          ${(['app', 'report', 'files'] as Tab[]).map((t) => `<button type="button" role="tab" data-proj-tab="${t}" aria-selected="${t === tab}">${t === 'app' ? 'App' : t === 'report' ? 'Report' : 'Hand-in'}</button>`).join('')}
+          ${tabs.map((t) => `<button type="button" role="tab" data-proj-tab="${t}" aria-selected="${t === tab}">${tabLabels[t]}</button>`).join('')}
         </div>
       </div>
       <div class="mk-proj-body" data-proj-body><p class="mk-proj-note">Loading the project…</p></div>`;
-    await load();
-    if (group === n) render();
+    await load(force);
+    if (group === n && opts.item() === item) render();
   }
 
   function render() {
@@ -233,6 +264,7 @@ export function createProjectPanel(host: HTMLElement, opts: { item: () => string
       : '';
     if (tab === 'app') return renderApp(body, h, more);
     if (tab === 'report') return void renderReport(body, h, more);
+    if (tab === 'source') return void renderSource(body, h, more);
     return void renderFiles(body, h, more);
   }
 
@@ -260,6 +292,8 @@ export function createProjectPanel(host: HTMLElement, opts: { item: () => string
   }
 
   async function find(h: HandIn) {
+    const loaded = data;
+    if (!loaded) return;
     finding.add(h.entry);
     let repo: string | null = null;
     try {
@@ -268,14 +302,14 @@ export function createProjectPanel(host: HTMLElement, opts: { item: () => string
       console.warn('[project] could not look for the repo', error);
     }
     try {
-      await fetch('/api/admin/previews', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'repo', item: data!.list.item, entry: h.entry, repo: repo ?? '', found: true }) });
-      const cur = data!.info[h.entry] ?? { repo: null, repoBy: null, checked: '', build: null };
-      data!.info[h.entry] = { ...cur, repo: cur.repoBy === 'staff' ? cur.repo : repo, repoBy: cur.repoBy === 'staff' ? 'staff' : repo ? 'found' : null, checked: h.updatedAt };
-      const e = data!.list.entries.find((x) => x.entry === h.entry);
-      if (e && !e.repo) e.repo = data!.info[h.entry].repo;
+      await fetch('/api/admin/previews', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'repo', item: loaded.list.item, entry: h.entry, repo: repo ?? '', found: true }) });
+      const cur = loaded.info[h.entry] ?? { repo: null, repoBy: null, checked: '', build: null };
+      loaded.info[h.entry] = { ...cur, repo: cur.repoBy === 'staff' ? cur.repo : repo, repoBy: cur.repoBy === 'staff' ? 'staff' : repo ? 'found' : null, checked: h.updatedAt };
+      const e = loaded.list.entries.find((x) => x.entry === h.entry);
+      if (e && !e.repo) e.repo = loaded.info[h.entry].repo;
     } finally {
       finding.delete(h.entry);
-      if (tab === 'app' && shown === h.entry) render();
+      if (data === loaded && tab === 'app' && shown === h.entry) render();
     }
   }
 
@@ -283,7 +317,7 @@ export function createProjectPanel(host: HTMLElement, opts: { item: () => string
     body.innerHTML = `${more}<p class="mk-proj-note">Opening the report…</p>`;
     try {
       const doc = await reportOf(h.url);
-      if (!body.isConnected || tab !== 'report') return;
+      if (!body.isConnected || tab !== 'report' || shown !== h.entry) return;
       if (!doc) { body.innerHTML = `${more}<p class="mk-proj-note">No PDF or Word report in this hand-in.</p>`; return; }
       body.innerHTML = `${more}<p class="mk-proj-note small">${esc(doc.name)}</p><div class="mk-proj-pages" data-proj-pages></div>`;
       const box = body.querySelector<HTMLElement>('[data-proj-pages]')!;
@@ -308,6 +342,7 @@ export function createProjectPanel(host: HTMLElement, opts: { item: () => string
         box.innerHTML = `<div class="mk-proj-docx">${html || '<p class="faint">This Word file has no text.</p>'}</div>`;
       }
     } catch (error) {
+      if (!body.isConnected || tab !== 'report' || shown !== h.entry) return;
       body.innerHTML = `${more}<p class="mk-proj-note">The report could not be opened (${esc(error instanceof Error ? error.message : 'error')}). <a href="${esc(h.url)}" target="_blank" rel="noopener">Download the hand-in</a></p>`;
     }
   }
@@ -316,22 +351,48 @@ export function createProjectPanel(host: HTMLElement, opts: { item: () => string
     body.innerHTML = `${more}<p class="mk-proj-note">Reading the hand-in…</p>`;
     try {
       const bytes = await bytesOf(h.url);
-      if (!body.isConnected || tab !== 'files') return;
+      if (!body.isConnected || tab !== 'files' || shown !== h.entry) return;
       const head = `<div class="mk-proj-row"><a class="btn btn-ghost btn-sm" href="${esc(h.url)}" target="_blank" rel="noopener">Download the hand-in (${mb(bytes.length)}) ↓</a><span class="small faint">${esc(h.studentId)} · ${esc(when(h.updatedAt))}</span></div>`;
       if (!isZip(bytes)) { body.innerHTML = `${more}${head}<p class="mk-proj-note">A single ${isPdf(bytes) ? 'PDF' : ''} file: see Report.</p>`; return; }
       const names: string[] = [];
       await unzip(bytes, (n) => { if (!skipped(n) && !n.endsWith('/')) names.push(n); return false; });
+      if (!body.isConnected || tab !== 'files' || shown !== h.entry) return;
       names.sort();
       body.innerHTML = `${more}${head}<p class="small faint">${names.length} files (node_modules left out)</p><ul class="mk-proj-files">${names.slice(0, 400).map((n) => `<li class="mono">${esc(n)}</li>`).join('')}</ul>`;
     } catch (error) {
+      if (!body.isConnected || tab !== 'files' || shown !== h.entry) return;
       body.innerHTML = `${more}<p class="mk-proj-note">The hand-in could not be read (${esc(error instanceof Error ? error.message : 'error')}).</p>`;
+    }
+  }
+
+  async function renderSource(body: HTMLElement, h: HandIn, more: string) {
+    body.innerHTML = `${more}<p class="mk-proj-note">Opening submitted source…</p>`;
+    try {
+      const source = await sourceOf(h);
+      if (!body.isConnected || tab !== 'source' || shown !== h.entry) return;
+      const paths = [...source.files.keys()].filter((path) => !skipped(path) && /\.(tsx?|jsx?|swift|kts?|java|dart|py|vue|svelte|sql|html|css|json|md)$/i.test(path)).sort();
+      if (!paths.length) { body.innerHTML = `${more}<p class="mk-proj-note">No readable source files in this hand-in.</p>`; return; }
+      body.innerHTML = `${more}<label class="mk-proj-pick small">Source file <select class="input" data-proj-source-file></select></label><pre class="mk-proj-source" tabindex="0"></pre>`;
+      const select = body.querySelector<HTMLSelectElement>('[data-proj-source-file]')!;
+      const preview = body.querySelector('pre')!;
+      for (const path of paths.slice(0, 400)) select.add(new Option(path, path));
+      const previewFile = () => {
+        const bytes = source.files.get(select.value)!;
+        const limit = 80_000;
+        preview.textContent = new TextDecoder().decode(bytes.subarray(0, limit)) + (bytes.length > limit ? '\n\n[Preview truncated]' : '');
+      };
+      select.addEventListener('change', previewFile);
+      previewFile();
+    } catch (error) {
+      if (!body.isConnected || tab !== 'source' || shown !== h.entry) return;
+      body.innerHTML = `${more}<p class="mk-proj-note">${esc(error instanceof Error ? error.message : 'Could not read the source.')}</p>`;
     }
   }
 
   host.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const tb = t.closest<HTMLElement>('[data-proj-tab]');
-    if (tb) { tab = tb.dataset.projTab as Tab; store.set('mk-proj-tab', tab); return render(); }
+    if (tb) { tab = tb.dataset.projTab as Tab; store.set(tabKey, tab); return render(); }
     const ide = t.closest<HTMLButtonElement>('[data-proj-ide]');
     if (ide) return void openIde(ide);
     if (t.closest('[data-proj-reload]')) { const f = host.querySelector<HTMLIFrameElement>('[data-proj-frame]'); if (f) f.src = f.src; return; }

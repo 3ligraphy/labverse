@@ -239,6 +239,15 @@ class FilesStore {
     return row ? (typeof row.data === 'string' ? JSON.parse(row.data) : row.data) : null;
   }
 
+  async listGroupData<T>(keys: string[], fields: string[]): Promise<T[]> {
+    if (!keys.length || !fields.length) return [];
+    const rows = await this.q(
+      `select (select jsonb_object_agg(field, g.data -> field) from unnest($2::text[]) as field) as data
+       from ${this.groups} g where g.key = any($1::text[])`, [keys, fields],
+    );
+    return rows.map((row) => typeof row.data === 'string' ? JSON.parse(row.data) : row.data);
+  }
+
   async setGroupData(key: string, data: unknown): Promise<void> {
     await this.q(
       `insert into ${this.groups} (key, data) values ($1, $2::jsonb)
@@ -247,19 +256,35 @@ class FilesStore {
     );
   }
 
+  /** Deletes values: exact keys, plus every key under a prefix (e.g. a session's recordings). Returns how many went. */
+  async deleteGroupData(keys: string[], prefixes: string[] = []): Promise<number> {
+    const like = prefixes.map((p) => `${p.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+    const rows = await this.q(`delete from ${this.groups} where key = any($1::text[]) or key like any($2::text[]) returning key`, [keys, like]);
+    return rows.length;
+  }
+
   /**
    * Read-change-write of one value without losing a write made at the same moment (two feedback cards saving
    * together, or two staff on one page): the write only lands if nobody wrote since the read, otherwise it reads
    * again and retries.
    */
-  async updateGroupData<T>(key: string, change: (current: unknown) => T, tries = 8): Promise<T> {
+  async updateGroupData<T>(key: string, change: (current: unknown) => T, tries = 8, attachment?: { key: string; data: unknown }): Promise<T> {
     for (let i = 0; i < tries; i++) {
       // the stamp is compared as text: a JS Date would round away the microseconds and never match
       const [row] = await this.q(`select data, updated_at::text as stamp from ${this.groups} where key = $1`, [key]);
       const next = change(row ? (typeof row.data === 'string' ? JSON.parse(row.data) : row.data) : null);
-      const done = row
-        ? await this.q(`update ${this.groups} set data = $2::jsonb, updated_at = clock_timestamp() where key = $1 and updated_at::text = $3 returning key`, [key, JSON.stringify(next), row.stamp])
-        : await this.q(`insert into ${this.groups} (key, data) values ($1, $2::jsonb) on conflict (key) do nothing returning key`, [key, JSON.stringify(next)]);
+      const params: unknown[] = [key, JSON.stringify(next)];
+      const write = row
+        ? `update ${this.groups} set data = $2::jsonb, updated_at = greatest(clock_timestamp(), updated_at + interval '1 microsecond') where key = $1 and updated_at::text = $3 returning key`
+        : `insert into ${this.groups} (key, data) values ($1, $2::jsonb) on conflict (key) do nothing returning key`;
+      if (row) params.push(row.stamp);
+      // A related recording becomes visible in the same statement as its session reference.
+      const statement = attachment ? `with saved as (${write}), attached as (
+        insert into ${this.groups} (key, data) select $${params.length + 1}, $${params.length + 2}::jsonb from saved
+        on conflict (key) do nothing returning key
+      ) select key from saved` : write;
+      if (attachment) params.push(attachment.key, JSON.stringify(attachment.data));
+      const done = await this.q(statement, params);
       if (done.length) return next;
       await new Promise((r) => setTimeout(r, 20 + Math.random() * 60));
     }

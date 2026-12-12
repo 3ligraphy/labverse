@@ -227,13 +227,13 @@ class AccountStore {
     return r ? toUser(r) : null;
   }
   /** deactivating or changing the password bumps the token version, which signs the account out everywhere */
-  async update(id: string, patch: { active?: boolean; role?: Role; password?: string; name?: string }): Promise<UserRow | null> {
+  async update(id: string, patch: { active?: boolean; role?: Role; password?: string; name?: string; studentId?: string }): Promise<UserRow | null> {
     const cur = await this.byId(id);
     if (!cur) return null;
     const revoke = patch.active === false || patch.password !== undefined || (patch.role !== undefined && patch.role !== cur.role);
     const [r] = await this.q(
-      `update ${this.users} set active = $2, role = $3, name = $4, password_hash = $5, token_version = token_version + $6 where id = $1 returning *`,
-      [id, patch.active ?? cur.active, patch.role ?? cur.role, patch.name ?? cur.name, patch.password ? hashPassword(patch.password) : cur.password_hash, revoke ? 1 : 0],
+      `update ${this.users} set active = $2, role = $3, name = $4, password_hash = $5, token_version = token_version + $6, student_id = $7 where id = $1 returning *`,
+      [id, patch.active ?? cur.active, patch.role ?? cur.role, patch.name ?? cur.name, patch.password ? hashPassword(patch.password) : cur.password_hash, revoke ? 1 : 0, patch.studentId ?? cur.studentId ?? null],
     );
     return r ? toUser(r) : null;
   }

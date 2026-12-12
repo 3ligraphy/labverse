@@ -3,7 +3,7 @@
  *   GET                                         { users?, settings, matrix, staff, invites, perms }
  *   POST   { role, name, email, password, studentId? }        create an account        (accounts.staff)
  *   POST   { action: 'invite', email, name, role }             platform invite link     (accounts.staff)
- *   PATCH  ?id=… { active?, role?, name?, password?, faculty? } manage an account        (accounts.manage)
+ *   PATCH  ?id=… { active?, role?, name?, password?, faculty?, studentId? } manage an account (accounts.manage)
  *          faculty moves a student to another faculty (a specialization not in it is cleared: they choose again)
  *   DELETE ?id=…  |  ?invite=…                                  delete account / revoke  (accounts.manage / accounts.staff)
  *   (platform settings moved to /api/admin/catalogue)
@@ -12,6 +12,7 @@
  * account signs it out everywhere.
  */
 import type { APIRoute } from 'astro';
+import { cleanStudentId, studentIdError } from '@/lib/identity';
 import { json } from '@/lib/progress/server';
 import { GENERAL, ROLES, checkPasswordRules, normalEmail, parseAccount, type Role } from '@/lib/accounts/core';
 import { PERMISSION_KEYS, parseMatrix } from '@/lib/accounts/permissions';
@@ -86,9 +87,9 @@ export const PATCH: APIRoute = async ({ cookies, request, url }) => {
   const target = await store.byId(id);
   if (!target) return json({ error: 'Not found.' }, 404);
   if (target.role === 'super_admin' && !a.can('platform.roles')) return deny('Only the super admin can change a super admin.');
-  const body = ((await request.json().catch(() => null)) ?? {}) as { active?: unknown; role?: unknown; name?: unknown; password?: unknown; faculty?: unknown };
+  const body = ((await request.json().catch(() => null)) ?? {}) as { active?: unknown; role?: unknown; name?: unknown; password?: unknown; faculty?: unknown; studentId?: unknown };
   const self = a.user?.id === id;
-  const patch: { active?: boolean; role?: Role; name?: string; password?: string } = {};
+  const patch: { active?: boolean; role?: Role; name?: string; password?: string; studentId?: string } = {};
   if (body.active !== undefined) {
     if (typeof body.active !== 'boolean') return json({ error: 'Invalid request.' }, 400);
     if (!body.active && self) return json({ error: "You can't disable your own account." }, 400);
@@ -99,6 +100,13 @@ export const PATCH: APIRoute = async ({ cookies, request, url }) => {
     if (body.role === 'super_admin' && !a.can('platform.roles')) return deny('Only the super admin can make super admins.');
     if (self) return json({ error: "You can't change your own role." }, 400);
     patch.role = body.role as Role;
+  }
+  if (body.studentId !== undefined) {
+    // fixes a typo in a student's ID (e.g. a name typed into the ID field); IDs stay unique
+    const sid = cleanStudentId(body.studentId);
+    const bad = studentIdError(sid);
+    if (bad) return json({ error: bad }, 400);
+    patch.studentId = sid;
   }
   if (body.name !== undefined) {
     const name = String(body.name).trim().replace(/\s+/g, ' ');

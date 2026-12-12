@@ -217,7 +217,7 @@ test('the download: final sheet + one sheet per TA + summary, and it reads back 
   assert.deepEqual(sheets.map((s) => s.name), ['Phase 1 Marks', 'TA One', 'TA Two', 'TA Three', 'TA Summary']);
   const final = sheets[0].rows;
   const g1 = final.find((r) => r[0] === 1)!;
-  assert.deepEqual(g1.slice(14, 17), [30, 100, 'A'], 'total /30, /100 and grade');
+  assert.deepEqual(g1.slice(14, 17).map((c) => (c !== null && typeof c === 'object' ? c.v : c)), [30, 100, 'A'], 'total /30, /100 and grade');
   const bytes = await buildXlsx(sheets);
   const back = parseMarkingWorkbook(bytes);
   assert.deepEqual(back.rows.find((r) => r.group === 1)!.scores, full);

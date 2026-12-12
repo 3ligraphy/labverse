@@ -8,6 +8,7 @@
 import Base from '@/layouts/Base.astro';
 import AdminShell from '@/components/admin/AdminShell.astro';
 import { canManageSubmissions } from '@/lib/accounts/labscope';
+import '@/styles/project-panel.css';
 
 export const prerender = false;
 Astro.response.headers.set('cache-control', 'no-store, max-age=0');
@@ -264,30 +265,6 @@ if (!(await canManageSubmissions(Astro.cookies))) return Astro.redirect('/admin'
     .mk-dlg[data-proj='on'] .mk-d-body { grid-template-columns: minmax(0, 1fr) minmax(420px, 1.05fr); }
     .mk-dlg[data-proj='on'] .mk-proj { position: sticky; top: calc(var(--mk-head, 90px) + 12px); height: calc(100dvh - var(--mk-head, 90px) - 60px); align-self: start; }
   }
-  .mk-proj { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 620px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); overflow: hidden; }
-  .mk-proj-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
-  .mk-proj-tabs { display: flex; gap: 2px; }
-  .mk-proj-tabs button { padding: 8px 12px; border: 0; border-radius: 8px; background: none; color: var(--text-2); font: 600 13px var(--font-body); cursor: pointer; }
-  .mk-proj-tabs button[aria-selected='true'] { background: var(--bg); color: var(--text); box-shadow: 0 0 0 1px var(--line-2); }
-  .mk-proj-tabs button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
-  .mk-proj-body { display: grid; gap: 10px; align-content: start; padding: 12px; overflow: auto; min-height: 0; }
-  .mk-proj-note { margin: 0; color: var(--text-2); font-size: 14px; }
-  .mk-proj-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 14px; }
-  .mk-proj-repo { color: var(--accent-text); font-weight: 600; overflow-wrap: anywhere; }
-  .mk-proj-repo-form { display: flex; gap: 8px; flex-wrap: wrap; }
-  .mk-proj-repo-form .input { flex: 1 1 260px; height: 36px; }
-  .mk-proj-err { color: var(--danger); margin: 0; flex-basis: 100%; }
-  .mk-phone-wrap { display: grid; justify-items: center; }
-  .mk-phone { height: min(844px, max(520px, calc(100dvh - var(--mk-head, 90px) - 240px))); aspect-ratio: 390 / 844; max-width: 100%; border: 10px solid #111316; border-radius: 38px; overflow: hidden; background: #fff; box-shadow: 0 18px 40px rgb(0 0 0 / .35), 0 0 0 1px var(--line-2); }
-  .mk-phone iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
-  .mk-proj-cap { margin: 0; color: var(--text-3); text-align: center; }
-  .mk-proj-empty { padding: 16px; border: 1px dashed var(--line-2); border-radius: var(--r-md); }
-  .mk-proj-empty p { margin: 6px 0 0; color: var(--text-2); }
-  .mk-proj-pages canvas { display: block; width: 100%; height: auto; margin-bottom: 10px; border-radius: 6px; background: #fff; box-shadow: 0 0 0 1px var(--line); }
-  .mk-proj-docx { display: grid; gap: 8px; padding: 14px; border-radius: 8px; background: #fff; color: #111; font-size: 13.5px; line-height: 1.5; }
-  .mk-proj-docx p { margin: 0; }
-  .mk-proj-docx img { max-width: 100%; height: auto; border: 1px solid #ddd; }
-  .mk-proj-files { margin: 0; padding-left: 18px; font-size: 12px; columns: 2 260px; }
   .mk-builds { padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
   .mk-builds summary { cursor: pointer; font-weight: 600; }
   .mk-builds p { margin: 8px 0 0; max-width: 80ch; }

@@ -4,6 +4,9 @@
  *   POST { email, studentId }   → { id, secret }  the browser keeps the secret; only its hash is stored
  *   GET  ?id=…&secret=…          → { status: 'pending' | 'approved' | 'rejected' | 'expired' | 'done' | 'replaced', … }
  * Both the email and the student ID must match a student account. Rate-limited per network and per email.
+ * Requests are approved automatically (course decision, December 2026): the matching email + student ID is the
+ * only check, and only the browser that asked can set the new password. Set PASSWORD_RESET_APPROVAL=manual
+ * to send them back to a TA in Admin → Password requests.
  */
 import type { APIRoute } from 'astro';
 import { getSecret } from 'astro:env/server';
@@ -44,6 +47,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     if (!user.active) return json({ error: 'This account is disabled. Ask your TA.' }, 403);
     const secret = newSecret();
     const reset = await store.createReset(user, hashSecret(secret));
+    if (process.env.PASSWORD_RESET_APPROVAL !== 'manual') await store.decideReset(reset.id, true, 'Automatic approval', null);
     return json({ id: reset.id, secret, name: user.name });
   } catch (error) {
     console.error('[accounts] forgot-password request failed', error);

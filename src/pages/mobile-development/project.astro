@@ -42,6 +42,9 @@ const nav = d ? [
           </div>
           <h1 class="pjh-title" data-reveal style="--d:80ms">{d.tagline}</h1>
           <p class="pjh-lead" data-reveal style="--d:160ms">{d.description}</p>
+          <div class="pjh-cta" data-reveal style="--d:200ms">
+            <a class="btn btn-primary btn-sm" href="/discussion-booking?module=mobile-development">Book your project discussion <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          </div>
           <dl class="pjh-stats" data-reveal style="--d:240ms">
             <div><dt>Milestones</dt><dd>{pad(d.milestones.length)}</dd></div>
             <div><dt>Required features</dt><dd>{pad(required.length)}</dd></div>
@@ -188,6 +191,7 @@ const nav = d ? [
   .pjh-due b { color: var(--hero-warn); font-weight: 500; }
   .pjh-title { margin-top: 32px; font-size: clamp(3rem, 1.4rem + 6vw, 7.5rem); line-height: 0.92; letter-spacing: -0.05em; font-weight: 700; max-width: 13ch; }
   .pjh-lead { margin-top: 28px; font-size: var(--fs-md); color: var(--hero-lead); max-width: 58ch; }
+  .pjh-cta { margin-block: 4px 20px; }
   .pjh-stats { margin-top: 56px; display: grid; grid-template-columns: repeat(2, 1fr); border-top: 1px solid var(--hero-line); }
   @media (min-width: 720px) { .pjh-stats { grid-template-columns: repeat(4, 1fr); } }
   .pjh-stats > div { padding: 20px 20px 0 0; }

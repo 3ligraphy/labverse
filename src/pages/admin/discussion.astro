@@ -1,0 +1,447 @@
+---
+/**
+ * Project discussion: the staff workspace for oral project discussions.
+ * Sessions (queue + live marking), Schedule (booking slots) and, for admins, Setup (scheme, groups, evidence).
+ * All state lives behind /api/discussion; src/scripts/discussion.ts drives the page.
+ */
+import Base from '@/layouts/Base.astro';
+import Icon from '@/components/Icon.astro';
+import { access } from '@/lib/accounts/access';
+import { hubData } from '@/lib/accounts/hub';
+import { defaultModule, moduleSlug } from '@/lib/discussion/core';
+import { discussionRole, staffRoster } from '@/lib/discussion/server';
+import '@/styles/discussion.css';
+import '@/styles/project-panel.css';
+
+export const prerender = false;
+Astro.response.headers.set('cache-control', 'private, no-store');
+const a = await access(Astro.cookies);
+const module = Astro.url.searchParams.get('module') ?? defaultModule;
+const realRole = moduleSlug(module) && discussionRole(a, module);
+/** admins can preview the workspace exactly as a TA sees it (the API downgrades too) */
+const acting = realRole === 'admin' && Astro.url.searchParams.get('as') === 'ta';
+const role = acting ? 'ta' : realRole;
+if (!role) {
+  if (!a.user) return Astro.redirect(`/login?next=${encodeURIComponent(Astro.url.pathname + Astro.url.search)}`, 303);
+  return Astro.redirect('/admin', 303);
+}
+Astro.response.headers.set('Permissions-Policy', 'camera=(), microphone=(self), geolocation=(), payment=()');
+const { cards } = await hubData();
+const courses = cards.filter((card) => discussionRole(a, card.slug));
+const courseTitle = courses.find((c) => c.slug === module)?.title ?? module.replaceAll('-', ' ');
+const isAdmin = role === 'admin';
+const bookingHref = `/discussion-booking?module=${encodeURIComponent(module)}`;
+const roster = realRole === 'admin' ? await staffRoster(module) : [];
+const actingTa = acting ? (Astro.url.searchParams.get('ta') ?? '').toLowerCase() : '';
+const actingName = roster.find((s) => s.email === actingTa)?.name ?? 'a TA';
+const asHref = (ta: string | null) => `/admin/discussion?module=${encodeURIComponent(module)}${ta !== null ? `&as=ta&ta=${encodeURIComponent(ta)}` : ''}`;
+---
+<Base title={`Project discussion · ${courseTitle}`} noindex immersive>
+  <div class="dz" data-discussion={module} data-role={role} data-acting={acting ? 'ta' : undefined} data-me={a.by} data-view="sessions">
+    <header class="dz-top">
+      <div class="dz-top-l">
+        <a class="dz-back" href="/admin" data-astro-reload aria-label="Back to the admin workspace"><Icon name="arrow-left" size={16} /></a>
+        <div class="dz-title">
+          <span class="dz-kicker mono">Project discussion</span>
+          {courses.length > 1 ? (
+            <form method="get" class="dz-course" data-course-form>
+              <label class="sr-only" for="dz-course">Course</label>
+              <select id="dz-course" name="module" data-course>
+                {courses.map((course) => <option value={course.slug} selected={course.slug === module}>{course.title}</option>)}
+              </select>
+              <noscript><button class="btn btn-ghost btn-sm">Open</button></noscript>
+            </form>
+          ) : <strong class="dz-course-name">{courseTitle}</strong>}
+        </div>
+      </div>
+      <nav class="dz-views" role="tablist" aria-label="Discussion views">
+        <button type="button" role="tab" data-view-tab="sessions" aria-selected="true"><Icon name="users" size={15} />Sessions</button>
+        <button type="button" role="tab" data-view-tab="schedule" aria-selected="false"><Icon name="calendar" size={15} />Schedule</button>
+        {isAdmin && <button type="button" role="tab" data-view-tab="setup" aria-selected="false"><Icon name="wrench" size={15} />Setup<span class="dz-dot" data-setup-dot hidden></span></button>}
+      </nav>
+      <div class="dz-top-r">
+        {realRole === 'admin' && (
+          <label class="dz-as" title="Preview the workspace as a specific TA">
+            <span>View as</span>
+            <select data-act-as aria-label="View the workspace as">
+              <option value={asHref(null)} selected={!acting}>Admin</option>
+              {roster.map((s) => <option value={asHref(s.email)} selected={acting && s.email === actingTa}>{s.name}</option>)}
+            </select>
+          </label>
+        )}
+        <span class="dz-sync" data-sync data-state="wait"><i aria-hidden="true"></i><span>Connecting…</span></span>
+        <a class="dz-icon" href={bookingHref} target="_blank" rel="noopener" title="Open the student booking page" aria-label="Open the student booking page"><Icon name="external" size={17} /></a>
+        <button type="button" class="dz-icon" data-theme-toggle aria-label="Switch between light and dark"><Icon name="sun" class="i-sun" size={17} /><Icon name="moon" class="i-moon" size={17} /></button>
+        <button type="button" class="dz-icon" data-fullscreen hidden aria-pressed="false" aria-label="Full screen"><Icon name="grid" size={17} /></button>
+      </div>
+    </header>
+
+    {acting && <p class="dz-acting"><Icon name="users" size={14} />Viewing as <strong>{actingName}</strong>: you see their assigned groups and only what a TA can do. Nothing here acts as them. <a href={asHref(null)} data-astro-reload>Back to admin</a></p>}
+    <!-- SESSIONS ---------------------------------------------------------------- -->
+    <section class="dz-view dz-sessions" data-panel="sessions" aria-label="Sessions">
+      <aside class="dz-rail" data-rail aria-label="Groups">
+        <dl class="dz-stats" data-stats>
+          <div><dt>Groups</dt><dd data-stat="groups">–</dd></div>
+          <div><dt>Booked</dt><dd data-stat="booked">–</dd></div>
+          <div data-tone="live"><dt>Live</dt><dd data-stat="live">–</dd></div>
+          <div data-tone="done"><dt>Done</dt><dd data-stat="finished">–</dd></div>
+        </dl>
+        <div class="dz-search">
+          <Icon name="search" size={16} />
+          <input type="search" inputmode="numeric" placeholder="Find a group" aria-label="Find a group by number" data-group-search />
+          <kbd class="kbd kbd-hint">/</kbd>
+        </div>
+        <div class="dz-chips" role="radiogroup" aria-label="Show groups" data-filters>
+          <button type="button" role="radio" aria-checked="true" data-filter="all">All</button>
+          <button type="button" role="radio" aria-checked="false" data-filter="live">Live</button>
+          <button type="button" role="radio" aria-checked="false" data-filter="waiting">Waiting</button>
+          <button type="button" role="radio" aria-checked="false" data-filter="finished">Done</button>
+        </div>
+        <label class="dz-marker">
+          <span>Assigned TA</span>
+          <select class="dz-mini-select" data-marker aria-label="Filter groups by assigned TA"><option value="">All TAs</option><option value="__me">My groups</option><option value="__none">Unassigned</option></select>
+        </label>
+        <div class="dz-list" data-board aria-live="off"></div>
+        <button type="button" class="dz-export dz-sheet-btn" data-sheet-open><Icon name="file" size={15} />Coursework sheet (live)</button>
+        <button type="button" class="dz-export" data-export><Icon name="download" size={15} />Export marks (CSV)</button>
+      </aside>
+
+      <div class="dz-main">
+        <!-- nothing selected -->
+        <div class="dz-empty" data-empty>
+          <div class="dz-empty-art" aria-hidden="true"><span></span><span></span><span></span></div>
+          <h1>Pick a group to begin</h1>
+          <p>Choose a group from the queue. You can review the project before you start, then record, take notes and mark in one place.</p>
+          <div class="dz-next" data-up-next hidden></div>
+          {isAdmin && <ul class="dz-ready" data-ready aria-label="Discussion readiness"></ul>}
+        </div>
+
+        <!-- one group -->
+        <article class="dz-ws" data-workspace hidden>
+          <header class="dz-ws-head">
+            <button type="button" class="dz-icon dz-ws-back" data-close-group aria-label="Back to the group list"><Icon name="arrow-left" size={17} /></button>
+            <div class="dz-ws-id">
+              <h1 data-group-title>Group</h1>
+              <p class="dz-ws-meta" data-session-meta></p>
+            </div>
+            <div class="dz-clock" data-clock hidden>
+              <span class="dz-clock-t mono" data-clock-time>00:00</span>
+              <span class="dz-clock-of mono" data-clock-of></span>
+              <span class="dz-clock-bar" aria-hidden="true"><i data-clock-bar></i></span>
+            </div>
+            <div class="dz-ws-actions">
+              <button type="button" class="dz-icon" data-prev-group aria-label="Previous group" title="Previous group"><Icon name="arrow-left" size={16} /></button>
+              <button type="button" class="dz-icon" data-next-group aria-label="Next group" title="Next group"><Icon name="arrow" size={16} /></button>
+              <button type="button" class="btn btn-primary btn-sm" data-start><Icon name="play" size={14} />Start discussion</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-extend hidden title="Add 5 minutes">+5 min</button>
+              <button type="button" class="btn btn-ghost btn-sm dz-finish" data-finish hidden><Icon name="check" size={14} />Finish</button>
+              {isAdmin && <button type="button" class="btn btn-ghost btn-sm dz-reset" data-reset hidden title="Delete this discussion and start over (for tests and false starts)">Reset</button>}
+            </div>
+          </header>
+          <p class="dz-banner" data-banner hidden></p>
+
+          <div class="dz-ws-body" data-ws-body>
+            <section class="dz-col dz-col-work" aria-label="Discussion and project">
+              <div class="dz-seg" role="tablist" aria-label="Workspace">
+                <button type="button" role="tab" data-ws-tab="talk" aria-selected="true" aria-controls="dz-talk">Discussion</button>
+                <button type="button" role="tab" data-ws-tab="project" aria-selected="false" aria-controls="dz-project">Project</button>
+                <button type="button" role="tab" data-ws-tab="report" aria-selected="false" aria-controls="dz-report">Report</button>
+                <button type="button" role="tab" data-ws-tab="marks" aria-selected="false" aria-controls="dz-marks" class="dz-seg-marks">Summary</button>
+              </div>
+
+              <div class="dz-pane" id="dz-talk" data-ws-pane="talk" role="tabpanel">
+                <form class="dz-start" data-start-card>
+                  <div class="dz-start-ic" aria-hidden="true"><Icon name="play" size={22} /></div>
+                  <div class="dz-start-b">
+                    <h2>Ready when the group is</h2>
+                    <p data-start-sched>Starting opens the shared record. Other markers see the group go live.</p>
+                    <div class="dz-start-f">
+                      <label>Duration<span class="dz-num-unit"><input class="input" type="number" name="minutes" min="1" max="180" value="15" required data-start-minutes /><span>min</span></span></label>
+                      <label data-late-field hidden>Why late?
+                        <select class="input" name="reason" data-late-reason>
+                          <option value="group-late">Group arrived late</option>
+                          <option value="overrun">Previous discussion ran over</option>
+                          <option value="staff">Staff delay</option>
+                          <option value="technical">Technical problem</option>
+                          <option value="other">Other</option>
+                        </select>
+                      </label>
+                    </div>
+                  </div>
+                  <button class="btn btn-primary" data-start-big>Start discussion</button>
+                </form>
+
+                <div class="dz-talk" data-session hidden>
+                  <div class="dz-rec" data-recorder>
+                    <button type="button" class="dz-rec-btn" data-record aria-pressed="false">
+                      <span class="dz-rec-dot" aria-hidden="true"></span><span data-record-label>Live transcript</span>
+                    </button>
+                    <div class="dz-rec-mid">
+                      <div class="dz-wave" data-wave aria-hidden="true">{Array.from({ length: 32 }, () => <i />)}</div>
+                      <p class="dz-rec-hint" data-speech role="status">Use “Record answer” on a component to transcribe into it. Ask everyone's consent: audio is kept for course admins.</p>
+                    </div>
+                    <div class="dz-rec-r">
+                      <time class="mono" data-record-time>00:00</time>
+                      <label class="sr-only" for="dz-lang">Speech language</label>
+                      <select id="dz-lang" class="dz-mini-select" data-language title="Speech language">
+                        <option value="mixed">Arabic + English</option><option value="en-US">English</option><option value="ar-EG">Arabic</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="dz-clips-wrap" data-clips-wrap hidden={role !== 'admin'}>
+                    <div class="dz-sub"><h3>Recordings · admins only</h3><span class="dz-count" data-clip-count></span><button type="button" class="dz-link" data-retry-audio hidden>Retry failed upload</button></div>
+                    <ol class="dz-clips" data-clips></ol>
+                  </div>
+
+                  <div class="dz-sub dz-parts-h"><h3>Marking components</h3><span class="dz-hint">Your mark and comment always come first. AI only suggests.</span></div>
+                  <div class="dz-members" data-members hidden></div>
+                  <ol class="dz-parts" data-marks></ol>
+                  <details class="dz-general" data-general>
+                    <summary><span>General transcript and observations</span><span class="dz-save" data-notes-state></span></summary>
+                  <div class="dz-field">
+                    <div class="dz-sub"><label for="dz-transcript">Student answers</label></div>
+                    <textarea id="dz-transcript" class="input" data-transcript maxlength="24000" rows="9" placeholder="The live transcript is written here. You can also type or correct answers."></textarea>
+                  </div>
+                  <div class="dz-field">
+                    <div class="dz-sub"><label for="dz-evidence">Your observations</label><span class="dz-hint">Code excerpts with file paths, things you checked</span></div>
+                    <textarea id="dz-evidence" class="input" data-evidence maxlength="32000" rows="5" placeholder="e.g. src/screens/Home.tsx: the list re-fetches on focus, as the student said."></textarea>
+                  </div>
+                  </details>
+                  <div class="dz-conflict" data-conflict hidden role="alert">
+                    <p><strong>Another marker saved these notes.</strong> Choose which version to keep.</p>
+                    <div><button type="button" class="btn btn-ghost btn-sm" data-take-theirs>Load theirs</button><button type="button" class="btn btn-primary btn-sm" data-keep-mine>Keep mine</button></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="dz-pane dz-pane-project" id="dz-project" data-ws-pane="project" role="tabpanel">
+                <div class="dz-sub"><h3>Submitted project</h3><button type="button" class="dz-link" data-project-refresh hidden>Refresh</button></div>
+                <div class="mk-proj" data-project-panel></div>
+              </div>
+            </section>
+
+            <section class="dz-col dz-report-col" id="dz-report" data-ws-pane="report" aria-label="Reports">
+              <div class="dz-report-bar">
+                <div class="dz-seg" role="tablist" aria-label="Report">
+                  <button type="button" role="tab" data-report-tab="human" aria-selected="true">Marker report</button>
+                  <button type="button" role="tab" data-report-tab="ai" aria-selected="false">AI report</button>
+                  <button type="button" role="tab" data-report-tab="full" aria-selected="false">Full analysis</button>
+                </div>
+                <span class="dz-grow"></span>
+                <button type="button" class="btn btn-ghost btn-sm" data-make-report><Icon name="sparkle" size={14} />Generate AI report</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-print-report><Icon name="download" size={14} />Print / PDF</button>
+              </div>
+              <article class="dz-report" data-report></article>
+            </section>
+            <aside class="dz-col dz-col-marks" id="dz-marks" data-ws-pane="marks" aria-label="Summary and AI assistant" data-side="ai">
+              <div class="dz-side-tabs" role="tablist" aria-label="Side panel">
+                <button type="button" role="tab" data-side-tab="ai" aria-selected="true"><Icon name="sparkle" size={13} />AI assistant</button>
+                <button type="button" role="tab" data-side-tab="score" aria-selected="false">Score <span class="num" data-side-score>0</span></button>
+                <button type="button" role="tab" data-side-tab="usage" aria-selected="false">AI use &amp; time</button>
+              </div>
+              <div class="dz-card dz-score" data-side-pane="score">
+                <div class="dz-ring" data-ring style="--p:0">
+                  <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19" /><circle cx="22" cy="22" r="19" class="dz-ring-v" /></svg>
+                  <strong data-total>0</strong><span data-total-max>/ 0</span>
+                </div>
+                <div><h2 data-score-title>Marker's grade</h2><p data-marked>No marking scheme yet</p><p class="dz-score-breakdown" data-score-breakdown hidden></p></div>
+                <ol class="dz-member-totals" data-member-totals hidden aria-label="Final total per member"></ol>
+                <ol class="dz-cat-bars" data-cat-bars hidden></ol>
+              </div>
+              <div class="dz-card dz-aiuse" data-aiuse data-side-pane="usage">
+                <div class="dz-sub"><h3><Icon name="sparkle" size={14} />AI usage</h3><span class="dz-hint" data-aiuse-source></span></div>
+                <label class="dz-aiuse-in">Share of AI-generated code
+                  <span class="dz-row"><input class="input num" type="number" min="0" max="100" step="1" inputmode="numeric" placeholder="—" data-aiuse-value aria-describedby="dz-aiuse-out" /><span aria-hidden="true">%</span><button type="button" class="dz-link" data-aiuse-clear hidden>Clear</button></span>
+                </label>
+                <div class="dz-aiuse-bar" data-aiuse-bar aria-hidden="true">
+                  <span class="dz-aiuse-fill" data-aiuse-fill></span>
+                  <span class="dz-aiuse-mark" data-aiuse-allowed style="left:30%"><i>30% allowed</i></span>
+                  <span class="dz-aiuse-mark dz-aiuse-limit" data-aiuse-threshold style="left:40%"><i>40% threshold</i></span>
+                </div>
+                <p class="dz-aiuse-out" id="dz-aiuse-out" data-aiuse-out aria-live="polite"></p>
+                <label class="dz-switch"><input type="checkbox" data-aiuse-explain /><span>Could not explain AI-generated code (−2)</span></label>
+              </div>
+              <div class="dz-card dz-timeline-card" data-side-pane="usage"><div class="dz-sub"><h3><Icon name="clock" size={14} />Timing</h3><span class="dz-hint" data-timing-sum></span></div><ol class="dz-timeline" data-timeline></ol></div>
+
+              <section class="dz-ai-zone" aria-labelledby="dz-ai-title" data-side-pane="ai">
+                <header class="dz-ai-zone-h">
+                  <span class="dz-ai-badge" aria-hidden="true"><Icon name="sparkle" size={14} /></span>
+                  <div><h2 id="dz-ai-title">AI assistant</h2><p>Suggestions only. Nothing here changes a mark until you apply it.</p></div>
+                  <div class="dz-ai-ctl">
+                    <button type="button" class="dz-ai-ctl-btn" data-ai-modal title="Open in a large window" aria-label="Open the AI assistant in a large window"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                    <button type="button" class="dz-ai-ctl-btn" data-ai-collapse aria-expanded="true" title="Collapse" aria-label="Collapse the AI assistant"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                  </div>
+                </header>
+                <div class="dz-ai-find" data-ai-find hidden>
+                  <input class="input" type="search" data-ai-search placeholder="Search questions, components, suggestions…" aria-label="Search the AI assistant" />
+                  <nav class="dz-ai-nav" data-ai-nav aria-label="AI assistant sections"></nav>
+                </div>
+                <p class="dz-hint" data-ai-hint></p>
+                <div class="dz-rec-grade" data-recommend hidden></div>
+                <div class="dz-senti-card" data-sentiment-out aria-live="polite" hidden></div>
+                <div class="dz-tools">
+                  <button type="button" class="dz-tool" data-analyze><Icon name="sparkle" size={15} /><span><strong>Analyze the discussion</strong><small>Suggested marks, follow-ups and a grade recommendation</small></span></button>
+                  <button type="button" class="dz-tool" data-automark><Icon name="target" size={15} /><span><strong>Auto-mark empty components</strong><small>AI first, then this TA's usual marks, then the class median</small></span></button>
+                  <button type="button" class="dz-tool" data-polish><Icon name="wrench" size={15} /><span><strong>Polish my comments</strong><small>Clearer English; your judgement and marks stay</small></span></button>
+                  <button type="button" class="dz-tool" data-sentiment><Icon name="users" size={15} /><span><strong>Sentiment</strong><small>Communication &amp; sentiment from the transcript and speech timing; never changes marks</small></span></button>
+                  <button type="button" class="dz-tool" data-estimate-ai><Icon name="target" size={15} /><span><strong>Estimate AI share</strong><small>From the code, the AI engineering log and the answers; an estimate you choose to apply</small></span></button>
+                  <button type="button" class="dz-tool" data-open-report><Icon name="file" size={15} /><span><strong>Reports</strong><small>Marker report and AI report with model answers</small></span></button>
+                </div>
+                <label class="dz-switch dz-auto"><input type="checkbox" data-auto /><span>Re-analyze automatically as answers come in</span></label>
+                <div class="dz-aiest" data-aiest aria-live="polite" hidden></div>
+                <div class="dz-advice" data-advice aria-live="polite"></div>
+                <div class="dz-sub dz-ai-here-h"><h3 data-ai-here>Per component</h3><button type="button" class="dz-link" data-ai-all>All components ↗</button></div>
+                <ol class="dz-ai-parts" data-ai-parts></ol>
+              </section>
+              <dialog class="dz-ai-dialog" data-ai-dialog aria-label="AI assistant">
+                <div class="dz-ai-dialog-host" data-ai-host></div>
+              </dialog>
+            </aside>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- SCHEDULE ---------------------------------------------------------------- -->
+    <section class="dz-view dz-page" data-panel="schedule" aria-label="Schedule" hidden>
+      <header class="dz-page-head">
+        <div><h1>Schedule</h1><p data-schedule-summary>Booking slots and reservations.</p></div>
+        <div class="dz-row">
+          <button type="button" class="btn btn-ghost btn-sm" data-copy-booking><Icon name="link" size={14} />Copy booking link</button>
+        </div>
+      </header>
+      {isAdmin && (
+        <details class="dz-series-wrap"><summary class="btn btn-ghost btn-sm">+ Add a series of slots</summary>
+        <form class="dz-card dz-series" data-series-form>
+          <h2>Add slots</h2>
+          <div class="dz-series-grid">
+            <label>First slot starts<input class="input" type="datetime-local" name="start" required /></label>
+            <label>Slots<input class="input" type="number" name="count" min="1" max="60" value="8" required /></label>
+            <label>Length (min)<input class="input" type="number" name="minutes" min="5" max="180" value="15" required /></label>
+            <label>Break (min)<input class="input" type="number" name="gap" min="0" max="120" value="5" required /></label>
+            <button class="btn btn-primary">Add slots</button>
+          </div>
+          <p class="dz-hint" data-series-preview>Times are in your local time zone.</p>
+        </form>
+        </details>
+      )}
+      {isAdmin && <p class="dz-hint dz-sched-tip">Drag a group onto another group to swap them, onto an open time to move it, or onto the unbooked tray to free its slot. Each slot's menu has the same moves plus breaks, edits and inserts. Every change is kept in the history and can be undone.</p>}
+      <div class="dz-sched-layout">
+        <div class="dz-schedule" data-schedule></div>
+        <aside class="dz-sched-side" aria-label="Schedule tools">
+          {isAdmin && (
+            <section class="dz-card dz-tray" data-tray aria-labelledby="dz-tray-h">
+              <div class="dz-sub"><h3 id="dz-tray-h">Unbooked groups</h3><span class="dz-count" data-tray-count>0</span></div>
+              <p class="dz-hint">Drag a group onto a time. Drop a booked group here to unbook it.</p>
+              <div class="dz-tray-list" data-tray-list></div>
+            </section>
+          )}
+          {isAdmin && (
+            <section class="dz-card dz-free" aria-labelledby="dz-free-h">
+              <div class="dz-sub"><h3 id="dz-free-h">Free time</h3><span class="dz-count" data-free-count>0</span></div>
+              <div class="dz-free-days" data-free-days></div>
+              <ol class="dz-free-list" data-free></ol>
+            </section>
+          )}
+          <section class="dz-card dz-log" aria-labelledby="dz-log-h">
+            <div class="dz-sub"><h3 id="dz-log-h">History</h3><button type="button" class="dz-link" data-log-refresh>Refresh</button></div>
+            <input class="input dz-log-find" type="search" inputmode="numeric" placeholder="Filter by group" aria-label="Filter the history by group" data-log-filter />
+            <ol class="dz-log-list" data-log aria-live="polite"></ol>
+          </section>
+        </aside>
+      </div>
+    </section>
+
+    <!-- SETUP ------------------------------------------------------------------- -->
+    {isAdmin && (
+      <section class="dz-view dz-page" data-panel="setup" aria-label="Setup" hidden>
+        <header class="dz-page-head">
+          <div><h1>Setup</h1><p>Three things make a course ready: a marking scheme, groups with leaders, and the submission to review.</p></div>
+        </header>
+        <ol class="dz-steps">
+          <li class="dz-card dz-step" data-step="rubric">
+            <header><span class="dz-step-n" aria-hidden="true">1</span><div><h2>Marking scheme</h2><p data-step-note="rubric"></p></div></header>
+            <div class="dz-import">
+              <label class="dz-drop">
+                <Icon name="file" size={18} />
+                <span><strong>Import a scheme</strong> Excel or CSV with Component and Max columns, or a text PDF</span>
+                <input type="file" data-import accept=".pdf,.xlsx,.csv" />
+              </label>
+            </div>
+            <form data-rubric-form>
+              <div class="dz-rubric-head" aria-hidden="true"><span>Category</span><span>Component</span><span>Max</span><span>Scope</span><span>Guidance for markers</span><span></span></div>
+              <div data-rubric class="dz-rubric"></div>
+              <p class="dz-hint">Group components under a category (e.g. Demo presentation) to mark them as sub-components. Until any group has a mark, the whole scheme can be replaced; after that, saved components keep their name, order and maximum, and you can still edit categories and guidance and add components.</p>
+              <div class="dz-row">
+                <button type="button" class="btn btn-ghost btn-sm" data-add-component><Icon name="sparkle" size={14} />Add component</button>
+                <span class="dz-grow"></span>
+                <button type="button" class="dz-link" data-reload-rubric>Discard changes</button>
+                <button class="btn btn-primary btn-sm">Save scheme</button>
+              </div>
+            </form>
+          </li>
+
+          <li class="dz-card dz-step" data-step="teams">
+            <header><span class="dz-step-n" aria-hidden="true">2</span><div><h2>Groups and leaders</h2><p data-step-note="teams"></p></div></header>
+            <p class="dz-hint">Only a group's leader can book its slot, signed in with the student account that matches the ID here.</p>
+            <form data-teams-form class="dz-paste">
+              <label>Paste groups and leader IDs, one per line
+                <textarea class="input mono" name="rows" rows="4" placeholder={'1, 23A0101\n2, 23A0144\n3, 22B0420'}></textarea>
+              </label>
+              <div class="dz-row"><span class="dz-hint" data-teams-preview></span><span class="dz-grow"></span><button class="btn btn-primary btn-sm">Save groups</button></div>
+            </form>
+            <div class="dz-table-wrap"><table class="dz-table" data-teams><caption class="sr-only">Registered groups</caption></table></div>
+          </li>
+
+          <li class="dz-card dz-step" data-step="source">
+            <header><span class="dz-step-n" aria-hidden="true">3</span><div><h2>Submission to review</h2><p data-step-note="source"></p></div></header>
+            <form data-source-form class="dz-row dz-source">
+              <label class="dz-grow">Submission item<select class="input" name="source" data-source></select></label>
+              <button class="btn btn-primary btn-sm">Save</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-import-teams>Add its numbered groups</button>
+            </form>
+            <p class="dz-hint">Markers see this item's app, report and source next to the discussion, and the assistant reads it as evidence.</p>
+          </li>
+
+          <li class="dz-card dz-step" data-step="ai-policy">
+            <header><span class="dz-step-n" aria-hidden="true">4</span><div><h2>AI usage policy</h2><p>Deduction from the discussion total when the share of AI-generated code is over the threshold.</p></div></header>
+            <form data-policy-form class="dz-series-grid dz-policy">
+              <label>Threshold (%)<input class="input" type="number" name="threshold" min="0" max="100" step="1" required /></label>
+              <label>Step (%)<input class="input" type="number" name="step" min="1" max="100" step="1" required /></label>
+              <label>Marks per step<input class="input" type="number" name="perStep" min="0" max="100" step="0.25" required /></label>
+              <label>Cap (marks)<input class="input" type="number" name="cap" min="0" max="1000" step="0.25" required /></label>
+              <button class="btn btn-primary btn-sm">Save policy</button>
+            </form>
+            <p class="dz-hint" data-policy-preview></p>
+          </li>
+        </ol>
+      </section>
+    )}
+
+    <dialog class="dz-dialog dz-fdialog" data-fdialog>
+      <form method="dialog" data-fdialog-form>
+        <h2 data-fdialog-title></h2>
+        <div class="dz-fdialog-body" data-fdialog-body></div>
+        <div class="dz-row dz-dialog-actions">
+          <button value="cancel" class="btn btn-ghost btn-sm" formnovalidate>Cancel</button>
+          <button value="ok" class="btn btn-primary btn-sm" data-fdialog-ok>OK</button>
+        </div>
+      </form>
+    </dialog>
+    <div class="dz-toasts" data-toasts aria-live="polite" role="status"></div>
+    <dialog class="dz-dialog" data-dialog>
+      <form method="dialog">
+        <h2 data-dialog-title></h2>
+        <p data-dialog-body></p>
+        <div class="dz-row dz-dialog-actions">
+          <button value="cancel" class="btn btn-ghost btn-sm" data-dialog-cancel>Cancel</button>
+          <button value="ok" class="btn btn-primary btn-sm" data-dialog-ok>OK</button>
+        </div>
+      </form>
+    </dialog>
+  </div>
+</Base>
+<script>
+  import { initDiscussion } from '@/scripts/discussion';
+  document.addEventListener('astro:page-load', initDiscussion);
+</script>
