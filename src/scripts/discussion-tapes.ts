@@ -23,7 +23,6 @@ type Deps = {
 };
 
 const RATE = 24000;
-const GAP_S = 0.35;
 const KIND: Record<Hotspot['kind'], { label: string; icon: string }> = {
   'red-flag': { label: 'Red flag', icon: '⚑' },
   struggle: { label: 'Struggle', icon: '…' },
@@ -58,53 +57,153 @@ function fetchClip(url: string, id: string) {
   return decoded.get(id)!;
 }
 
-/** Stitches clips (in the order given) and enhances them for speech. */
+const yieldUI = () => new Promise((r) => setTimeout(r, 0));
+/** for tests */
+export const audioInternals = { denoise: (x: Float32Array) => denoise(x), trimSilence: (x: Float32Array) => trimSilence(x), RATE };
+
+/* radix-2 FFT, in place */
+function fft(re: Float32Array, im: Float32Array, inverse = false) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = ((inverse ? 2 : -2) * Math.PI) / len;
+    const wr = Math.cos(ang), wi = Math.sin(ang);
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let k = 0; k < len / 2; k++) {
+        const a = i + k, b = a + len / 2;
+        const xr = re[b] * cr - im[b] * ci, xi = re[b] * ci + im[b] * cr;
+        re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
+        const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
+      }
+    }
+  }
+  if (inverse) for (let i = 0; i < n; i++) { re[i] /= n; im[i] /= n; }
+}
+
+/**
+ * Noise reduction: learns the room's noise spectrum from the quietest 10% of frames and subtracts it from every
+ * frame (spectral subtraction with a floor, so speech does not sound watery), overlap-added with a Hann window.
+ */
+async function denoise(x: Float32Array): Promise<Float32Array> {
+  const N = 1024, H = N / 4;
+  if (x.length < N * 4) return x;
+  const win = new Float32Array(N).map((_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N));
+  const frames = Math.floor((x.length - N) / H) + 1;
+  // pass 1: frame energies and spectra magnitudes of the quietest frames
+  const energy = new Float32Array(frames);
+  for (let f = 0; f < frames; f++) { let e = 0; for (let i = 0; i < N; i++) { const v = x[f * H + i]; e += v * v; } energy[f] = e; }
+  const quiet = [...energy.keys()].sort((a, b) => energy[a] - energy[b]).slice(0, Math.max(8, Math.floor(frames * 0.1)));
+  const noise = new Float32Array(N / 2 + 1);
+  const re = new Float32Array(N), im = new Float32Array(N);
+  for (const f of quiet) {
+    for (let i = 0; i < N; i++) { re[i] = x[f * H + i] * win[i]; im[i] = 0; }
+    fft(re, im);
+    for (let k = 0; k <= N / 2; k++) noise[k] += Math.hypot(re[k], im[k]) / quiet.length;
+  }
+  // pass 2: subtract
+  const out = new Float32Array(x.length);
+  const norm = new Float32Array(x.length);
+  for (let f = 0; f < frames; f++) {
+    for (let i = 0; i < N; i++) { re[i] = x[f * H + i] * win[i]; im[i] = 0; }
+    fft(re, im);
+    for (let k = 0; k <= N / 2; k++) {
+      const mag = Math.hypot(re[k], im[k]);
+      const g = mag > 0 ? Math.max(0.1, (mag - 1.8 * noise[k]) / mag) : 0;
+      re[k] *= g; im[k] *= g;
+      if (k > 0 && k < N / 2) { re[N - k] = re[k]; im[N - k] = -im[k]; }
+    }
+    fft(re, im, true);
+    for (let i = 0; i < N; i++) { out[f * H + i] += re[i] * win[i]; norm[f * H + i] += win[i] * win[i]; }
+    if (f % 400 === 0) await yieldUI();
+  }
+  for (let i = 0; i < out.length; i++) out[i] = norm[i] > 1e-3 ? out[i] / norm[i] : 0;
+  return out;
+}
+
+/** Cuts every silence longer than 0.4 s down to a short natural pause. */
+function trimSilence(x: Float32Array): Float32Array {
+  const frame = Math.round(RATE * 0.02);
+  const n = Math.ceil(x.length / frame);
+  const rms = new Float32Array(n);
+  for (let f = 0; f < n; f++) { let e = 0; const end = Math.min(x.length, (f + 1) * frame); for (let j = f * frame; j < end; j++) e += x[j] * x[j]; rms[f] = Math.sqrt(e / Math.max(1, end - f * frame)); }
+  const sorted = [...rms].sort((a, b) => a - b);
+  const speech = sorted[Math.floor(n * 0.9)] || 0;
+  const gate = Math.max(sorted[Math.floor(n * 0.2)] * 2.5, speech * 0.06); // about -24 dB under the speech level
+  const keep = new Uint8Array(n);
+  for (let f = 0; f < n; f++) if (rms[f] > gate) keep[f] = 1;
+  // keep 0.12 s around speech so words are not clipped; bridge pauses up to 0.4 s; longer ones become 0.25 s
+  const pad = 6, bridge = 20, pause = 12;
+  const grow = keep.slice();
+  for (let f = 0; f < n; f++) if (keep[f]) for (let d = -pad; d <= pad; d++) if (f + d >= 0 && f + d < n) grow[f + d] = 1;
+  const parts: Float32Array[] = [];
+  let f = 0;
+  while (f < n) {
+    if (grow[f]) { const s0 = f; while (f < n && grow[f]) f++; parts.push(x.subarray(s0 * frame, Math.min(x.length, f * frame))); continue; }
+    const s0 = f; while (f < n && !grow[f]) f++;
+    const len = f - s0;
+    const keepLen = len <= bridge ? len : pause;
+    if (s0 > 0 && f < n) parts.push(x.subarray(s0 * frame, Math.min(x.length, (s0 + keepLen) * frame)));
+  }
+  const total = parts.reduce((a, p) => a + p.length, 0);
+  const out = new Float32Array(total);
+  let at = 0;
+  // 5 ms fades at every cut: no clicks
+  const fade = Math.round(RATE * 0.005);
+  for (const p of parts) {
+    out.set(p, at);
+    for (let i = 0; i < Math.min(fade, p.length); i++) { out[at + i] *= i / fade; out[at + p.length - 1 - i] *= i / fade; }
+    at += p.length;
+  }
+  return out;
+}
+
+/** Stitches clips (in the order given) and enhances them: noise reduction, speech EQ, compression, silences cut, loudness evened. */
 async function enhance(buffers: AudioBuffer[]): Promise<AudioBuffer | null> {
   const parts = buffers.filter((b) => b.duration > 0.2);
   if (!parts.length) return null;
-  const total = parts.reduce((a, b) => a + b.duration + GAP_S, 0);
-  const off = new OfflineAudioContext(1, Math.ceil(total * RATE), RATE);
-  // speech chain: rumble and hiss out, a little less boom, consonants lifted, levels evened
-  const high = off.createBiquadFilter(); high.type = 'highpass'; high.frequency.value = 90; high.Q.value = 0.7;
-  const low = off.createBiquadFilter(); low.type = 'lowpass'; low.frequency.value = 7600; low.Q.value = 0.7;
-  const mud = off.createBiquadFilter(); mud.type = 'lowshelf'; mud.frequency.value = 220; mud.gain.value = -3;
-  const presence = off.createBiquadFilter(); presence.type = 'peaking'; presence.frequency.value = 3200; presence.Q.value = 0.9; presence.gain.value = 4;
-  const comp = off.createDynamicsCompressor();
-  comp.threshold.value = -30; comp.knee.value = 10; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.18;
-  high.connect(low).connect(mud).connect(presence).connect(comp).connect(off.destination);
+  // 1. stitch at 24 kHz mono
+  const total = parts.reduce((a, b) => a + b.duration, 0);
+  const mix = new OfflineAudioContext(1, Math.ceil(total * RATE), RATE);
   let at = 0;
-  for (const b of parts) {
-    const src = off.createBufferSource();
-    src.buffer = b;
-    src.connect(high);
-    src.start(at);
-    at += b.duration + GAP_S;
-  }
-  const out = await off.startRendering();
-  const x = out.getChannelData(0);
-  // gate: frames well under the speech level are turned down (room noise between words), smoothly
-  const frame = Math.round(RATE * 0.02);
-  const rms: number[] = [];
-  for (let i = 0; i < x.length; i += frame) {
-    let e = 0;
-    const end = Math.min(x.length, i + frame);
-    for (let j = i; j < end; j++) e += x[j] * x[j];
-    rms.push(Math.sqrt(e / Math.max(1, end - i)));
-  }
-  const sorted = [...rms].sort((a, b) => a - b);
-  const floor = sorted[Math.floor(sorted.length * 0.15)] || 0;
-  let g = 1;
-  for (let f = 0; f < rms.length; f++) {
-    const target = rms[f] < floor * 3 ? 0.25 : 1;
-    for (let j = f * frame; j < Math.min(x.length, (f + 1) * frame); j++) {
-      g += (target - g) * (target > g ? 0.02 : 0.0015); // fast open, slow close
-      x[j] *= g;
-    }
-  }
-  // normalise to -1 dBFS
+  for (const b of parts) { const src = mix.createBufferSource(); src.buffer = b; src.connect(mix.destination); src.start(at); at += b.duration; }
+  let x = (await mix.startRendering()).getChannelData(0).slice();
+  // 2. noise reduction
+  x = await denoise(x);
+  await yieldUI();
+  // 3. speech chain: rumble and hiss out, less boom, consonants lifted, two-stage compression
+  const off = new OfflineAudioContext(1, x.length, RATE);
+  const inBuf = off.createBuffer(1, x.length, RATE);
+  inBuf.copyToChannel(x, 0);
+  const src = off.createBufferSource(); src.buffer = inBuf;
+  const high = off.createBiquadFilter(); high.type = 'highpass'; high.frequency.value = 95; high.Q.value = 0.7;
+  const low = off.createBiquadFilter(); low.type = 'lowpass'; low.frequency.value = 8000; low.Q.value = 0.7;
+  const mud = off.createBiquadFilter(); mud.type = 'peaking'; mud.frequency.value = 300; mud.Q.value = 1; mud.gain.value = -3;
+  const presence = off.createBiquadFilter(); presence.type = 'peaking'; presence.frequency.value = 3000; presence.Q.value = 0.9; presence.gain.value = 4;
+  const air = off.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 6000; air.gain.value = 1.5;
+  const comp = off.createDynamicsCompressor(); comp.threshold.value = -28; comp.knee.value = 8; comp.ratio.value = 3.5; comp.attack.value = 0.005; comp.release.value = 0.2;
+  const limit = off.createDynamicsCompressor(); limit.threshold.value = -6; limit.knee.value = 0; limit.ratio.value = 20; limit.attack.value = 0.001; limit.release.value = 0.05;
+  src.connect(high).connect(low).connect(mud).connect(presence).connect(air).connect(comp).connect(limit).connect(off.destination);
+  src.start();
+  x = (await off.startRendering()).getChannelData(0).slice();
+  // 4. silences cut down to short pauses
+  x = trimSilence(x);
+  // 5. even loudness: speech at about -18 dBFS RMS, peaks under -1 dBFS
+  let e = 0, cnt = 0;
+  for (let i = 0; i < x.length; i++) { const a = Math.abs(x[i]); if (a > 0.01) { e += x[i] * x[i]; cnt++; } }
+  const rms = cnt ? Math.sqrt(e / cnt) : 0;
+  let k = rms ? 0.125 / rms : 1;
   let peak = 0;
   for (let i = 0; i < x.length; i++) peak = Math.max(peak, Math.abs(x[i]));
-  if (peak > 0) { const k = 0.89 / peak; for (let i = 0; i < x.length; i++) x[i] *= k; }
+  if (peak * k > 0.89) k = 0.89 / peak;
+  for (let i = 0; i < x.length; i++) x[i] *= k;
+  const out = new AudioBuffer({ length: Math.max(1, x.length), numberOfChannels: 1, sampleRate: RATE });
+  out.copyToChannel(x, 0);
   return out;
 }
 
@@ -150,9 +249,19 @@ export function createTapes(d: Deps) {
   const result = () => d.saved()?.result;
   const clipURL = (id: string) => `${d.groupURL(d.group())}&clip=${encodeURIComponent(id)}`;
 
-  async function enhanced(ids: string[]) {
-    const bufs = (await Promise.all(ids.map((id) => fetchClip(clipURL(id), id)))).filter((b): b is AudioBuffer => Boolean(b));
-    return enhance(bufs);
+  /** enhanced audio of a set of clips, kept in time order and cached */
+  const memo = new Map<string, Promise<AudioBuffer | null>>();
+  function enhanced(ids: string[]) {
+    const order = d.allClips();
+    const sorted = [...new Set(ids)].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    const key = `${d.group()}:${sorted.join(',')}`;
+    if (!memo.has(key)) {
+      memo.set(key, Promise.all(sorted.map((id) => fetchClip(clipURL(id), id)))
+        .then((bufs) => enhance(bufs.filter((b): b is AudioBuffer => Boolean(b))))
+        .catch(() => null));
+      memo.get(key)!.then((b) => { if (!b) memo.delete(key); });
+    }
+    return memo.get(key)!;
   }
 
   function stop() {
@@ -193,9 +302,11 @@ export function createTapes(d: Deps) {
       current = q.n;
       render();
       host().querySelector(`[data-qa="${q.n}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      // the answer is prepared while the host speaks
+      const ready = d.isAdmin && q.clips.length ? enhanced(q.clips) : Promise.resolve(null);
       await say(q.narration || `Question ${q.n}: ${q.question}`, p);
       if (p.stop) return;
-      const audio = d.isAdmin && q.clips.length ? await enhanced(q.clips) : null;
+      const audio = await ready;
       if (audio) await playBuffer(audio, p);
       else await say(`Answer: ${q.answer}`, p); // TAs without audio access hear the summary
     }
@@ -258,8 +369,8 @@ export function createTapes(d: Deps) {
       el('div', { class: 'tp-acts' },
         el('button', { class: 'btn btn-primary btn-sm', type: 'button', disabled: Boolean(busy), text: busy === 'analyse' ? 'Analysing all recordings…' : r ? 'Re-analyse' : 'Analyse all recordings', onclick: () => d.run(() => analyse(Boolean(r))) }),
         r ? el('button', { class: 'btn btn-sm', type: 'button', text: playing && !current ? '■ Stop' : playing ? '■ Stop podcast' : '▶ Play podcast', onclick: () => (playing ? stop() : d.run(() => podcast())) }) : null,
-        r && d.isAdmin ? el('button', { class: 'btn btn-sm', type: 'button', disabled: Boolean(busy), text: busy === 'audio' ? 'Enhancing audio…' : '⤓ Enhanced audio (WAV)', title: 'All recordings in order, voice-enhanced',
-          onclick: () => d.run(() => downloadAudio(r.qa.flatMap((q) => q.clips).filter((c, i, a) => a.indexOf(c) === i).length ? [...new Set(r.qa.flatMap((q) => q.clips))] : d.allClips(), `group-${d.group()}-discussion.wav`)) }) : null,
+        r && d.isAdmin ? el('button', { class: 'btn btn-sm', type: 'button', disabled: Boolean(busy), text: busy === 'audio' ? 'Enhancing audio…' : '⤓ Enhanced audio (WAV)', title: 'Only the questions and answers, in order: noise reduced, silences cut, voices evened',
+          onclick: () => d.run(() => downloadAudio(r.qa.some((q) => q.clips.length) ? r.qa.flatMap((q) => q.clips) : d.allClips(), `group-${d.group()}-discussion.wav`)) }) : null,
         r ? el('button', { class: 'btn btn-sm', type: 'button', text: '⤓ Q&A (.md)', onclick: () => download(markdown(r), `group-${d.group()}-tapes.md`) }) : null));
     if (!r) { host().replaceChildren(head); return; }
 

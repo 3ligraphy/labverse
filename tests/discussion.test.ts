@@ -441,3 +441,24 @@ test('tapes: one transcript per moment, side talk out, answer cleaned against re
   assert.equal(r.hotspots[0].at, 60);
   assert.equal(r.hotspots[1].kind, 'key-claim');
 });
+
+import { audioInternals } from '../src/scripts/discussion-tapes.ts';
+test('tape audio: noise reduced, speech kept, long silences cut', async () => {
+  const { denoise, trimSilence, RATE } = audioInternals;
+  let seed = 1;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  // 1 s tone ("speech") + 3 s noise only + 1 s tone, all over low noise
+  const x = new Float32Array(RATE * 5);
+  for (let i = 0; i < x.length; i++) {
+    const t = i / RATE;
+    const speech = t < 1 || t >= 4 ? 0.4 * Math.sin(2 * Math.PI * 440 * t) : 0;
+    x[i] = speech + 0.01 * rnd();
+  }
+  const rms = (a: Float32Array, s: number, e: number) => Math.sqrt(a.subarray(s, e).reduce((acc, v) => acc + v * v, 0) / (e - s));
+  const d = await denoise(x);
+  assert.equal(d.length, x.length);
+  assert.ok(rms(d, RATE * 2, RATE * 3) < rms(x, RATE * 2, RATE * 3) * 0.6, 'noise lowered');
+  assert.ok(rms(d, RATE / 4, RATE / 2) > rms(x, RATE / 4, RATE / 2) * 0.8, 'speech kept');
+  const t = trimSilence(d);
+  assert.ok(t.length < x.length * 0.6 && t.length > RATE * 2, `silence cut: ${t.length / RATE}s`);
+});
