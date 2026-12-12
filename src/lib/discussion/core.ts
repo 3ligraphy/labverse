@@ -717,7 +717,9 @@ export function routeClip(target: number, pinned: boolean, c: ClipClass | null, 
 /** One numbered question of the Tapes analysis, with the recordings it came from. */
 /** who said what, turn by turn (speaker: "TA" or the student's name) */
 export type TapeTurn = { speaker: string; text: string };
-export type TapeQA = { n: number; component: number | null; student: string; question: string; answer: string; assessment: string; quality: 'strong' | 'ok' | 'weak' | ''; clips: string[]; start: number; end: number; narration: string; turns: TapeTurn[] };
+export type TapeQA = { n: number; component: number | null; student: string; question: string; answer: string; assessment: string; quality: 'strong' | 'ok' | 'weak' | ''; clips: string[]; start: number; end: number; narration: string; turns: TapeTurn[];
+  /** the recordings with the student's answer (not the question), and how far into the first one the answer starts (0-1) */
+  answerClips: string[]; answerAt: number };
 export const HOTSPOT_KINDS = ['red-flag', 'struggle', 'contradiction', 'strong', 'key-claim'] as const;
 export type HotspotKind = typeof HOTSPOT_KINDS[number];
 /** a key moment of the tapes */
@@ -744,9 +746,16 @@ export function tapesFrom(raw: Record<string, unknown> | null, moments: LiveEntr
     const ms = moments.filter((m) => clips.includes(m.clip));
     const component = Number.isInteger(q?.component) && (q.component as number) >= 0 && (q.component as number) < components ? q.component as number : null;
     const quality = ['strong', 'ok', 'weak'].includes(String(q?.quality)) ? q.quality as TapeQA['quality'] : '';
+    // where the answer starts: its recordings, and the first words found in the first one's transcript
+    const answerClips = (Array.isArray(q?.answerClips) ? q.answerClips : []).filter((c: unknown): c is string => typeof c === 'string' && ids.has(c)).slice(0, 30);
+    const firstText = moments.find((m) => m.clip === answerClips[0])?.text ?? '';
+    const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const startWords = norm(str(q?.answerStart, 200)).split(' ').slice(0, 4).join(' ');
+    const at = startWords && firstText ? norm(firstText).indexOf(startWords) : -1;
+    const answerAt = at > 0 ? Math.min(0.9, at / Math.max(1, norm(firstText).length)) : 0;
     const turns = (Array.isArray(q?.turns) ? q.turns : []).slice(0, 40).map((t: Record<string, unknown>) => ({ speaker: str(t?.speaker, 60) || 'Unknown', text: str(t?.text, 800) })).filter((t: TapeTurn) => t.text);
     return { n: i + 1, component, student: str(q?.student, 80), question: str(q?.question, 600), answer: str(q?.answer, 1500), assessment: str(q?.assessment, 600), quality, clips,
-      start: ms.length ? Math.round((Math.min(...ms.map((m) => m.start)) - t0) / 1000) : 0, end: ms.length ? Math.round((Math.max(...ms.map((m) => m.end)) - t0) / 1000) : 0, narration: str(q?.narration, 300), turns };
+      start: ms.length ? Math.round((Math.min(...ms.map((m) => m.start)) - t0) / 1000) : 0, end: ms.length ? Math.round((Math.max(...ms.map((m) => m.end)) - t0) / 1000) : 0, narration: str(q?.narration, 300), turns, answerClips: answerClips.length ? answerClips : clips, answerAt: answerClips.length ? answerAt : 0 };
   }).filter((q: TapeQA) => q.question || q.answer);
   const hotspots: Hotspot[] = (Array.isArray(raw.hotspots) ? raw.hotspots : []).slice(0, 30).map((h: Record<string, unknown>) => {
     const clips = (Array.isArray(h?.clips) ? h.clips : []).filter((c: unknown): c is string => typeof c === 'string' && ids.has(c)).slice(0, 6);

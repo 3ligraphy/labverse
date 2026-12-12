@@ -280,19 +280,34 @@ export function createTapes(d: Deps) {
   let level: NoiseLevel = (() => { try { const v = localStorage.getItem(levelKey); return v === 'off' || v === 'strong' ? v : 'normal'; } catch { return 'normal'; } })();
 
   const result = () => d.saved()?.result;
+  /** the recordings of a question's answer (analyses made before answers were told apart: all its recordings) */
+  const answerOf = (q: TapeQA) => (q.answerClips?.length ? q.answerClips : q.clips);
   const clipURL = (id: string) => `${d.groupURL(d.group())}&clip=${encodeURIComponent(id)}`;
 
   /** enhanced audio of a set of clips, kept in time order and cached */
   const memo = new Map<string, Promise<AudioBuffer | null>>();
-  function enhanced(ids: string[], step: Step = () => {}) {
+  /** trimFirst: skip this share (0-1) of the first recording (the question before the answer) */
+  function enhanced(ids: string[], step: Step = () => {}, trimFirst = 0) {
     const order = d.allClips();
     const sorted = [...new Set(ids)].sort((a, b) => order.indexOf(a) - order.indexOf(b));
-    const key = `${d.group()}:${level}:${sorted.join(',')}`;
+    const key = `${d.group()}:${level}:${trimFirst.toFixed(3)}:${sorted.join(',')}`;
     if (!memo.has(key)) {
       let loaded = 0;
       step(0.02, `Loading recordings 0/${sorted.length}`);
       memo.set(key, Promise.all(sorted.map((id) => fetchClip(clipURL(id), id).then((b) => { loaded++; step(0.02 + 0.5 * (loaded / sorted.length), `Loading recordings ${loaded}/${sorted.length}`); return b; })))
-        .then((bufs) => enhance(bufs.filter((b): b is AudioBuffer => Boolean(b)), level, step))
+        .then((bufs) => {
+          const list = bufs.filter((b): b is AudioBuffer => Boolean(b));
+          if (trimFirst > 0 && list[0] && bufs[0]) {
+            // start a little before the answer's first words
+            const from = Math.max(0, Math.floor((trimFirst * list[0].duration - 0.6) * list[0].sampleRate));
+            if (from > 0 && from < list[0].length - list[0].sampleRate) {
+              const cut = new AudioBuffer({ length: list[0].length - from, numberOfChannels: 1, sampleRate: list[0].sampleRate });
+              cut.copyToChannel(list[0].getChannelData(0).slice(from), 0);
+              list[0] = cut;
+            }
+          }
+          return enhance(list, level, step);
+        })
         .catch(() => null));
       memo.get(key)!.then((b) => { if (!b) memo.delete(key); });
     }
@@ -338,7 +353,7 @@ export function createTapes(d: Deps) {
       render();
       host().querySelector(`[data-qa="${q.n}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       // the answer is prepared while the host speaks
-      const ready = d.isAdmin && q.clips.length ? enhanced(q.clips) : Promise.resolve(null);
+      const ready = d.isAdmin && answerOf(q).length ? enhanced(answerOf(q), () => {}, q.answerAt ?? 0) : Promise.resolve(null);
       await say(q.narration || `Question ${q.n}: ${q.question}`, p);
       if (p.stop) return;
       const audio = await ready;
@@ -349,14 +364,14 @@ export function createTapes(d: Deps) {
     if (playing === p) { playing = null; current = 0; render(); }
   }
 
-  async function playOne(ids: string[], n = 0) {
+  async function playOne(ids: string[], n = 0, trimFirst = 0, kind = `answer-${n}`) {
     stop();
     const p: { stop: boolean; node?: AudioBufferSourceNode } = { stop: false };
     playing = p;
     current = n;
     prog = null;
     render();
-    const audio = await enhanced(ids, step(`answer-${n}`));
+    const audio = await enhanced(ids, step(kind), trimFirst);
     prog = null;
     render();
     if (!audio) { d.toast('These recordings could not be loaded.', 'error'); stop(); return; }
@@ -548,7 +563,8 @@ export function createTapes(d: Deps) {
         q.assessment ? el('p', { class: 'tp-assess' }, el('b', { text: 'Assessment · ' }), q.assessment) : null,
         el('div', { class: 'tp-qa-acts' },
           el('button', { class: 'tp-link', type: 'button', text: current === q.n && playing ? '■ Stop' : '▶ Podcast from here', onclick: () => (current === q.n && playing ? stop() : d.run(() => podcast(q.n))) }),
-          d.isAdmin && q.clips.length ? progButton(`answer-${q.n}`, { class: 'tp-link tp-prog', type: 'button', text: '♪ Play answer', onclick: () => d.run(() => playOne(q.clips, q.n)) }) : null)))));
+          d.isAdmin && answerOf(q).length ? progButton(`answer-${q.n}`, { class: 'tp-link tp-prog', type: 'button', text: '♪ Play answer', title: 'The student\'s answer only, from where they start answering', onclick: () => d.run(() => playOne(answerOf(q), q.n, q.answerAt ?? 0)) }) : null,
+          d.isAdmin && q.clips.length ? progButton(`qa-${q.n}`, { class: 'tp-link tp-prog', type: 'button', text: '♪ Q&A', title: 'The question and the answer', onclick: () => d.run(() => playOne(q.clips, q.n, 0, `qa-${q.n}`)) }) : null)))));
 
     host().replaceChildren(...[nowPlaying(r), head, tools, el('section', { class: 'tp-sec' }, el('div', { class: 'tp-sub' }, el('h4', { text: 'Timeline' })), timeline(r)), overview, hot, qa].filter((x): x is HTMLElement => Boolean(x)));
   }

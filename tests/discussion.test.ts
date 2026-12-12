@@ -476,3 +476,14 @@ test('noise remover: strong removes more than normal, off leaves the audio alone
   assert.equal(off, x);
   assert.ok(rms(strong) < rms(normal) && rms(normal) < rms(x));
 });
+
+test('tapes: the answer starts after the question inside a recording', () => {
+  const m = (clip: string, start: number, text: string) => ({ clip, index: 0, source: 'ta' as const, start, end: start + 20000, text, clarity: 80, words: 9, used: true });
+  const moments = [m('q', 0, 'TA: how do you validate the form? Student: we check every field before saving it'), m('a2', 20000, 'and show an error under the field')];
+  const r = tapesFrom({ qa: [{ question: 'Validation?', answer: 'Checks fields', clips: ['q', 'a2'], answerClips: ['q', 'a2'], answerStart: 'we check every field' }] }, moments, 2)!;
+  assert.deepEqual(r.qa[0].answerClips, ['q', 'a2']);
+  assert.ok(r.qa[0].answerAt > 0.3 && r.qa[0].answerAt < 0.7, String(r.qa[0].answerAt));
+  const old = tapesFrom({ qa: [{ question: 'x', answer: 'y', clips: ['q'] }] }, moments, 2)!;
+  assert.deepEqual(old.qa[0].answerClips, ['q']);
+  assert.equal(old.qa[0].answerAt, 0);
+});
