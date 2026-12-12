@@ -72,7 +72,9 @@ export type Discussion = {
   /** the whole discussion in a few bullet points (the general transcript), written by the assistant */
   overview?: { bullets: string[]; at: string };
   /** the last AI analysis and communication reading, kept so they survive reloads and other laptops see them */
-  analysis?: { result: Record<string, unknown>; at: string; by: string };
+  analysis?: { result: Record<string, unknown>; at: string; by: string; /** fingerprint of what it was made from */ hash?: string };
+  /** auto-mark drafts and polished comments not yet applied or dismissed */
+  aiPending?: { drafts: Record<string, Draft>; polished: Record<string, string>; at: string };
   sentimentSaved?: { overall: Sentiment | null; components: { index: number; sentiment: Sentiment }[]; voice: unknown; at: string; by: string };
   /** pick the student on individual components from their voice (default on; acts only with voice samples) */
   autoSpeaker?: boolean;

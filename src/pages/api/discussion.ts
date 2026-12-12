@@ -1,11 +1,11 @@
 import type { APIRoute } from 'astro';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { access } from '@/lib/accounts/access';
 import { defaultSource, loadMarking, markGroups, prepared, staffList } from '@/lib/marking/server';
 import { getFilesStore } from '@/lib/project-files/server';
 import { canonFor, itemGroups, loadCanon } from '@/lib/project-files/course-groups';
 import { json } from '@/lib/progress/server';
-import { isBreak, locationOf, setLocation, rescaleRubric, rescaleScore, rubricChangeAllowed, aiPolicyFrom, finalTotal, memberTotal, groupAverage, scopeOf, policyOf, canBook, ensureCapacity, setDayDate, LATE_REASONS, addSeries, addSlot, assign, assignTa, distribute, CHANGE_WINDOW_MS, defaultModule, DiscussionError, emptyConfig, fail, groupId, mergeTeams, moduleSlug, release, removeTeam, reportTiming, reserve, rubricFrom, sentimentFrom, studentId, voiceSummary, mergeLive, partOf, withPart, separateByStudent, routeClip, type ClipClass, type Criterion, type LiveEntry, type Part, type Config, type Discussion, type Score, type Sentiment, type Team, type VoiceMetrics } from '@/lib/discussion/core';
+import { isBreak, locationOf, setLocation, rescaleRubric, rescaleScore, rubricChangeAllowed, aiPolicyFrom, finalTotal, memberTotal, groupAverage, scopeOf, policyOf, canBook, ensureCapacity, setDayDate, LATE_REASONS, addSeries, addSlot, assign, assignTa, distribute, CHANGE_WINDOW_MS, defaultModule, DiscussionError, emptyConfig, fail, groupId, mergeTeams, moduleSlug, release, removeTeam, reportTiming, reserve, rubricFrom, sentimentFrom, studentId, voiceSummary, mergeLive, partOf, withPart, separateByStudent, routeClip, type ClipClass, type Criterion, type LiveEntry, type Part, type Draft, type Config, type Discussion, type Score, type Sentiment, type Team, type VoiceMetrics } from '@/lib/discussion/core';
 import { advise, analysisAvailable, configFor, staffRoster, discussionKey, discussionRole, transcribe, transcriptionAvailable, type Store } from '@/lib/discussion/server';
 import { submissionCode } from '@/lib/discussion/evidence';
 import { appendLog, compactDay, diffSlots, editSlot, insertSlot, moveGroup, placeGroup, setBreak, shiftFrom, undoChange, unbook, type LogEntry, type RunStates, type ScheduleLog } from '@/lib/discussion/schedule';
@@ -766,6 +766,19 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
       });
       return json({ ok: true });
     }
+    if (action === 'ai-pending') {
+      // auto-mark drafts and polished comments, kept until applied or dismissed
+      const drafts: Record<string, Draft> = {};
+      for (const [k, d] of Object.entries((body.drafts ?? {}) as Record<string, Draft>)) {
+        const i = Number(k);
+        if (!config.rubric[i] || typeof d?.value !== 'number' || !['ai', 'ta', 'class'].includes(d.source)) continue;
+        drafts[i] = { value: Math.max(0, Math.min(config.rubric[i].max, d.value)), source: d.source, note: text(d.note, 400) };
+      }
+      const polished: Record<string, string> = {};
+      for (const [k, v] of Object.entries((body.polished ?? {}) as Record<string, unknown>)) if (config.rubric[Number(k)] && typeof v === 'string') polished[k] = text(v, 2000);
+      await store.updateGroupData<Session>(sessionKey, (v) => v ? { ...(v as Session), aiPending: { drafts, polished, at: new Date().toISOString() }, revision: (v as Session).revision + 1 } : v as Session);
+      return json({ ok: true });
+    }
     if (action === 'auto-speaker') {
       const on = body.on === true;
       await store.updateGroupData<Session>(sessionKey, (v) => v ? { ...(v as Session), autoSpeaker: on, revision: (v as Session).revision + 1 } : v as Session);
@@ -1067,13 +1080,22 @@ summary: an executive summary of 3 to 5 sentences (understanding, quality of the
       const submission = entries.map((entry) => ({
         note: entry.note.slice(0, 1000), extractedProjectIdeas: source?.plan.scans[entry.id]?.ideas.slice(0, 8) ?? [],
       }));
+      // the same evidence gives the same analysis: unchanged input returns the saved one; otherwise the previous
+      // marks are the anchor and change only with new evidence
+      const manualMarks = Object.fromEntries(Object.entries(session.scores).map(([i, score]) => [i, score.value]));
+      const hash = createHash('sha256').update(JSON.stringify([config.rubric, transcript, text(body.report, 12000), text(body.files, 3500), text(body.code, 7000), text(body.evidence, 32000), manualMarks])).digest('hex').slice(0, 32);
+      if (session.analysis?.hash === hash && body.force !== true) return json({ result: session.analysis.result, at: session.analysis.at, cached: true });
+      const prev = session.analysis?.result as { recommendation?: unknown; components?: { index: number; suggestion: number | null }[] } | undefined;
+      const previousAnalysis = prev ? { recommendation: prev.recommendation, suggestions: (prev.components ?? []).map((c) => ({ index: c.index, suggestion: c.suggestion })) } : null;
       const result = await advise(
+        (previousAnalysis ? 'A previous analysis of this discussion is given as previousAnalysis: keep each of its suggestions and its recommended total unless the transcript or evidence now contains something new that justifies a change, and say what changed in the reasoning. Be consistent: the same evidence must give the same marks. ' : 'Be consistent: the same evidence must give the same marks. ') +
         'Analyze the oral answer against the rubric and evidence. Return JSON {summary, recommendation:{total, band, confidence, rationale}, followUps:[string], components:[{index, suggestion, reasoning, evidence}]} using zero-based component indexes. recommendation.total is your recommended overall mark (sum of the component suggestions you could decide, scaled sensibly when some are null), band is one of "Excellent","Good","Satisfactory","Weak","Insufficient evidence", confidence is "high","medium" or "low", rationale is two sentences. Follow-up questions should be short and may be phrased in simple English a student can answer in Arabic or English. Use null when there is too little evidence for a mark. State whether claims are supported, contradicted or unverified, and cite concrete evidence. Ask short, adaptive next questions about the claims. Flag disagreements with manual marks. Never invent evidence.',
         { rubric: config.rubric, transcript, submission, submittedCodeExcerpts: code,
           reviewedReport: text(body.report, 12000), reviewedFiles: text(body.files, 3500), reviewedProjectCode: text(body.code, 7000),
-          reviewedCodeAndNotes: text(body.evidence, 32000), manualMarks: Object.fromEntries(Object.entries(session.scores).map(([i, score]) => [i, score.value])) },
+          reviewedCodeAndNotes: text(body.evidence, 32000), manualMarks, ...(previousAnalysis ? { previousAnalysis } : {}) },
+        { stable: true },
       );
-      if (result) await store.updateGroupData<Session>(sessionKey, (v) => v ? { ...(v as Session), analysis: { result, at: new Date().toISOString(), by: a.by }, revision: (v as Session).revision + 1 } : v as Session);
+      if (result) await store.updateGroupData<Session>(sessionKey, (v) => v ? { ...(v as Session), analysis: { result, at: new Date().toISOString(), by: a.by, hash }, revision: (v as Session).revision + 1 } : v as Session);
       return json({ result });
     }
 

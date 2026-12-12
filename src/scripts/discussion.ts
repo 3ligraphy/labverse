@@ -129,6 +129,15 @@ export function initDiscussion() {
   const drafts = new Map<number, Draft>();
   const questions = new Map<number, string[]>();
   const polished = new Map<number, string>();
+  /** the auto-mark drafts and polished comments are saved on the discussion (until applied or dismissed) */
+  let pendingShown = '';
+  let pendingTimer: number | undefined;
+  function savePending() {
+    window.clearTimeout(pendingTimer);
+    const n = group;
+    const body = { action: 'ai-pending', drafts: Object.fromEntries(drafts), polished: Object.fromEntries(polished) };
+    pendingTimer = window.setTimeout(() => { if (n === group && session) void send(body, n).catch(() => {}); }, 400);
+  }
   let recommendation: { total: number | null; band: string; confidence: string; rationale: string } | null = null;
   const sentimentOut = get('sentiment-out');
   const alerted = new Set<string>();
@@ -446,7 +455,7 @@ export function initDiscussion() {
     notesRevision = 0;
     lastAnalyzed = '';
     suggestions.clear(); drafts.clear(); questions.clear(); polished.clear(); recommendation = null;
-    analysisShown = sentimentShown = '';
+    analysisShown = sentimentShown = pendingShown = '';
     seen.marks = seen.clips = seen.rubric = '';
     window.clearTimeout(analysisTimer);
     get('advice').replaceChildren();
@@ -647,6 +656,13 @@ export function initDiscussion() {
     renderOverview();
     // the saved AI analysis and communication reading (after a reload, or made on the other laptop)
     if (session?.analysis && session.analysis.at > analysisShown && !analyzing) showAnalysis(session.analysis.result as AnalysisResult, session.analysis.at);
+    if (session?.aiPending && session.aiPending.at > pendingShown) {
+      pendingShown = session.aiPending.at;
+      drafts.clear(); polished.clear();
+      for (const [k, d] of Object.entries(session.aiPending.drafts)) if (!scoreFor(Number(k))) drafts.set(Number(k), d);
+      for (const [k, v] of Object.entries(session.aiPending.polished)) polished.set(Number(k), v);
+      renderAi();
+    }
     if (session?.sentimentSaved && session.sentimentSaved.at > sentimentShown) showSentiment(session.sentimentSaved as Parameters<typeof showSentiment>[0], session.sentimentSaved.at);
     if (!session) { renderMarks(); renderAi(); renderReport(); return; }
     if (!dirty && !conflict) {
@@ -1316,7 +1332,7 @@ export function initDiscussion() {
     renderAi();
   }
   /** AI hints are group-level: they stay, and apply to the selected member's individual components */
-  const suggestionsShown = () => { drafts.clear(); };
+  const suggestionsShown = () => { if (drafts.size) { drafts.clear(); savePending(); } };
   function stepMember(dir: 1 | -1) {
     const ids = membersOf(group);
     if (ids.length < 2) return;
@@ -1577,7 +1593,7 @@ export function initDiscussion() {
     try {
       await changeSession('score', { index: i, score: value, previous: (who === member ? num.dataset.previous : versionFor(i, who)) || null, ...(who ? { member: who } : {}) });
       delete num.dataset.dirty;
-      drafts.delete(i);
+      if (drafts.delete(i)) savePending();
       renderMarks();
       renderAi();
       void refresh().catch(() => {});
@@ -1677,7 +1693,7 @@ export function initDiscussion() {
         draft && !(sug && sug.value !== null) ? valueRow(draft.source === 'ai' ? 'Auto-mark' : draft.source === 'ta' ? 'TA pattern' : 'Class median', draft.value, draft.note, draft.source) : null,
         qs?.length ? h('ul', 'dz-ai-q', ...qs.map((q) => h('li', {}, h('span', { text: q }), h('button', { class: 'dz-link', text: 'Asked', title: 'Log this question in the component answer', onclick: logQ(q) })))) : null,
         pol ? h('div', 'dz-ai-pol', h('span', { class: 'dz-ai-src', 'data-src': 'polish', text: 'Polished comment' }), h('p', { text: pol }),
-          h('div', 'dz-row', h('button', { class: 'dz-link', text: 'Use this', onclick: () => { setComment(i, pol); polished.delete(i); renderAi(); } }), h('button', { class: 'dz-link', text: 'Keep mine', onclick: () => { polished.delete(i); renderAi(); } }))) : null,
+          h('div', 'dz-row', h('button', { class: 'dz-link', text: 'Use this', onclick: () => { setComment(i, pol); polished.delete(i); savePending(); renderAi(); } }), h('button', { class: 'dz-link', text: 'Keep mine', onclick: () => { polished.delete(i); savePending(); renderAi(); } }))) : null,
         h('div', 'dz-ai-acts',
           h('button', { class: 'dz-chipbtn', type: 'button', text: i === page ? 'Open page ✓' : 'Open page', title: 'Turn the marking book to this component', onclick: () => { if (aiDialog.open) aiDialog.close(); goTo(i); } }),
           h('button', { class: 'dz-chipbtn', disabled: off || busy.has(`q${i}`), text: busy.has(`q${i}`) ? 'Thinking…' : qs ? 'More questions' : 'Suggest questions', onclick: () => run(() => withBusy(`q${i}`, async () => {
@@ -1850,10 +1866,10 @@ export function initDiscussion() {
         type Result = { summary?: string; recommendation?: { total?: number; band?: string; confidence?: string; rationale?: string }; followUps?: string[]; components?: { index: number; suggestion: number | null; reasoning?: string; evidence?: string }[] };
         const rv = await reviewed();
         if (n !== group) return;
-        const { result } = await send<{ result: Result }>({ action: 'analyze', transcript: answer, evidence: evidence.value, ...evidenceBody(rv) }, n);
+        const { result, at } = await send<{ result: Result; at?: string }>({ action: 'analyze', transcript: answer, evidence: evidence.value, ...evidenceBody(rv) }, n);
         if (n !== group) return;
         lastAnalyzed = fingerprint;
-        showAnalysis(result, new Date().toISOString());
+        showAnalysis(result, at ?? new Date().toISOString());
       } catch (error) {
         if (n === group) box.replaceChildren(h('p', { class: 'dz-hint', text: 'The analysis could not be generated. Try again.' }));
         throw error;
@@ -1898,6 +1914,7 @@ export function initDiscussion() {
     const out = draftMarks(rubric(), savedView, ai, peers, others.map((b) => b.scores!), ta ? staffName(ta) : 'the TA');
     drafts.clear();
     for (const [i, d] of out) drafts.set(i, d);
+    savePending();
     renderAi();
     const empty = rubric().filter((_, i) => !scoreFor(i)).length;
     toast(out.size ? `Drafted ${out.size} of ${empty} empty component${empty === 1 ? '' : 's'}. Apply the ones you agree with.` : empty ? 'Not enough evidence yet. Analyze the discussion or mark a few groups first.' : 'Every component already has your mark.', out.size ? 'ok' : 'info');
@@ -1909,6 +1926,7 @@ export function initDiscussion() {
     const res = await send<{ comments: Record<string, string> }>({ action: 'polish', comments }, group);
     polished.clear();
     for (const [k, v] of Object.entries(res.comments)) if (v.trim() && v.trim() !== commentOf(Number(k)).trim()) polished.set(Number(k), v);
+    savePending();
     toast(polished.size ? `${polished.size} comment${polished.size > 1 ? 's' : ''} polished. Review them in the AI section.` : 'Your comments already read well.', 'ok');
   })));
 
