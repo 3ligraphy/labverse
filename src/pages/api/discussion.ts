@@ -5,11 +5,12 @@ import { defaultSource, loadMarking, markGroups, prepared, staffList } from '@/l
 import { getFilesStore } from '@/lib/project-files/server';
 import { canonFor, itemGroups, loadCanon } from '@/lib/project-files/course-groups';
 import { json } from '@/lib/progress/server';
-import { isBreak, locationOf, setLocation, rescaleRubric, rescaleScore, rubricChangeAllowed, aiPolicyFrom, finalTotal, memberTotal, groupAverage, scopeOf, policyOf, canBook, ensureCapacity, setDayDate, LATE_REASONS, addSeries, addSlot, assign, assignTa, distribute, CHANGE_WINDOW_MS, defaultModule, DiscussionError, emptyConfig, fail, groupId, mergeTeams, moduleSlug, release, removeTeam, reportTiming, reserve, rubricFrom, sentimentFrom, studentId, voiceSummary, type Config, type Discussion, type Score, type Sentiment, type Team, type VoiceMetrics } from '@/lib/discussion/core';
+import { isBreak, locationOf, setLocation, rescaleRubric, rescaleScore, rubricChangeAllowed, aiPolicyFrom, finalTotal, memberTotal, groupAverage, scopeOf, policyOf, canBook, ensureCapacity, setDayDate, LATE_REASONS, addSeries, addSlot, assign, assignTa, distribute, CHANGE_WINDOW_MS, defaultModule, DiscussionError, emptyConfig, fail, groupId, mergeTeams, moduleSlug, release, removeTeam, reportTiming, reserve, rubricFrom, sentimentFrom, studentId, voiceSummary, mergeLive, type LiveEntry, type Config, type Discussion, type Score, type Sentiment, type Team, type VoiceMetrics } from '@/lib/discussion/core';
 import { advise, analysisAvailable, configFor, staffRoster, discussionKey, discussionRole, transcribe, transcriptionAvailable, type Store } from '@/lib/discussion/server';
 import { submissionCode } from '@/lib/discussion/evidence';
 import { appendLog, compactDay, diffSlots, editSlot, insertSlot, moveGroup, placeGroup, setBreak, shiftFrom, undoChange, unbook, type LogEntry, type RunStates, type ScheduleLog } from '@/lib/discussion/schedule';
 import { syncSoon } from '@/lib/discussion/onedrive';
+import { pulse } from '@/lib/discussion/live';
 import { waitUntil } from '@vercel/functions';
 
 export const prerender = false;
@@ -144,6 +145,40 @@ function realMembers(ids: string[], names: Record<string, string>): string[] {
 const withRealMembers = (config: Config, names: Record<string, string>): Config =>
   ({ ...config, teams: config.teams.map((t) => t.members ? { ...t, members: realMembers(t.members, names) } : t) });
 
+/**
+ * Transcribes a saved clip and merges it into its component's answer. The TA laptop and the students' screen record
+ * at the same time; mergeLive keeps the better transcription where their clips overlap.
+ */
+async function transcribeInto(store: Store, sessionKey: string, id: string, language: string, source: 'ta' | 'student', index?: number, kind?: 'q' | 'a') {
+  const audio = await store.getGroupData<Audio & { transcript?: string; voice?: VoiceMetrics | null }>(`${sessionKey}:audio:${id}`);
+  if (!audio) return fail('Recording not found.', 404);
+  if (audio.transcript !== undefined) return { transcript: audio.transcript, voice: audio.voice ?? null, merged: false };
+  const { text: transcript, voice } = await transcribe(Uint8Array.from(Buffer.from(audio.base64, 'base64')), audio.mime, language);
+  await store.setGroupData(`${sessionKey}:audio:${id}`, { ...audio, transcript, voice });
+  let merged = false;
+  await store.updateGroupData<Session>(sessionKey, (value) => {
+    const s = value as Session;
+    const clips = s.clips.map((c) => c.id === id ? { ...c, ...(index !== undefined ? { index } : {}), ...(kind ? { kind } : {}), ...(voice ? { voice } : {}), source } : c);
+    const next: Session = { ...s, clips, revision: s.revision + 1 };
+    const clip = clips.find((c) => c.id === id);
+    const target = clip?.index;
+    if (target === undefined) return next;
+    const old = s.parts?.[target];
+    const end = Date.parse(clip!.at);
+    const seconds = voice?.duration || 20;
+    const entry: LiveEntry = { clip: id, index: target, source, start: end - seconds * 1000, end, text: transcript, clarity: voice ? clarityOfVoice(voice) : null, words: transcript.split(/\s+/).filter(Boolean).length, used: false };
+    const result = mergeLive(old?.answer ?? '', s.live ?? [], entry);
+    merged = result.used;
+    next.live = result.live;
+    const pv = voiceSummary(clips.filter((c) => c.index === target));
+    next.parts = { ...s.parts, [target]: { answer: result.answer, comment: old?.comment ?? '', by: old?.by ?? (source === 'student' ? 'Students’ screen' : ''), at: new Date().toISOString(), ...(pv ? { voice: pv } : old?.voice ? { voice: old.voice } : {}) } };
+    return next;
+  });
+  return { transcript, voice, merged };
+}
+/** recognition certainty of one clip, 0–100 (from Whisper's mean log-probability) */
+const clarityOfVoice = (v: VoiceMetrics) => v.logprob === null ? null : Math.round(Math.min(100, Math.max(0, (1 + v.logprob / 1.2) * 100)));
+
 const handle: APIRoute = async ({ request, url, cookies }) => {
   try {
     const module = url.searchParams.get('module') ?? defaultModule;
@@ -165,7 +200,46 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
     const known = config.teams.some((t) => t.number === group);
 
     if (onStage) {
+      // staff on the students' screen: the groups they may open (as a student, read-only or read and write)
+      if (url.searchParams.has('staff')) {
+        if (!realRole) return json({ staff: false, groups: [] });
+        const names = await memberNames(store, module);
+        return json({ staff: true, role: realRole, groups: config.teams.map((t) => {
+          const ids = realMembers([...new Set([t.leader, ...(t.members ?? [])].filter(Boolean))], names);
+          return { number: t.number, id: ids[0] ?? t.leader, members: ids.map((m) => names[m] || m) };
+        }).filter((g) => g.id) });
+      }
       // the students' screen: by student ID, no marks, no comments, no staff notes
+      // its microphone: a clip of the answer being given now, transcribed here and merged with the TA's recording
+      if (request.method !== 'GET' && url.searchParams.has('audio')) {
+        const sid = (url.searchParams.get('id') ?? '').trim().toUpperCase();
+        const team = studentId(sid) ? config.teams.find((t) => canBook(t, sid)) : undefined;
+        if (!team) return fail('This student ID is not in a discussion group for this module.', 404);
+        const clipId = url.searchParams.get('audio') ?? '';
+        if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(clipId)) return fail('Invalid recording ID.');
+        const mime = request.headers.get('content-type')?.split(';')[0] ?? '';
+        if (!audioTypes.includes(mime)) return fail('Unsupported recording format.');
+        const gKey = `${key}:group:${team.number}`;
+        const [before, stageData] = await Promise.all([store.getGroupData<Session>(gKey), store.getGroupData<StageData>(`${key}:stage:${team.number}`)]);
+        const st = stageData?.stage;
+        // only while the TA is recording an answer in a live discussion
+        if (!before || before.status !== 'live' || !st || st.rec !== 'a' || !config.rubric[st.index]) return json({ skipped: true });
+        if (before.clips.some((c) => c.id === clipId)) return json({ id: clipId });
+        const bytes = await readLimited(request, maxAudio);
+        if (!bytes.length) return json({ skipped: true });
+        const at = new Date().toISOString();
+        await store.updateGroupData<Session>(gKey, (value) => {
+          const session = value as Session;
+          if (session.clips.some((clip) => clip.id === clipId)) return session;
+          if (session.clips.length >= 1200) return fail('This discussion has reached its recording limit.', 409);
+          return { ...session, clips: [...session.clips, { id: clipId, at, index: st.index, kind: 'a', source: 'student' }], revision: session.revision + 1 };
+        }, 8, { key: `${gKey}:audio:${clipId}`, data: { mime, base64: bytes.toString('base64') } satisfies Audio });
+        await pulse(store, module, team.number);
+        if (!transcriptionAvailable()) return json({ id: clipId });
+        const { merged } = await transcribeInto(store, gKey, clipId, (url.searchParams.get('language') ?? 'ar').slice(0, 2), 'student', st.index, 'a');
+        await pulse(store, module, team.number);
+        return json({ id: clipId, merged });
+      }
       const body = request.method === 'GET' ? null : await smallJson(request);
       const id = (request.method === 'GET' ? url.searchParams.get('id') ?? '' : text(body?.id, 21)).trim().toUpperCase();
       if (!studentId(id)) return fail('Enter your student ID.');
@@ -179,6 +253,7 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
           const cur = (v as StageData | null) ?? {};
           return { ...cur, joined: { ...cur.joined, [id]: cur.joined?.[id] ?? new Date().toISOString() } };
         });
+        await pulse(store, module, team.number);
         return json({ joined: Object.keys(saved.joined ?? {}) });
       }
       const [session, stageData, names] = await Promise.all([store.getGroupData<Session>(gKey), store.getGroupData<StageData>(stageKey), memberNames(store, module)]);
@@ -299,7 +374,7 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
       await store.updateGroupData<Session>(sessionKey, (value) => {
         const session = value as Session;
         if (session.clips.some((clip) => clip.id === id)) return session;
-        if (session.clips.length >= 600) return fail('This discussion has reached its recording limit (about 3 hours).', 409);
+        if (session.clips.length >= 1200) return fail('This discussion has reached its recording limit (about 3 hours).', 409);
         return { ...session, clips: [...session.clips, { id, at }], revision: session.revision + 1 };
       }, 8, { key: `${sessionKey}:audio:${id}`, data: { mime, base64: bytes.toString('base64') } satisfies Audio });
       return json({ id });
@@ -507,30 +582,12 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
       const session = await store.getGroupData<Session>(sessionKey);
       const id = text(body.clip, 36);
       if (!session?.clips.some((c) => c.id === id)) return fail('Recording not found.', 404);
-      const audio = await store.getGroupData<Audio & { transcript?: string; voice?: VoiceMetrics | null }>(`${sessionKey}:audio:${id}`);
-      if (!audio) return fail('Recording not found.', 404);
-      if (audio.transcript !== undefined) return json({ transcript: audio.transcript, voice: audio.voice ?? null });
+      // clips into the general transcript (no component) are still returned for the page to add itself
       // where the clip was recorded (a component's question or answer); clips into the general transcript carry no index
       const index = Number.isInteger(body.index) && config.rubric[body.index] ? body.index as number : undefined;
       const kind = body.kind === 'q' || body.kind === 'a' ? body.kind as 'q' | 'a' : undefined;
-      const { text: transcript, voice } = await transcribe(Uint8Array.from(Buffer.from(audio.base64, 'base64')), audio.mime, text(body.language, 2));
-      await store.setGroupData(`${sessionKey}:audio:${id}`, { ...audio, transcript, voice });
-      if (voice || index !== undefined || kind) {
-        await store.updateGroupData<Session>(sessionKey, (value) => {
-          const s = value as Session;
-          const clips = s.clips.map((c) => c.id === id ? { ...c, ...(index !== undefined ? { index } : {}), ...(kind ? { kind } : {}), ...(voice ? { voice } : {}) } : c);
-          const next: Session = { ...s, clips, revision: s.revision + 1 };
-          const target = clips.find((c) => c.id === id)?.index;
-          const old = target !== undefined ? s.parts?.[target] : undefined;
-          // the part's voice is refreshed here when it exists, and on every part save otherwise
-          if (target !== undefined && old) {
-            const pv = voiceSummary(clips.filter((c) => c.index === target));
-            if (pv) next.parts = { ...s.parts, [target]: { ...old, voice: pv } };
-          }
-          return next;
-        });
-      }
-      return json({ transcript, voice });
+      const { transcript, voice, merged } = await transcribeInto(store, sessionKey, id, text(body.language, 2), 'ta', index, kind);
+      return json({ transcript, voice, merged, index: index ?? null });
     }
     const submissionEvidence = async () => {
       const source = config.source ? await sourceGroups(store, module, config.source) : null;
@@ -730,8 +787,16 @@ summary: an executive summary of 3 to 5 sentences (understanding, quality of the
         if (!Number.isInteger(index) || !config.rubric[index]) return fail('Unknown marking component.');
         const old = current.parts?.[index];
         const voice = voiceSummary(current.clips.filter((c) => c.index === index)) ?? old?.voice;
+        // `base` is the saved answer the marker's edit started from: transcript text the server added since then
+        // (from either microphone) is kept after the marker's text instead of being overwritten
+        let answer = typeof body.answer === 'string' ? text(body.answer, 8000) : old?.answer ?? '';
+        const saved = old?.answer ?? '';
+        if (typeof body.answer === 'string' && typeof body.base === 'string' && saved !== body.base && saved.startsWith(body.base)) {
+          const added = saved.slice(body.base.length).trim();
+          if (added && !answer.includes(added)) answer = `${answer.trimEnd()} ${added}`.trim().slice(0, 8000);
+        }
         next.parts = { ...current.parts, [index]: {
-          answer: typeof body.answer === 'string' ? text(body.answer, 8000) : old?.answer ?? '',
+          answer,
           comment: typeof body.comment === 'string' ? text(body.comment, 2000) : old?.comment ?? '', by, at, ...(voice ? { voice } : {}) } };
       } else if (action === 'score') {
         const index = body.index;
@@ -803,6 +868,9 @@ export const POST: APIRoute = async (context) => {
   const module = context.url.searchParams.get('module') ?? defaultModule;
   const store = response.ok && !context.url.searchParams.has('stage') && moduleSlug(module) ? getFilesStore() : null;
   if (store) waitUntil(syncSoon(store, module).catch((e) => console.error('[onedrive] could not queue a sync', e)));
+  // open pages of this group (TA laptops, the students' screen) reload at once
+  const group = Number(context.url.searchParams.get('group'));
+  if (store && group) await pulse(store, module, group);
   return response;
 };
 

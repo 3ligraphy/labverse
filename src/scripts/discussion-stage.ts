@@ -12,7 +12,12 @@ type StageState = {
 };
 
 const POLL_MS = 2000;
+/** with the WebSocket open the server says when something changed; the poll is only a safety net */
+const POLL_LIVE_MS = 10000;
 const ID_KEY = 'discussion-stage-id';
+const MODE_KEY = 'discussion-stage-mode';
+/** the students' microphone: clips of this length while the TA records the answer */
+const CLIP_MS = 20000;
 const pad = (n: number) => String(n).padStart(2, '0');
 const clock = (ms: number) => {
   const s = Math.floor(Math.abs(ms) / 1000);
@@ -38,6 +43,48 @@ export function initStage() {
   let lastRec = '';
   let lastQuestionKey = '';
   const now = () => Date.now() + skew;
+  /** staff opening the screen: 'ro' watches only (no joining, no microphone); 'rw' acts fully as the students; '' a student */
+  let mode: '' | 'ro' | 'rw' = (sessionStorage.getItem(MODE_KEY) as '' | 'ro' | 'rw' | null) ?? '';
+  const readOnly = () => mode === 'ro';
+
+  /* ------------------------------------------------- staff: act as a group */
+  void discussionRequest<{ staff: boolean; role?: string; groups: { number: number; id: string; members: string[] }[] }>(`${endpoint}&staff`).then((r) => {
+    if (!r.staff || !r.groups.length) return;
+    const box = document.createElement('div');
+    box.className = 'st-staff';
+    const title = document.createElement('p');
+    title.className = 'st-staff-k';
+    title.textContent = `Signed in as ${r.role === 'admin' ? 'a discussion admin' : 'a TA'} · open a group's screen`;
+    const pick = document.createElement('select');
+    pick.className = 'st-staff-sel';
+    pick.setAttribute('aria-label', 'Group');
+    for (const g of r.groups) {
+      const o = document.createElement('option');
+      o.value = g.id;
+      o.textContent = `Group ${g.number}${g.members.length ? ` · ${g.members.slice(0, 4).join(', ')}` : ''}`;
+      pick.append(o);
+    }
+    const how = document.createElement('select');
+    how.className = 'st-staff-sel';
+    how.setAttribute('aria-label', 'Access');
+    for (const [v, t] of [['ro', 'Read only (watch)'], ['rw', 'Read and write (join, microphone)']]) {
+      const o = document.createElement('option');
+      o.value = v; o.textContent = t; how.append(o);
+    }
+    how.value = mode || 'ro';
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'st-btn st-btn-primary';
+    open.textContent = 'Open as student';
+    open.addEventListener('click', () => {
+      mode = how.value as 'ro' | 'rw';
+      sessionStorage.setItem(MODE_KEY, mode);
+      id = pick.value;
+      void load(true);
+    });
+    box.append(title, pick, how, open);
+    get('st-enter').append(box);
+  }).catch(() => {});
 
   /* ------------------------------------------------------------ enter */
   const form = get<HTMLFormElement>('st-form');
@@ -48,10 +95,16 @@ export function initStage() {
     const value = idIn.value.trim().toUpperCase();
     if (!value) return;
     id = value;
+    mode = '';
+    sessionStorage.removeItem(MODE_KEY);
     void load(true);
   });
   get('st-leave').addEventListener('click', () => {
     localStorage.removeItem(ID_KEY);
+    sessionStorage.removeItem(MODE_KEY);
+    mode = '';
+    stopMic();
+    closeLive();
     id = '';
     state = null;
     window.clearTimeout(pollTimer);
@@ -97,7 +150,113 @@ export function initStage() {
       }
       // keep the last screen on a network blip
     }
-    pollTimer = window.setTimeout(() => void load(), document.hidden ? POLL_MS * 4 : POLL_MS);
+    ensureLive();
+    const every = liveOpen ? POLL_LIVE_MS : POLL_MS;
+    pollTimer = window.setTimeout(() => void load(), document.hidden ? every * 4 : every);
+  }
+
+  /* --------------------------------------------- realtime (WebSocket) */
+  let liveSock: WebSocket | undefined;
+  let liveFor = '';
+  let liveOpen = false;
+  let liveRetry = 0;
+  let livePing: number | undefined;
+  function closeLive() {
+    liveFor = '';
+    const ws = liveSock;
+    liveSock = undefined;
+    liveOpen = false;
+    window.clearInterval(livePing);
+    ws?.close();
+  }
+  function ensureLive() {
+    if (!id || typeof WebSocket === 'undefined') return;
+    if (liveSock && liveFor === id) return;
+    closeLive();
+    liveFor = id;
+    const forId = id;
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/discussion-live?module=${encodeURIComponent(module)}&stage&id=${encodeURIComponent(forId)}`);
+    liveSock = ws;
+    ws.onopen = () => { liveOpen = true; liveRetry = 0; livePing = window.setInterval(() => { if (ws.readyState === ws.OPEN) ws.send('ping'); }, 25000); };
+    ws.onmessage = (e) => { try { if (JSON.parse(String(e.data)).t === 'changed' && forId === id) void load(); } catch { /* ignore */ } };
+    ws.onclose = () => {
+      if (liveSock !== ws) return;
+      liveSock = undefined;
+      liveOpen = false;
+      window.clearInterval(livePing);
+      const wait = Math.min(30000, 500 * 2 ** liveRetry++);
+      window.setTimeout(() => { if (liveFor === forId && !liveSock && id === forId) { liveFor = ''; ensureLive(); } }, wait);
+    };
+  }
+
+  /* ------------------------------------------------ the students' microphone */
+  // records the answer at the same time as the TA's laptop; the server keeps the better transcription of each moment
+  let micStream: MediaStream | undefined;
+  let micRec: MediaRecorder | undefined;
+  let micTimer: number | undefined;
+  let micWanted = false;
+  let uploadChain: Promise<unknown> = Promise.resolve();
+  const micButton = document.createElement('button');
+  micButton.type = 'button';
+  micButton.className = 'st-btn st-btn-mic';
+  micButton.hidden = true;
+  micButton.addEventListener('click', () => void enableMic());
+  get('st-voice').append(micButton);
+  async function enableMic() {
+    if (micStream) { micWanted = false; stopMic(); renderMic(); return; }
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      micWanted = true;
+      syncMic();
+    } catch (e) {
+      const name = (e as DOMException)?.name;
+      micButton.title = name === 'NotAllowedError' ? 'The microphone is blocked: allow it from the lock icon in the address bar.' : 'The microphone could not start.';
+      micButton.textContent = 'Microphone blocked · try again';
+    }
+    renderMic();
+  }
+  function stopMic() {
+    window.clearTimeout(micTimer);
+    if (micRec && micRec.state !== 'inactive') micRec.stop();
+    micRec = undefined;
+    micStream?.getTracks().forEach((t) => t.stop());
+    micStream = undefined;
+  }
+  /** records while the TA records an answer; idle otherwise */
+  function syncMic() {
+    const want = Boolean(micStream && micWanted && !readOnly() && state?.status === 'live' && state.stage?.rec === 'a');
+    if (want && !micRec) segment();
+    if (!want && micRec) { window.clearTimeout(micTimer); if (micRec.state !== 'inactive') micRec.stop(); }
+  }
+  function segment() {
+    if (!micStream) return;
+    const type = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported(t));
+    const rec = new MediaRecorder(micStream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 48000 });
+    micRec = rec;
+    const parts: Blob[] = [];
+    rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+    rec.onstop = () => {
+      if (micRec === rec) micRec = undefined;
+      if (parts.length) upload(new Blob(parts, { type: rec.mimeType || parts[0].type }));
+      syncMic(); // the next clip, if the TA is still recording
+      renderMic();
+    };
+    rec.start();
+    micTimer = window.setTimeout(() => { if (rec.state !== 'inactive') rec.stop(); }, CLIP_MS);
+    renderMic();
+  }
+  function upload(blob: Blob) {
+    const forId = id;
+    uploadChain = uploadChain.then(() => discussionRequest(`${endpoint}&id=${encodeURIComponent(forId)}&audio=${crypto.randomUUID()}&language=ar`, blob))
+      .then(() => { if (forId === id) void load(); }).catch(() => { /* the TA laptop's recording still covers this moment */ });
+  }
+  function renderMic() {
+    const s = state;
+    const show = Boolean(s && s.status === 'live' && !readOnly() && navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined');
+    micButton.hidden = !show;
+    if (!show) return;
+    micButton.dataset.on = micStream ? 'true' : 'false';
+    micButton.textContent = !micStream ? '🎙 Turn on this laptop’s microphone' : micRec ? '● Recording on this laptop · tap to turn off' : '🎙 Microphone on · records when the TA records';
   }
 
   async function join(member: string, button: HTMLButtonElement) {
@@ -151,7 +310,7 @@ export function initStage() {
         tag.className = 'st-tag st-tag-ok';
         tag.textContent = asked(m) ? (s.stage?.scope === 'group' ? 'Group question' : 'Your turn') : 'Joined';
         li.append(tag);
-      } else if (s.status !== 'finished') {
+      } else if (s.status !== 'finished' && !readOnly()) {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'st-btn st-btn-join';
@@ -181,7 +340,16 @@ export function initStage() {
   function render() {
     const s = state!;
     const waiting = s.members.filter((m) => !m.joined && !m.absent);
-    get('st-join-all').hidden = s.status === 'finished' || waiting.length < 2;
+    get('st-join-all').hidden = s.status === 'finished' || waiting.length < 2 || readOnly();
+    root.dataset.mode = mode;
+    let badge = root.querySelector<HTMLElement>('[data-st-staffmode]');
+    if (mode && !badge) {
+      badge = document.createElement('span');
+      badge.className = 'st-staffmode';
+      badge.dataset.stStaffmode = '';
+      get('st-status').after(badge);
+    }
+    if (badge) { badge.hidden = !mode; badge.textContent = mode === 'ro' ? 'Staff view · read only' : 'Staff view · read and write'; }
     get('st-team-k').textContent = `Group members · ${s.members.filter((m) => m.joined).length}/${s.members.filter((m) => !m.absent).length} joined on this screen`;
     get('st-group').textContent = String(s.group);
     const room = get('st-room');
@@ -236,11 +404,13 @@ export function initStage() {
       answer.scrollTop = answer.scrollHeight;
       root.dataset.rec = st.rec;
       get('st-recdot').hidden = st.rec !== 'a';
-      get('st-voice-text').textContent = st.rec === 'a' ? 'Recording your answer… speak clearly.' : st.rec === 'q' ? 'The TA is asking the question…' : 'Your answer is transcribed while the TA records.';
+      get('st-voice-text').textContent = st.rec === 'a' ? 'Recording your answer on both laptops… speak clearly.' : st.rec === 'q' ? 'The TA is asking the question…' : 'Your answer is transcribed while the TA records.';
       // follow the TA: the question tab while asking, the answer tab while answering
       if (st.rec !== lastRec) { lastRec = st.rec; if (st.rec) setTab(st.rec); }
     }
     if (!st) { root.dataset.rec = ''; get('st-now').hidden = true; }
+    syncMic();
+    renderMic();
     tick();
   }
 

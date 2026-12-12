@@ -1258,3 +1258,16 @@
   .dz-sched-layout { grid-template-columns: 1fr; }
   .dz-sched-side { position: static; max-height: none; }
 }
+
+/* asking now: the question and the student answering, highlighted on every screen at the same moment */
+.dz-ask { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; padding: 10px 12px; border: 1px solid color-mix(in oklab, var(--accent-text) 45%, var(--line)); border-radius: 14px; background: linear-gradient(100deg, var(--accent-soft), transparent 75%), var(--surface); box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 12%, transparent); }
+.dz-ask-k { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--accent-text); }
+.dz-ask-k i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-text); }
+.dz-ask.is-rec .dz-ask-k i { background: #ff5a5a; animation: dz-ask-pulse 1.2s ease-in-out infinite; }
+.dz-ask-who { padding: 3px 10px; border-radius: 999px; font-weight: 700; font-size: 13px; background: var(--accent); color: #0b0d0a; }
+.dz-ask-who[data-scope='group'] { background: color-mix(in oklab, var(--accent) 35%, transparent); color: var(--accent-text); }
+.dz-ask-in { flex: 1 1 320px; min-width: 0; font-weight: 600; font-size: 15px; }
+.dz-mem[data-asking='true'] { box-shadow: 0 0 0 2px var(--accent-text), 0 0 18px var(--accent-glow); }
+.dz-mem[data-asking='true']::after { content: 'Asking'; margin-left: 6px; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-text); }
+@keyframes dz-ask-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .dz-ask.is-rec .dz-ask-k i { animation: none; } }

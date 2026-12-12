@@ -162,3 +162,18 @@
 .st-now-k { font-size: 12px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: #dfe6ff; }
 .st-now-n { font: 700 clamp(22px, 2.8vw, 36px)/1 var(--font-display); letter-spacing: -.02em; }
 .st-main { align-content: start; }
+
+/* staff on the students' screen: pick a group and how to open it */
+.st-staff { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin-top: 28px; padding: 16px; border: 1px dashed var(--st-line); border-radius: 18px; background: rgba(255, 255, 255, .03); max-width: 760px; }
+.st-staff-k { flex-basis: 100%; margin: 0; text-align: center; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; opacity: .75; }
+.st-staff-sel { min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--st-line); background: var(--st-card); color: inherit; font: 500 15px/1 var(--font-body); max-width: 100%; }
+.st-staffmode { margin-left: 8px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: .04em; border: 1px solid var(--st-glow); color: var(--st-glow); }
+
+/* this laptop's microphone (records together with the TA's laptop) */
+.st-btn-mic { margin-left: auto; min-height: 40px; padding: 0 16px; font-size: 14px; }
+.st-btn-mic[data-on='true'] { border-color: var(--st-ok); color: var(--st-ok); }
+.st[data-rec='a'] .st-btn-mic[data-on='true'] { border-color: var(--st-red); color: var(--st-red); box-shadow: 0 0 0 3px color-mix(in srgb, var(--st-red) 25%, transparent); }
+
+/* the question being asked now and the student answering it stand out the moment the TA changes them */
+.st-question[data-empty='false'] { box-shadow: inset 4px 0 0 var(--st-glow); }
+.st-card[data-asked='true'] { box-shadow: 0 0 0 3px var(--st-glow), 0 0 30px -4px var(--st-glow); }

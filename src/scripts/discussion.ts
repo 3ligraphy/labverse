@@ -481,6 +481,7 @@ export function initDiscussion() {
   }
 
   async function loadSession(n: number) {
+    if (n === group) ensureLive();
     const latest = await discussionRequest<{ session: Discussion | null; joined?: string[] }>(groupURL(n));
     if (group === n) { joined = latest.joined ?? []; acceptSession(latest.session); }
   }
@@ -782,6 +783,8 @@ export function initDiscussion() {
   /* ------------------------------------------------- components (manual) */
   const partTimers = new Map<number, number>();
   const partDirty = new Set<number>();
+  /** per component: the saved answer the box last showed (the server keeps transcript text added since then) */
+  const partBase = new Map<number, string>();
   function partChanged(i: number) {
     if (!session) return;
     partDirty.add(i);
@@ -802,7 +805,7 @@ export function initDiscussion() {
     st.textContent = 'Saving…';
     try {
       partDirty.delete(i);
-      await changeSession('part', { index: i, answer, comment });
+      await changeSession('part', { index: i, answer, comment, base: partBase.get(i) ?? null });
       st.textContent = 'Saved';
     } catch (e) { partDirty.add(i); st.textContent = 'Not saved'; throw e; }
   }
@@ -810,6 +813,7 @@ export function initDiscussion() {
     for (const i of [...partDirty]) { window.clearTimeout(partTimers.get(i)); await savePart(i); }
   }
 
+  let askKey = '';
   function renderMarks() {
     const box = get('marks');
     const r = rubric();
@@ -841,7 +845,6 @@ export function initDiscussion() {
       row.dataset.scope = individual ? 'individual' : 'group';
       num.disabled = range.disabled = locked || (individual && memberAbsent);
       row.querySelectorAll<HTMLTextAreaElement>('textarea').forEach((t) => { t.disabled = locked; });
-      row.querySelectorAll<HTMLButtonElement>('[data-rec-part]').forEach((b) => { b.disabled = locked; });
       const owner = individual ? member : '';
       const switched = (num.dataset.member ?? '') !== owner;
       if (switched || (!num.dataset.dirty && document.activeElement !== num && document.activeElement !== range)) {
@@ -856,7 +859,17 @@ export function initDiscussion() {
       if (!partDirty.has(i)) {
         const a = row.querySelector<HTMLTextAreaElement>('[data-answer]')!;
         const c = row.querySelector<HTMLTextAreaElement>('[data-comment]')!;
-        if (document.activeElement !== a && a.value !== (part?.answer ?? '')) a.value = part?.answer ?? '';
+        // live transcript text arrives here even while the box has focus, as long as the marker is not typing in it
+        const fresh = part?.answer ?? '';
+        if (a.value !== fresh) {
+          const focused = document.activeElement === a;
+          const [from, to] = [a.selectionStart, a.selectionEnd];
+          const atEnd = to >= a.value.length;
+          a.value = fresh;
+          if (focused) a.setSelectionRange(atEnd ? fresh.length : from, atEnd ? fresh.length : to);
+          a.scrollTop = a.scrollHeight;
+        }
+        partBase.set(i, fresh);
         if (document.activeElement !== c && c.value !== (part?.comment ?? '')) c.value = part?.comment ?? '';
       }
       row.dataset.state = num.dataset.dirty ? 'pending' : saved ? 'saved' : 'empty';
@@ -866,11 +879,11 @@ export function initDiscussion() {
       const target = recording && recordTarget === i;
       row.classList.toggle('is-target', target);
       if (target) row.dataset.recKind = recordKind; else delete row.dataset.recKind;
-      row.querySelector('[data-rec-a] span')!.textContent = target && recordKind === 'a' ? 'Stop' : 'Record answer';
-      row.querySelector('[data-rec-q] span')!.textContent = target && recordKind === 'q' ? 'Stop' : 'Record question';
     });
     renderBook();
+    if (askKey !== `${group}:${page}`) { askKey = `${group}:${page}`; syncAsk(true); }
     pushStage();
+    renderAsk();
     const totals = totalsOf(session);
     const final = totals.final;
     const max = maxTotal();
@@ -913,6 +926,73 @@ export function initDiscussion() {
   /* ---------------------------------------------- the students' stage screen */
   /** student IDs of this group who pressed Join on the stage screen */
   let joined: string[] = [];
+  /* ------------------------------------------- asking now (all screens) */
+  // the question being asked and who answers it: highlighted here and on the students' screen at the same moment
+  const askInput = h('input', { class: 'input dz-ask-in', maxLength: 600, dir: 'auto', placeholder: 'Type the question you are asking now: it shows on the students’ screen as you type', 'aria-label': 'Question being asked now' }) as HTMLInputElement;
+  const askWho = h('span', { class: 'dz-ask-who' });
+  const askBar = h('div', { class: 'dz-ask', hidden: true },
+    h('span', { class: 'dz-ask-k' }, h('i', { 'aria-hidden': 'true' }), 'Asking now'), askWho, askInput,
+    h('button', { class: 'dz-link', type: 'button', text: 'Add to answer', title: 'Adds it as a Q: line to this component’s answer (Enter)', onclick: () => addAsked() }));
+  get('marks').before(askBar);
+  function addAsked() {
+    const q = askInput.value.trim();
+    if (!q || !rubric()[page]) return;
+    const box = get('marks').querySelector<HTMLTextAreaElement>(`[data-mark="${page}"] [data-answer]`);
+    const last = (box?.value ?? '').split('\n').reverse().find((l) => /^Q:/i.test(l.trim()))?.trim().replace(/^Q:\s*/i, '');
+    if (last !== q) addAnswer(q, page, 'q');
+  }
+  askInput.addEventListener('input', () => pushStage());
+  askInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addAsked(); } });
+  /** on a new component: the input shows that component's last question (unless the marker is typing) */
+  function syncAsk(pageChanged = false) {
+    if (document.activeElement === askInput && !pageChanged) return;
+    const box = get('marks').querySelector<HTMLTextAreaElement>(`[data-mark="${page}"] [data-answer]`);
+    askInput.value = (box?.value ?? '').split('\n').reverse().find((l) => /^Q:/i.test(l.trim()))?.trim().replace(/^Q:\s*/i, '') ?? '';
+  }
+  function renderAsk() {
+    const live = Boolean(session && session.status === 'live' && rubric()[page]);
+    askBar.hidden = !live;
+    askBar.classList.toggle('is-rec', live && recording);
+    const individual = live && isIndividual(page);
+    askWho.textContent = !live ? '' : individual ? nameOf(member) : 'Whole group';
+    askWho.dataset.scope = individual ? 'individual' : 'group';
+    // the member chip of the student being asked glows too
+    memberBox.querySelectorAll<HTMLElement>('.dz-mem').forEach((b) => {
+      if (individual && b.getAttribute('aria-checked') === 'true') b.dataset.asking = 'true'; else delete b.dataset.asking;
+    });
+  }
+
+  /* --------------------------------------------- realtime (WebSocket) */
+  // the server says "changed" the moment anything in this group is saved (either microphone, marks, the stage):
+  // the page reloads the group at once. Without WebSockets (local dev) the 4-second poll still runs.
+  let liveSock: WebSocket | undefined;
+  let liveGroup = 0;
+  let liveRetry = 0;
+  let livePing: number | undefined;
+  function ensureLive() {
+    if (liveGroup === group && liveSock) return;
+    liveSock?.close();
+    liveSock = undefined;
+    window.clearInterval(livePing);
+    liveGroup = group;
+    if (!group || typeof WebSocket === 'undefined' || !root.isConnected) return;
+    const n = group;
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/discussion-live?module=${encodeURIComponent(module)}&group=${n}`);
+    liveSock = ws;
+    ws.onopen = () => { liveRetry = 0; livePing = window.setInterval(() => { if (ws.readyState === ws.OPEN) ws.send('ping'); }, 25000); };
+    ws.onmessage = (e) => {
+      try { if (JSON.parse(String(e.data)).t === 'changed' && n === group) void loadSession(n).catch(() => {}); } catch { /* ignore */ }
+    };
+    ws.onclose = () => {
+      if (liveSock !== ws) return;
+      liveSock = undefined;
+      window.clearInterval(livePing);
+      const wait = Math.min(30000, 500 * 2 ** liveRetry++);
+      window.setTimeout(() => { if (liveGroup === n && !liveSock && root.isConnected) { liveGroup = 0; ensureLive(); } }, wait);
+    };
+  }
+  document.addEventListener('astro:before-swap', () => { liveGroup = -1; liveSock?.close(); liveSock = undefined; window.clearInterval(livePing); }, { once: true });
+
   let stageSent = '';
   let stageTimer: number | undefined;
   const stageURL = `${location.origin}/discussion-stage?module=${encodeURIComponent(module)}`;
@@ -922,7 +1002,8 @@ export function initDiscussion() {
     stageTimer = window.setTimeout(() => {
       if (!session || session.status !== 'live' || !rubric()[page]) return;
       const box = get('marks').querySelector<HTMLTextAreaElement>(`[data-mark="${page}"] [data-answer]`);
-      const question = (box?.value ?? '').split('\n').reverse().find((l) => /^Q:/i.test(l.trim()))?.trim().replace(/^Q:\s*/i, '').slice(0, 600) ?? '';
+      const question = (askInput.value.trim() || ((box?.value ?? '').split('\n').reverse().find((l) => /^Q:/i.test(l.trim()))?.trim().replace(/^Q:\s*/i, '') ?? '')).slice(0, 600);
+      renderAsk();
       const body = { action: 'stage', index: page, member: isIndividual(page) ? member : '', question, rec: recording && recordTarget === page ? recordKind : '' };
       const n = group;
       const k = JSON.stringify([n, body]);
@@ -1163,7 +1244,9 @@ export function initDiscussion() {
     if (next === page && dir === 0) { renderBook(); return; }
     const d = dir || Math.sign(next - page);
     page = next;
+    if (recording && recordTarget >= 0) { recordTarget = next; recordKind = 'a'; get('speech').textContent = speechHint(); }
     renderBook(d);
+    syncAsk(true);
     pushStage();
     markAiCurrent();
     // keep the page in view without jumping: only scroll when its top is off screen
@@ -1220,10 +1303,6 @@ export function initDiscussion() {
     const range = h('input', { type: 'range', min: '0', max: String(c.max), step: String(stepSize), 'aria-label': `${c.label} slider`, class: 'dz-range', tabIndex: -1 }) as HTMLInputElement;
     const answer = h('textarea', { class: 'input dz-page-answer', 'data-answer': '', rows: 9, maxLength: 8000, placeholder: 'Your questions (Q: lines) and what the students said. Record or type.', 'aria-label': `Student answer for ${c.label}` }) as HTMLTextAreaElement;
     const comment = h('textarea', { class: 'input dz-page-comment', 'data-comment': '', rows: 4, maxLength: 2000, placeholder: 'Your comment for this component', 'aria-label': `Your comment for ${c.label}` }) as HTMLTextAreaElement;
-    const recQ = h('button', { class: 'dz-rec-part dz-rec-q', 'data-rec-part': '', 'data-rec-q': '', 'aria-label': `Record your question for ${c.label}` }, h('i', { 'aria-hidden': 'true' }), h('span', { text: 'Record question' }));
-    const rec = h('button', { class: 'dz-rec-part', 'data-rec-part': '', 'data-rec-a': '', 'aria-label': `Record the answer for ${c.label}` }, h('i', { 'aria-hidden': 'true' }), h('span', { text: 'Record answer' }));
-    recQ.addEventListener('click', () => run(() => toggleRecording(i, 'q')));
-    rec.addEventListener('click', () => run(() => toggleRecording(i, 'a')));
     const row = h('li', { class: 'dz-mark dz-part', 'data-mark': String(i) },
       h('div', 'dz-mark-top',
         h('span', { class: 'dz-mark-i', text: String(i + 1), 'aria-hidden': 'true' }),
@@ -1236,7 +1315,7 @@ export function initDiscussion() {
           onclick: () => { if (num.disabled) return; num.value = range.value = String(v); num.dataset.dirty = 'true'; paintRange(range); queueMark(i, row); } });
       })),
       h('div', 'dz-part-body',
-        h('div', 'dz-part-f', h('div', 'dz-part-l', h('span', { text: 'Questions and answers' }), h('span', 'dz-row', recQ, rec)), answer),
+        h('div', 'dz-part-f', h('div', 'dz-part-l', h('span', { text: 'Questions and answers · live from both microphones' })), answer),
         h('div', 'dz-part-f', h('div', 'dz-part-l', h('span', { text: 'Your comment' }), h('span', { class: 'dz-save', 'data-part-state': '' })), comment)),
       h('div', 'dz-page-foot',
         h('button', { type: 'button', class: 'dz-page-turn', 'data-page-prev': '', onclick: () => flip(-1) }, h('span', { text: '← Previous' }), h('small', {})),
@@ -1887,7 +1966,9 @@ export function initDiscussion() {
   async function transcribeClip(n: number, clip: string, lang: string, target = -1, kind: 'q' | 'a' = 'a') {
     // the target travels with the clip so the server can keep its voice metrics on that component
     const { transcript: answer } = await send<{ transcript: string }>({ action: 'transcribe', clip, language: lang.slice(0, 2), ...(target >= 0 ? { index: target, kind } : {}) }, n);
-    if (n === group && root.isConnected) addAnswer(answer, target, kind);
+    if (n !== group || !root.isConnected) return;
+    // a component's answer is merged on the server (with the students' screen recording): just reload it
+    if (target >= 0) await loadSession(n); else addAnswer(answer, target, kind);
   }
 
   /* ------------------------------------------------------------ recording */
@@ -2042,7 +2123,9 @@ export function initDiscussion() {
       recordButton.disabled = false;
     }
   }
-  recordButton.addEventListener('click', () => run(() => toggleRecording(-1)));
+  // one record button: it records into the component that is open (and follows the page); the students' screen
+  // records the same answer at the same time and the server keeps the better transcription
+  recordButton.addEventListener('click', () => run(() => toggleRecording(rubric().length ? page : -1, 'a')));
   get('retry-audio').addEventListener('click', () => {
     for (const draft of retries.splice(0)) uploadAudio(draft);
     get('retry-audio').hidden = true;

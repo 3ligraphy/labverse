@@ -335,3 +335,39 @@ test('a second TA can join a discussion, never the same person twice', async () 
   assert.throws(() => assignTa(one, [1], 'a@x.edu', roster, 2), DiscussionError);
   assert.deepEqual(tasOf(assignTa(two, [1], '', roster, 2).teams.find((t) => t.number === 1)), ['a@x.edu']);
 });
+
+/* ------------------------------------------------ live transcript (two microphones) */
+import { appendAnswer, mergeLive, type LiveEntry } from '../src/lib/discussion/core.ts';
+const clip = (id: string, source: 'ta' | 'student', start: number, end: number, text: string, clarity: number | null): LiveEntry =>
+  ({ clip: id, index: 0, source, start, end, text, clarity, words: text.split(/\s+/).filter(Boolean).length, used: false });
+
+test('appendAnswer starts a new line after a question and continues an answer', () => {
+  assert.equal(appendAnswer('Q: what is redux?', 'a state library'), 'Q: what is redux?\na state library');
+  assert.equal(appendAnswer('Q: x\nwe used', 'redux'), 'Q: x\nwe used redux');
+  assert.equal(appendAnswer('', '  hi '), 'hi');
+});
+
+test('mergeLive keeps the better of two overlapping clips from the two laptops', () => {
+  let r = mergeLive('Q: state?', [], clip('a', 'ta', 0, 20000, 'we used redux for the state', 50));
+  assert.equal(r.answer, 'Q: state?\nwe used redux for the state');
+  // the students' laptop heard the same moment more clearly: its text replaces the TA's
+  r = mergeLive(r.answer, r.live, clip('b', 'student', 1000, 21000, 'we used Redux for the state and AsyncStorage for the data', 85));
+  assert.equal(r.used, true);
+  assert.equal(r.answer, 'Q: state?\nwe used Redux for the state and AsyncStorage for the data');
+  assert.deepEqual(r.live.map((e) => [e.clip, e.used]), [['a', false], ['b', true]]);
+  // a worse clip of the next moment is kept aside
+  r = mergeLive(r.answer, r.live, clip('c', 'ta', 21000, 41000, 'then the map screen with permissions', 75));
+  r = mergeLive(r.answer, r.live, clip('d', 'student', 22000, 42000, 'then the map', 40));
+  assert.equal(r.used, false);
+  assert.match(r.answer, /AsyncStorage for the data then the map screen with permissions$/);
+});
+
+test('mergeLive appends clips that do not overlap and never touches text the marker edited', () => {
+  let r = mergeLive('', [], clip('a', 'ta', 0, 20000, 'first part', 60));
+  r = mergeLive(r.answer, r.live, clip('b', 'ta', 20000, 40000, 'second part', 60));
+  assert.equal(r.answer, 'first part second part');
+  const edited = 'the marker rewrote this';
+  const out = mergeLive(edited, r.live, clip('c', 'student', 0, 20000, 'first part but clearer', 95));
+  assert.equal(out.answer, edited);
+  assert.equal(out.used, false);
+});

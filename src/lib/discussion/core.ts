@@ -67,6 +67,8 @@ export type Discussion = {
   scores: Record<number, Score>; clips: Clip[]; revision: number; notesRevision: number;
   /** per marking component: the student's answer (transcript) and the marker's own comment */
   parts?: Record<number, Part>;
+  /** live transcript pieces from both microphones (TA laptop and students' screen); see mergeLive */
+  live?: LiveEntry[];
   /** the generated AI report (the marker report is built from the marker's own data) */
   report?: AiReport;
   /** timing: first start, planned length, end, why it started late, and every event */
@@ -179,7 +181,55 @@ export function projectStarts(slots: Slot[], state: Map<number, { startedAt?: st
 /** voice: speech-timing signals of the answer clips recorded into this component (approximate) */
 export type Part = { answer: string; comment: string; by: string; at: string; voice?: VoiceSummary };
 /** A recorded clip. `index`/`kind`: the component and side (question or answer) it was recorded into, when known. */
-export type Clip = { id: string; at: string; index?: number; kind?: 'q' | 'a'; voice?: VoiceMetrics };
+export type Clip = { id: string; at: string; index?: number; kind?: 'q' | 'a'; voice?: VoiceMetrics; /** which microphone: the TA's laptop (default) or the students' screen */ source?: 'ta' | 'student' };
+
+/**
+ * One transcribed clip of a component's answer. Both laptops record the same conversation at the same time; where a
+ * TA clip and a student clip overlap in time, only the better transcription (recognition certainty, then length) is
+ * kept in the answer: `used` marks the pieces that are in it.
+ */
+export type LiveEntry = { clip: string; index: number; source: 'ta' | 'student'; /** ms since epoch */ start: number; end: number; text: string; clarity: number | null; words: number; used: boolean };
+
+/** Appends transcribed speech to an answer: a new line after a "Q:" line, otherwise it continues the last line. */
+export function appendAnswer(prev: string, text: string) {
+  const t = text.trim();
+  if (!t) return prev;
+  const p = prev.trimEnd();
+  const last = p.split('\n').pop() ?? '';
+  return (!p || /^Q:/i.test(last.trim()) ? [p, t].filter(Boolean).join('\n') : `${p} ${t}`).slice(0, 8000);
+}
+
+const overlap = (a: Pick<LiveEntry, 'start' | 'end'>, b: Pick<LiveEntry, 'start' | 'end'>) => Math.max(0, Math.min(a.end, b.end) - Math.max(a.start, b.start));
+/** how good a transcription is: recognition certainty first, then how much speech it caught compared with the other */
+const quality = (e: LiveEntry, words: number) => (e.clarity ?? 50) * 0.7 + (words ? Math.min(1, e.words / words) : 0) * 30;
+
+/**
+ * Adds a transcribed clip to the component's answer. A clip that overlaps (by half the shorter clip or more) a used
+ * clip from the OTHER microphone competes with it: the better one stays in the answer, replacing the other's text
+ * where it still appears unchanged; the worse one is kept unused. Returns the new answer and live list.
+ */
+export function mergeLive(answer: string, live: LiveEntry[], entry: LiveEntry): { answer: string; live: LiveEntry[]; used: boolean } {
+  const list = live.filter((e) => e.clip !== entry.clip);
+  if (!entry.text.trim()) return { answer, live: [...list, { ...entry, used: false }].slice(-800), used: false };
+  const rivals = list.filter((e) => e.used && e.index === entry.index && e.source !== entry.source
+    && overlap(e, entry) >= 0.5 * Math.min(e.end - e.start, entry.end - entry.start));
+  if (!rivals.length) return { answer: appendAnswer(answer, entry.text), live: [...list, { ...entry, used: true }].slice(-800), used: true };
+  const words = Math.max(entry.words, ...rivals.map((r) => r.words));
+  const best = Math.max(...rivals.map((r) => quality(r, words)));
+  // a small margin so the two laptops don't swap text back and forth on near-equal clips
+  if (quality(entry, words) <= best + 3) return { answer, live: [...list, { ...entry, used: false }].slice(-800), used: false };
+  let next = answer;
+  let placed = false;
+  for (const r of rivals) {
+    const at = next.lastIndexOf(r.text.trim());
+    if (at < 0) continue; // the marker edited that text: leave it
+    next = next.slice(0, at) + (placed ? '' : entry.text.trim()) + next.slice(at + r.text.trim().length);
+    placed = true;
+  }
+  if (!placed) return { answer, live: [...list, { ...entry, used: false }].slice(-800), used: false };
+  next = next.replace(/ {2,}/g, ' ').slice(0, 8000);
+  return { answer: next, live: [...list.map((e) => rivals.includes(e) ? { ...e, used: false } : e), { ...entry, used: true }].slice(-800), used: true };
+}
 /** Measurable speech signals of one clip, from the speech-to-text segments. Approximate, never a mark. */
 export type VoiceMetrics = {
   /** seconds */ duration: number; words: number; /** words per minute */ rate: number;

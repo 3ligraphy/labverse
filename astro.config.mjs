@@ -30,7 +30,7 @@ export default defineConfig({
   // runner(): builds the Lab playground runtime (public/runner/runtime.js)
   integrations: [mdx(), runner()],
   // Static site; only /admin and /api/* run on the server (they set `prerender = false`).
-  adapter: vercel({ maxDuration: 60 }),
+  adapter: vercel({ maxDuration: 300 }),
   // builds public/lab-runtime/runtime.js (the interactive labs' preview) and rebuilds it in dev
   vite: {
     plugins: [
