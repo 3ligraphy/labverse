@@ -177,3 +177,5 @@
 /* the question being asked now and the student answering it stand out the moment the TA changes them */
 .st-question[data-empty='false'] { box-shadow: inset 4px 0 0 var(--st-glow); }
 .st-card[data-asked='true'] { box-shadow: 0 0 0 3px var(--st-glow), 0 0 30px -4px var(--st-glow); }
+
+.st-btn-voice { font-size: .8rem; padding: .3rem .6rem; margin-left: auto; }

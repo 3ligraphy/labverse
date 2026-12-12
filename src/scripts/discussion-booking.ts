@@ -10,10 +10,10 @@ export class DiscussionRequestError extends Error {
   }
 }
 
-export async function discussionRequest<T>(url: string, body?: object | Blob): Promise<T> {
+export async function discussionRequest<T>(url: string, body?: object | Blob, headers: Record<string, string> = {}): Promise<T> {
   const response = await fetch(url, body === undefined ? { cache: 'no-store' } : {
     method: 'POST',
-    headers: { 'content-type': body instanceof Blob ? body.type : 'application/json' },
+    headers: { 'content-type': body instanceof Blob ? body.type : 'application/json', ...headers },
     body: body instanceof Blob ? body : JSON.stringify(body),
   });
   const data = await response.json();

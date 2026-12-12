@@ -410,3 +410,19 @@ test('routeClip keeps the open component unless the assistant is clearly sure', 
   assert.equal(routeClip(2, false, { component: null, offTopic: true, confidence: 0.4 }, 5), 2);
   assert.equal(routeClip(2, false, { component: 9, offTopic: false, confidence: 0.99 }, 5), 2, 'unknown component');
 });
+
+test('mergeLive prefers the microphone nearer the speaker when both measured it', () => {
+  const r = mergeLive('', [], { ...clip('a', 'ta', 0, 20000, 'we used redux for state management here', 70), snr: 8 });
+  const out = mergeLive(r.answer, r.live, { ...clip('b', 'student', 0, 20000, 'we used redux for state management here', 66), snr: 26 });
+  assert.equal(out.used, true, 'the students’ laptop was much closer');
+});
+
+import { identify, learn } from '../src/lib/discussion/voices.ts';
+test('identify picks the student most windows sound like and skips the TA', () => {
+  const v = (base: number) => Array.from({ length: 24 }, (_, i) => base + (i % 3));
+  const voices = { members: { S1: { print: v(0), n: 5, at: '' }, S2: { print: v(10), n: 5, at: '' } }, tas: { ta: { print: v(-10), n: 5, at: '' } } };
+  assert.equal(identify([v(9.6), v(10.4), v(-10), v(10.1)], voices, ['S1', 'S2'])?.member, 'S2');
+  assert.equal(identify([v(-10), v(-9.8)], voices, ['S1', 'S2']), null, 'only the TA spoke');
+  assert.equal(identify([v(0), v(10)], voices, ['S1', 'S2']), null, 'no clear majority');
+  assert.equal(learn(undefined, [v(1), v(3)])!.print[0], 2);
+});

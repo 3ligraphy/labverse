@@ -69,6 +69,10 @@ export type Discussion = {
   parts?: Record<number, Part>;
   /** live transcript pieces from both microphones (TA laptop and students' screen); see mergeLive */
   live?: LiveEntry[];
+  /** the whole discussion in a few bullet points (the general transcript), written by the assistant */
+  overview?: { bullets: string[]; at: string };
+  /** pick the student on individual components from their voice (default on; acts only with voice samples) */
+  autoSpeaker?: boolean;
   /** individual components: each student's own answer, transcript and comment (parts holds group components) */
   memberParts?: Record<string, Record<number, Part>>;
   /** the generated AI report (the marker report is built from the marker's own data) */
@@ -186,14 +190,14 @@ export type Part = { answer: string; comment: string; by: string; at: string; vo
    *  rawLen: how much of `answer` it covers (newer speech is shown after it until the next clean) */
   clean?: { text: string; summary: string; at: string; rawLen: number; removed?: number } };
 /** A recorded clip. `index`/`kind`: the component and side (question or answer) it was recorded into, when known. */
-export type Clip = { id: string; at: string; index?: number; kind?: 'q' | 'a'; voice?: VoiceMetrics; /** which microphone: the TA's laptop (default) or the students' screen */ source?: 'ta' | 'student'; /** individual components: the student being asked when the clip started */ member?: string };
+export type Clip = { id: string; at: string; index?: number; kind?: 'q' | 'a'; voice?: VoiceMetrics; /** which microphone: the TA's laptop (default) or the students' screen */ source?: 'ta' | 'student'; /** individual components: the student being asked when the clip started */ member?: string; /** speech-to-noise ratio (dB) at the microphone */ snr?: number; /** the student the voice matched, when speaker detection decided */ speaker?: string };
 
 /**
  * One transcribed clip of a component's answer. Both laptops record the same conversation at the same time; where a
  * TA clip and a student clip overlap in time, only the better transcription (recognition certainty, then length) is
  * kept in the answer: `used` marks the pieces that are in it.
  */
-export type LiveEntry = { clip: string; index: number; /** individual components: whose answer */ member?: string; /** side talk: kept out of every answer */ offTopic?: boolean; source: 'ta' | 'student'; /** ms since epoch */ start: number; end: number; text: string; clarity: number | null; words: number; used: boolean };
+export type LiveEntry = { clip: string; index: number; /** individual components: whose answer */ member?: string; /** side talk: kept out of every answer */ offTopic?: boolean; /** speech-to-noise ratio (dB) at this microphone: the nearer one hears the speaker louder */ snr?: number; source: 'ta' | 'student'; /** ms since epoch */ start: number; end: number; text: string; clarity: number | null; words: number; used: boolean };
 
 /** Appends transcribed speech to an answer: a new line after a "Q:" line, otherwise it continues the last line. */
 export function appendAnswer(prev: string, text: string) {
@@ -205,8 +209,16 @@ export function appendAnswer(prev: string, text: string) {
 }
 
 const overlap = (a: Pick<LiveEntry, 'start' | 'end'>, b: Pick<LiveEntry, 'start' | 'end'>) => Math.max(0, Math.min(a.end, b.end) - Math.max(a.start, b.start));
-/** how good a transcription is: recognition certainty first, then how much speech it caught compared with the other */
-const quality = (e: LiveEntry, words: number) => (e.clarity ?? 50) * 0.7 + (words ? Math.min(1, e.words / words) : 0) * 30;
+/**
+ * How good a transcription is: recognition certainty, how much speech it caught compared with the other, and (when
+ * both laptops measured it) which microphone was nearer the speaker: a higher speech-to-noise ratio.
+ */
+const quality = (e: LiveEntry, words: number, withSnr = false) => {
+  const share = words ? Math.min(1, e.words / words) : 0;
+  if (!withSnr) return (e.clarity ?? 50) * 0.7 + share * 30;
+  const near = Math.min(1, Math.max(0, ((e.snr ?? 0) - 5) / 25)); // 5 dB (far, noisy) … 30 dB (close, clean)
+  return (e.clarity ?? 50) * 0.45 + share * 20 + near * 35;
+};
 
 /**
  * Adds a transcribed clip to the component's answer. A clip that overlaps (by half the shorter clip or more) a used
@@ -220,9 +232,10 @@ export function mergeLive(answer: string, live: LiveEntry[], entry: LiveEntry): 
     && overlap(e, entry) >= 0.5 * Math.min(e.end - e.start, entry.end - entry.start));
   if (!rivals.length) return { answer: appendAnswer(answer, entry.text), live: [...list, { ...entry, used: true }].slice(-800), used: true };
   const words = Math.max(entry.words, ...rivals.map((r) => r.words));
-  const best = Math.max(...rivals.map((r) => quality(r, words)));
+  const withSnr = typeof entry.snr === 'number' && rivals.every((r) => typeof r.snr === 'number');
+  const best = Math.max(...rivals.map((r) => quality(r, words, withSnr)));
   // a small margin so the two laptops don't swap text back and forth on near-equal clips
-  if (quality(entry, words) <= best + 3) return { answer, live: [...list, { ...entry, used: false }].slice(-800), used: false };
+  if (quality(entry, words, withSnr) <= best + 3) return { answer, live: [...list, { ...entry, used: false }].slice(-800), used: false };
   let next = answer;
   let placed = false;
   for (const r of rivals) {

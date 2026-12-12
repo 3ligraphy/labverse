@@ -7,6 +7,8 @@ import { isBreak, tasOf, locationOf, cairoDay, aiDeduction, groupAverage, member
 import { compactDay, freeTimes, started, usualGap, type LogEntry, type LogMove, type RunStates } from '@/lib/discussion/schedule';
 import { createProjectPanel } from '@/scripts/project-panel';
 import { DiscussionRequestError, discussionRequest } from './discussion-booking';
+import { speechInput, type SpeechInput } from './voice-chain';
+import { clipMeta, sampleVoice } from './voiceprint';
 
 /** total: the final mark after AI usage deductions; raw: the sum of the component marks */
 type BoardRow = { group: number; status: Discussion['status']; by: string; at: string; count: number; total: number; raw?: number; aiShare?: number | null; aiSource?: 'ta' | 'ai' | null; aiDeduction?: number; explainDeduction?: number; scores?: Record<string, number>; members?: { id: string; name?: string; total: number; raw: number; absent: boolean; aiDeduction?: number; explainDeduction?: number }[]; memberScores?: Record<string, Record<string, number>>; absent?: string[]; startedAt?: string; endedAt?: string; plannedMinutes?: number; lateReason?: string };
@@ -136,6 +138,12 @@ export function initDiscussion() {
   let analysisTimer: number | undefined;
   // recording
   let stream: MediaStream | undefined;
+  /** the processed microphone (voice isolation, speech band, compressor) the recorder uses */
+  let mic: SpeechInput | undefined;
+  const closeMic = () => { mic?.close(); stream?.getTracks().forEach((track) => track.stop()); mic = undefined; stream = undefined; };
+  /** students with a voice sample; whether this TA calibrated their own voice */
+  let voiced: string[] = [];
+  let taVoiced = false;
   let recorder: MediaRecorder | undefined;
   let recognition: Speech | undefined;
   let recording = false;
@@ -485,8 +493,8 @@ export function initDiscussion() {
 
   async function loadSession(n: number) {
     if (n === group) ensureLive();
-    const latest = await discussionRequest<{ session: Discussion | null; joined?: string[]; presence?: Presence[] }>(groupURL(n));
-    if (group === n) { joined = latest.joined ?? []; presence = latest.presence ?? []; acceptSession(latest.session); renderPresence(); if (tab === 'upload') void loadUploads().catch(() => {}); }
+    const latest = await discussionRequest<{ session: Discussion | null; joined?: string[]; presence?: Presence[]; voiced?: string[]; taVoiced?: boolean }>(groupURL(n));
+    if (group === n) { joined = latest.joined ?? []; presence = latest.presence ?? []; voiced = latest.voiced ?? []; taVoiced = Boolean(latest.taVoiced); acceptSession(latest.session); renderPresence(); if (tab === 'upload') void loadUploads().catch(() => {}); }
   }
 
   /* --------------------------------------------------------------- timing */
@@ -613,11 +621,29 @@ export function initDiscussion() {
     } else sum.textContent = '';
   }
 
+  /** the general section: the assistant's bullet summary of every component's transcript */
+  function renderOverview() {
+    const list = root.querySelector<HTMLUListElement>('[data-overview]');
+    if (!list) return;
+    const o = session?.overview;
+    list.replaceChildren(...(o?.bullets.length ? o.bullets.map((b) => h('li', { text: b }))
+      : [h('li', { class: 'dz-hint', text: data?.ai ? 'Written while you record (about every 90 seconds) from all the components’ transcripts, or press Summarize now.' : 'The assistant is not set up.' })]));
+    const at = root.querySelector('[data-overview-at]');
+    if (at) at.textContent = o ? `updated ${new Date(o.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
+  }
+  root.querySelector<HTMLButtonElement>('[data-overview-now]')?.addEventListener('click', (e) => run(async () => {
+    const b = e.currentTarget as HTMLButtonElement;
+    if (!group || !session) return;
+    b.disabled = true;
+    b.textContent = 'Summarizing…';
+    try { await send({ action: 'overview' }, group); await loadSession(group); } finally { b.disabled = false; b.textContent = 'Summarize now'; }
+  }));
   function acceptSession(next: Discussion | null) {
     if (session && (!next || session.revision > next.revision)) return;
     const changedClips = JSON.stringify(next?.clips ?? []) !== JSON.stringify(session?.clips ?? []);
     session = next;
     renderHead();
+    renderOverview();
     if (!session) { renderMarks(); renderAi(); renderReport(); return; }
     if (!dirty && !conflict) {
       if (transcript.value !== session.transcript) transcript.value = session.transcript;
@@ -1232,7 +1258,31 @@ export function initDiscussion() {
       h('div', 'dz-mem-row',
         h('label', 'dz-switch', absentBox, h('span', { text: 'Absent' })),
         h('label', 'dz-switch', explainBoxM, h('span', { text: `Could not explain AI code (−${fmtNum(policyOf(data?.config).explain ?? 2)})` })),
-        note));
+        note),
+      voiceRow());
+  }
+  /** speaker detection: on/off, a student's voice sample, the TA's own calibration */
+  function voiceRow() {
+    const auto = h('input', { type: 'checkbox', checked: session?.autoSpeaker !== false, disabled: !session, 'aria-label': 'Detect the student answering from their voice' }) as HTMLInputElement;
+    auto.addEventListener('change', () => run(async () => { await changeSession('auto-speaker', { on: auto.checked }); }));
+    const have = membersOf(group).filter((m) => voiced.includes(m)).length;
+    const sample = async (forMember: string) => {
+      const who = forMember ? nameOf(forMember) : 'you';
+      toast(`Recording a voice sample: ${forMember ? `ask ${who} to` : ''} speak normally for 5 seconds…`, 'info');
+      const input = await speechInput();
+      try {
+        const print = await sampleVoice(input.stream, 5);
+        if (!print) throw new Error('The sample was too quiet. Try again closer to the microphone.');
+        await send({ action: 'voice', print, ...(forMember ? { member: forMember } : {}) }, group);
+        toast(forMember ? `${who}'s voice saved.` : 'Your voice saved: your questions are now told apart from the answers.', 'ok');
+      } finally { input.close(); }
+      await loadSession(group);
+    };
+    return h('div', 'dz-mem-row dz-voice-row',
+      h('label', 'dz-switch', auto, h('span', { text: 'Detect who answers by voice' })),
+      h('span', { class: 'dz-hint', text: `Voice samples: ${have}/${membersOf(group).length} students${taVoiced ? ' · your voice ✓' : ''}. Students can record theirs on the student screen.` }),
+      h('button', { class: 'dz-link', type: 'button', text: `${voiced.includes(member) ? 'Re-record' : 'Record'} ${nameOf(member)}'s voice`, onclick: () => run(() => sample(member)) }),
+      h('button', { class: 'dz-link', type: 'button', text: taVoiced ? 'Re-record my voice' : 'Record my voice', title: 'So your questions are not mistaken for a student', onclick: () => run(() => sample('')) }));
   }
   async function flushMarks() {
     const pending = [...markTimers.keys()];
@@ -2165,8 +2215,10 @@ export function initDiscussion() {
     uploads++;
     audioQueue = audioQueue.then(async () => {
       let id: string;
+      let speaker: string | null = null;
       try {
-        ({ id } = await discussionRequest<{ id: string }>(`${groupURL(draft.group)}&audio=${draft.id}`, draft.blob));
+        const meta = await clipMeta(draft.blob);
+        ({ id, speaker = null } = await discussionRequest<{ id: string; speaker?: string | null }>(`${groupURL(draft.group)}&audio=${draft.id}${meta.query}`, draft.blob, meta.headers));
       } catch (error) {
         retries.push(draft);
         get('retry-audio').hidden = false;
@@ -2175,6 +2227,12 @@ export function initDiscussion() {
         return;
       }
       if (!root.isConnected) return;
+      // the voice says another student is answering: select them (individual components, detection on)
+      if (speaker && draft.group === group && session?.autoSpeaker !== false && speaker !== member && membersOf(group).includes(speaker)
+        && recordTarget >= 0 && isIndividual(recordTarget)) {
+        toast(`Voice: ${nameOf(speaker)} is answering. Selected.`, 'info');
+        await switchMember(speaker).catch(() => {});
+      }
       await loadSession(draft.group);
       if (data!.stt) {
         // at the speech provider's rate limit: wait and try again (the clip is already saved on the server)
@@ -2204,10 +2262,7 @@ export function initDiscussion() {
       if (parts.length) uploadAudio({ group: n, blob: new Blob(parts, { type: current.mimeType || parts[0].type }), language: lang, id: crypto.randomUUID(), target: clipTarget, kind: clipKind, member: clipMember, selected: clipSelected, pinned: clipPinned });
       if (recording) {
         try { segment(n, lang); } catch (error) { stopRecording(); report(error); }
-      } else {
-        stream?.getTracks().forEach((track) => track.stop());
-        stream = undefined;
-      }
+      } else closeMic();
     };
     current.onerror = () => { stopRecording(); toast('Recording stopped: the microphone returned an error.', 'error'); };
     current.start();
@@ -2237,7 +2292,7 @@ export function initDiscussion() {
     recognition?.stop();
     recognition = undefined;
     if (recorder && recorder.state !== 'inactive') recorder.stop();
-    else if (!recorder) { stream?.getTracks().forEach((track) => track.stop()); stream = undefined; }
+    else if (!recorder) closeMic();
     setRecordingUI(false);
     if (was) get('speech').textContent = data?.stt ? 'Stopped. The last clip is being transcribed.' : 'Stopped. Review the answers below.';
     renderMarks();
@@ -2287,7 +2342,8 @@ export function initDiscussion() {
     recordButton.disabled = true;
     try {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+        mic = await speechInput();
+        stream = mic.stream;
       } catch (error) {
         // say exactly why: the browser's own messages ("Permission denied") don't tell a marker what to do
         const name = (error as DOMException)?.name;

@@ -5,7 +5,7 @@ import { defaultSource, loadMarking, markGroups, prepared, staffList } from '@/l
 import { getFilesStore } from '@/lib/project-files/server';
 import { canonFor, itemGroups, loadCanon } from '@/lib/project-files/course-groups';
 import { json } from '@/lib/progress/server';
-import { isBreak, locationOf, setLocation, rescaleRubric, rescaleScore, rubricChangeAllowed, aiPolicyFrom, finalTotal, memberTotal, groupAverage, scopeOf, policyOf, canBook, ensureCapacity, setDayDate, LATE_REASONS, addSeries, addSlot, assign, assignTa, distribute, CHANGE_WINDOW_MS, defaultModule, DiscussionError, emptyConfig, fail, groupId, mergeTeams, moduleSlug, release, removeTeam, reportTiming, reserve, rubricFrom, sentimentFrom, studentId, voiceSummary, mergeLive, partOf, withPart, separateByStudent, routeClip, type ClipClass, type Criterion, type LiveEntry, type Config, type Discussion, type Score, type Sentiment, type Team, type VoiceMetrics } from '@/lib/discussion/core';
+import { isBreak, locationOf, setLocation, rescaleRubric, rescaleScore, rubricChangeAllowed, aiPolicyFrom, finalTotal, memberTotal, groupAverage, scopeOf, policyOf, canBook, ensureCapacity, setDayDate, LATE_REASONS, addSeries, addSlot, assign, assignTa, distribute, CHANGE_WINDOW_MS, defaultModule, DiscussionError, emptyConfig, fail, groupId, mergeTeams, moduleSlug, release, removeTeam, reportTiming, reserve, rubricFrom, sentimentFrom, studentId, voiceSummary, mergeLive, partOf, withPart, separateByStudent, routeClip, type ClipClass, type Criterion, type LiveEntry, type Part, type Config, type Discussion, type Score, type Sentiment, type Team, type VoiceMetrics } from '@/lib/discussion/core';
 import { advise, analysisAvailable, configFor, staffRoster, discussionKey, discussionRole, transcribe, transcriptionAvailable, type Store } from '@/lib/discussion/server';
 import { submissionCode } from '@/lib/discussion/evidence';
 import { appendLog, compactDay, diffSlots, editSlot, insertSlot, moveGroup, placeGroup, setBreak, shiftFrom, undoChange, unbook, type LogEntry, type RunStates, type ScheduleLog } from '@/lib/discussion/schedule';
@@ -19,6 +19,7 @@ import { blobToken } from '@/lib/project-files/server';
 type Presence = Record<string, { name: string; page: number; member: string; question: string; at: string }>;
 const PRESENCE_MS = 45_000;
 import { waitUntil } from '@vercel/functions';
+import { identify, learn, studentWindows, cleanPrints, cleanPrint, type Speaker, type Voices } from '../../lib/discussion/voices';
 
 export const prerender = false;
 const audioTypes = ['audio/webm', 'audio/ogg', 'audio/mp4'];
@@ -32,7 +33,51 @@ const lastQuestion = (answer: string) => answer.split('\n').reverse().find((l) =
 const afterQuestion = (answer: string) => { const lines = answer.split('\n'); let i = lines.length; while (i > 0 && !/^Q:/i.test(lines[i - 1].trim())) i--; return lines.slice(i).join('\n').trim().slice(-1500); };
 const text = (value: unknown, max: number) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 type Session = Discussion & { group: number };
-type Audio = { mime: string; base64: string };
+type Audio = { mime: string; base64: string; /** speech-to-noise ratio (dB) measured in the browser */ snr?: number; /** voiceprints of its 2-second windows */ prints?: number[][]; speaker?: Speaker | null };
+/** what the browser measured about a clip: mic level (query snr) and voiceprints (header x-voiceprints) */
+function clipMeta(request: Request, url: URL) {
+  const n = Number(url.searchParams.get('snr'));
+  const snr = url.searchParams.has('snr') && Number.isFinite(n) ? Math.max(-10, Math.min(60, n)) : undefined;
+  let prints: number[][] = [];
+  try { prints = cleanPrints(JSON.parse(request.headers.get('x-voiceprints') ?? '[]')); } catch { /* none */ }
+  return { snr, prints };
+}
+/** a group's voice profiles plus the module's TA calibrations */
+async function voicesOf(store: Store, key: string, group: number): Promise<Voices> {
+  const [g, t] = await Promise.all([store.getGroupData<Voices>(`${key}:voices:${group}`), store.getGroupData<Voices>(`${key}:voices:tas`)]);
+  return { members: g?.members ?? {}, tas: t?.tas ?? {} };
+}
+async function teachVoice(store: Store, key: string, group: number, member: string, prints: number[][], enrol = false) {
+  if (!prints.length || !member) return;
+  await store.updateGroupData<Voices>(`${key}:voices:${group}`, (v) => {
+    const cur = (v as Voices | null) ?? {};
+    const old = cur.members?.[member];
+    const next = learn(old, prints);
+    if (!next) return cur;
+    // a deliberate sample counts as several clips so passing clips don't pull it away
+    if (enrol) next.n = Math.max(next.n, 6);
+    return { ...cur, members: { ...cur.members, [member]: next } };
+  });
+}
+const OVERVIEW_TASK = 'You summarise an oral project discussion between a TA and a student group (Egyptian Arabic mixed with English technical terms) from the transcripts of each marking component. Return JSON {bullets:[...]}: 5 to 12 short bullet points in English, in the order things were discussed: what was asked, what each student showed or explained (name them when the transcript says who), strong points, gaps, things they could not explain. No marks, no filler; skip side talk.';
+async function writeOverview(store: Store, sessionKey: string, rubric: Criterion[], names: Record<string, string> = {}) {
+  const s = await store.getGroupData<Session>(sessionKey);
+  if (!s || !analysisAvailable()) return null;
+  const text = (p?: Part) => (p?.clean?.text || p?.answer || '').slice(-1800);
+  const components = rubric.map((c, i) => ({
+    component: `${i + 1}. ${c.label}`,
+    ...(text(s.parts?.[i]) ? { transcript: text(s.parts?.[i]) } : {}),
+    students: Object.entries(s.memberParts ?? {}).filter(([, p]) => text(p?.[i])).map(([m, p]) => ({ student: names[m] || m, transcript: text(p[i]) })),
+  })).filter((c) => c.transcript || c.students.length);
+  if (!components.length) return null;
+  const r = await advise(OVERVIEW_TASK, { components }, { maxTokens: 1500, timeoutMs: 30000, small: true });
+  const bullets = Array.isArray(r?.bullets) ? (r!.bullets as unknown[]).filter((b): b is string => typeof b === 'string' && b.trim().length > 0).map((b) => b.trim().slice(0, 400)).slice(0, 14) : [];
+  if (!bullets.length) return null;
+  const overview = { bullets, at: new Date().toISOString() };
+  await store.updateGroupData<Session>(sessionKey, (v) => ({ ...(v as Session), overview, revision: (v as Session).revision + 1 }));
+  return overview;
+}
+const OVERVIEW_EVERY_MS = 90_000;
 
 async function sourceGroups(store: Store, module: string, source: string) {
   const files = await store.list();
@@ -197,6 +242,7 @@ async function classifyClip(text: string, route: Route, target: number, question
 
 async function transcribeInto(store: Store, sessionKey: string, id: string, language: string, source: 'ta' | 'student', index?: number, kind?: 'q' | 'a', member?: string, route?: Route) {
   const audio = await store.getGroupData<Audio & { transcript?: string; voice?: VoiceMetrics | null }>(`${sessionKey}:audio:${id}`);
+  const heard = audio?.speaker?.member;
   if (!audio) return fail('Recording not found.', 404);
   if (audio.transcript !== undefined) return { transcript: audio.transcript, voice: audio.voice ?? null, merged: false, offTopic: false, routed: index ?? null };
   const { text: transcript, voice } = await transcribe(Uint8Array.from(Buffer.from(audio.base64, 'base64')), audio.mime, language);
@@ -219,7 +265,8 @@ async function transcribeInto(store: Store, sessionKey: string, id: string, lang
     offTopic = routed === null;
     if (routed !== null) {
       index = routed;
-      member = scopeOf(route.rubric[routed]) === 'individual' ? route.asked : undefined;
+      // individual components: the student whose voice it is, when detection decided; else the one selected
+      member = scopeOf(route.rubric[routed]) === 'individual' ? (heard || route.asked) : undefined;
     }
   }
   let merged = false;
@@ -239,7 +286,7 @@ async function transcribeInto(store: Store, sessionKey: string, id: string, lang
       next.live = [...(s.live ?? []).filter((e) => e.clip !== id), { clip: id, index: target, offTopic: true, source, start: Date.parse(clip!.at) - (voice?.duration || 20) * 1000, end: Date.parse(clip!.at), text: transcript, clarity: voice ? clarityOfVoice(voice) : null, words: 0, used: false }].slice(-800);
       return next;
     }
-    const entry: LiveEntry = { clip: id, index: target, ...(who ? { member: who } : {}), source, start: end - seconds * 1000, end, text: transcript, clarity: voice ? clarityOfVoice(voice) : null, words: transcript.split(/\s+/).filter(Boolean).length, used: false };
+    const entry: LiveEntry = { clip: id, index: target, ...(who ? { member: who } : {}), ...(typeof audio.snr === 'number' ? { snr: audio.snr } : {}), source, start: end - seconds * 1000, end, text: transcript, clarity: voice ? clarityOfVoice(voice) : null, words: transcript.split(/\s+/).filter(Boolean).length, used: false };
     const result = mergeLive(old?.answer ?? '', s.live ?? [], entry);
     merged = result.used;
     next.live = result.live;
@@ -247,8 +294,24 @@ async function transcribeInto(store: Store, sessionKey: string, id: string, lang
     Object.assign(next, withPart(s, target, who, { ...old, answer: result.answer, comment: old?.comment ?? '', by: old?.by ?? (source === 'student' ? 'Students’ screen' : ''), at: new Date().toISOString(), ...(pv ? { voice: pv } : old?.voice ? { voice: old.voice } : {}) }));
     return next;
   });
-  // the cleaned transcript follows the live one, at most every 45 s per component (one AI call)
+  // the cleaned transcript follows the live one, at most every 2 minutes per component (one AI call)
   const after = await store.getGroupData<Session>(sessionKey);
+  const sk = /^(discussion:v1:.+):group:(\d+)$/.exec(sessionKey);
+  // the student's voice profile learns from clips that are clearly theirs: detection agreed, or (no profile yet,
+  // the TA's voice known so their windows can be dropped) the student the TA selected
+  const owner = after?.clips.find((c) => c.id === id)?.member;
+  if (sk && owner && audio.prints?.length && route) {
+    const voices = await voicesOf(store, sk[1], Number(sk[2]));
+    const own = voices.members?.[owner];
+    if (heard === owner || ((!own || own.n < 3) && Object.keys(voices.tas ?? {}).length)) {
+      await teachVoice(store, sk[1], Number(sk[2]), owner, studentWindows(audio.prints, voices).slice(0, 6)).catch(() => {});
+    }
+  }
+  // the general summary follows too, at most every 90 s
+  if (merged && route && (!after?.overview || Date.now() - Date.parse(after.overview.at) > OVERVIEW_EVERY_MS) && sk) {
+    const mod = /^discussion:v1:(.+)$/.exec(sk[1])?.[1] ?? '';
+    waitUntil(memberNames(store, mod).then((names) => writeOverview(store, sessionKey, route.rubric, names)).then((o) => (o && mod ? pulse(store, mod, Number(sk[2])) : undefined)).catch((e) => console.warn('[discussion] overview failed', e instanceof Error ? e.message : e)));
+  }
   const ti = index ?? after?.clips.find((c) => c.id === id)?.index;
   const who = after?.clips.find((c) => c.id === id)?.member || undefined;
   const part = ti !== undefined ? partOf(after, ti, who) : undefined;
@@ -312,12 +375,14 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
         const bytes = await readLimited(request, maxAudio);
         if (!bytes.length) return json({ skipped: true });
         const at = new Date().toISOString();
+        const meta = clipMeta(request, url);
+        const speaker = before.autoSpeaker !== false && meta.prints.length ? identify(meta.prints, await voicesOf(store, key, team.number), [team.leader, ...(team.members ?? [])].filter(Boolean)) : null;
         await store.updateGroupData<Session>(gKey, (value) => {
           const session = value as Session;
           if (session.clips.some((clip) => clip.id === clipId)) return session;
           if (session.clips.length >= 1200) return fail('This discussion has reached its recording limit.', 409);
-          return { ...session, clips: [...session.clips, { id: clipId, at, index: st.index, kind: 'a', source: 'student' }], revision: session.revision + 1 };
-        }, 8, { key: `${gKey}:audio:${clipId}`, data: { mime, base64: bytes.toString('base64') } satisfies Audio });
+          return { ...session, clips: [...session.clips, { id: clipId, at, index: st.index, kind: 'a', source: 'student', ...(meta.snr !== undefined ? { snr: meta.snr } : {}), ...(speaker ? { speaker: speaker.member } : {}) }], revision: session.revision + 1 };
+        }, 8, { key: `${gKey}:audio:${clipId}`, data: { mime, base64: bytes.toString('base64'), snr: meta.snr, prints: meta.prints, speaker } satisfies Audio });
         await pulse(store, module, team.number);
         if (!transcriptionAvailable()) return json({ id: clipId });
         const asked = scopeOf(config.rubric[st.index]) === 'individual' && st.member ? st.member : undefined;
@@ -334,6 +399,12 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
       const gKey = `${key}:group:${team.number}`;
       const stageKey = `${key}:stage:${team.number}`;
       if (request.method !== 'GET') {
+        if (body?.action === 'voice') {
+          const print = cleanPrint(body.print);
+          if (!print) return fail('The voice sample was too short or silent. Try again and speak for a few seconds.');
+          await teachVoice(store, key, team.number, id, [print], true);
+          return json({ ok: true });
+        }
         if (body?.action !== 'join') return fail('Unknown action.');
         const saved = await store.updateGroupData<StageData>(stageKey, (v) => {
           const cur = (v as StageData | null) ?? {};
@@ -414,7 +485,9 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
         const joined = Object.keys(stageData?.joined ?? {});
         const me = (a.user?.email ?? '').toLowerCase();
         const others = Object.entries(presence ?? {}).filter(([email, p]) => email !== me && Date.now() - Date.parse(p.at) < PRESENCE_MS).map(([email, p]) => ({ email, ...p }));
-        return json({ session: session && role !== 'admin' ? { ...session, clips: [] } : session, joined, presence: others });
+        const voices = await voicesOf(store, key, group);
+        return json({ session: session && role !== 'admin' ? { ...session, clips: [] } : session, joined, presence: others,
+          voiced: Object.keys(voices.members ?? {}), taVoiced: Boolean(me && voices.tas?.[me]) });
       }
       const sessions = await store.listGroupData<Pick<Session, 'group' | 'status' | 'by' | 'at' | 'scores' | 'startedAt' | 'endedAt' | 'plannedMinutes' | 'lateReason' | 'aiShare' | 'explainPenalty' | 'memberScores' | 'memberAi' | 'absent'>>(
         config.teams.map((t) => `${key}:group:${t.number}`), ['group', 'status', 'by', 'at', 'scores', 'startedAt', 'endedAt', 'plannedMinutes', 'lateReason', 'aiShare', 'explainPenalty', 'memberScores', 'memberAi', 'absent'],
@@ -463,13 +536,16 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
       const bytes = await readLimited(request, maxAudio);
       if (!bytes.length) return fail('The recording is empty.');
       const at = new Date().toISOString();
+      const meta = clipMeta(request, url);
+      const team = config.teams.find((t) => t.number === group);
+      const speaker = before.autoSpeaker !== false && meta.prints.length && team ? identify(meta.prints, await voicesOf(store, key, group), [team.leader, ...(team.members ?? [])].filter(Boolean)) : null;
       await store.updateGroupData<Session>(sessionKey, (value) => {
         const session = value as Session;
         if (session.clips.some((clip) => clip.id === id)) return session;
         if (session.clips.length >= 1200) return fail('This discussion has reached its recording limit (about 3 hours).', 409);
-        return { ...session, clips: [...session.clips, { id, at }], revision: session.revision + 1 };
-      }, 8, { key: `${sessionKey}:audio:${id}`, data: { mime, base64: bytes.toString('base64') } satisfies Audio });
-      return json({ id });
+        return { ...session, clips: [...session.clips, { id, at, ...(meta.snr !== undefined ? { snr: meta.snr } : {}), ...(speaker ? { speaker: speaker.member } : {}) }], revision: session.revision + 1 };
+      }, 8, { key: `${sessionKey}:audio:${id}`, data: { mime, base64: bytes.toString('base64'), snr: meta.snr, prints: meta.prints, speaker } satisfies Audio });
+      return json({ id, speaker: speaker?.member ?? null });
     }
 
     const body = await smallJson(request);
@@ -669,6 +745,37 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
     }
 
     if (!known) return fail('Unknown group.', 404);
+    if (action === 'voice') {
+      // a voice sample: the TA's own calibration, or a student's recorded on the TA laptop
+      const print = cleanPrint(body.print);
+      if (!print) return fail('The voice sample was too short or silent. Try again and speak for a few seconds.');
+      const who = text(body.member, 21).toUpperCase();
+      if (who) {
+        const team = config.teams.find((t) => t.number === group);
+        if (!team || ![team.leader, ...(team.members ?? [])].includes(who)) return fail('Unknown student.', 404);
+        await teachVoice(store, key, group, who, [print], true);
+        return json({ ok: true });
+      }
+      const email = (a.user?.email ?? '').toLowerCase();
+      if (!email) return fail('Sign in again to save your voice.', 401);
+      await store.updateGroupData<Voices>(`${key}:voices:tas`, (v) => {
+        const cur = (v as Voices | null) ?? {};
+        const next = learn(cur.tas?.[email], [print])!;
+        next.n = Math.max(next.n, 6);
+        return { ...cur, tas: { ...cur.tas, [email]: next } };
+      });
+      return json({ ok: true });
+    }
+    if (action === 'auto-speaker') {
+      const on = body.on === true;
+      await store.updateGroupData<Session>(sessionKey, (v) => v ? { ...(v as Session), autoSpeaker: on, revision: (v as Session).revision + 1 } : v as Session);
+      return json({ on });
+    }
+    if (action === 'overview') {
+      const o = await writeOverview(store, sessionKey, config.rubric, await memberNames(store, module));
+      if (!o) return fail('Nothing to summarise yet, or the assistant is busy. Try again in a moment.', 503);
+      return json({ overview: o });
+    }
     if (action === 'presence') {
       const email = (a.user?.email ?? '').toLowerCase();
       if (!email) return json({ ok: true });

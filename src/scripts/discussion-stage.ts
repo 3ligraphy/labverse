@@ -1,4 +1,6 @@
 import { discussionRequest } from './discussion-booking';
+import { speechInput, type SpeechInput } from './voice-chain';
+import { clipMeta, sampleVoice } from './voiceprint';
 
 type Member = { id: string; name: string; joined: boolean; absent: boolean };
 type StageState = {
@@ -192,6 +194,7 @@ export function initStage() {
   /* ------------------------------------------------ the students' microphone */
   // records the answer at the same time as the TA's laptop; the server keeps the better transcription of each moment
   let micStream: MediaStream | undefined;
+  let micInput: SpeechInput | undefined;
   let micRec: MediaRecorder | undefined;
   let micTimer: number | undefined;
   let micWanted = false;
@@ -205,7 +208,9 @@ export function initStage() {
   async function enableMic() {
     if (micStream) { micWanted = false; stopMic(); renderMic(); return; }
     try {
-      micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      // voice isolation, speech band and compressor: the student speaking stands out over the room
+      micInput = await speechInput();
+      micStream = micInput.stream;
       micWanted = true;
       syncMic();
     } catch (e) {
@@ -219,7 +224,8 @@ export function initStage() {
     window.clearTimeout(micTimer);
     if (micRec && micRec.state !== 'inactive') micRec.stop();
     micRec = undefined;
-    micStream?.getTracks().forEach((t) => t.stop());
+    micInput?.close();
+    micInput = undefined;
     micStream = undefined;
   }
   /** records while the TA records an answer; idle otherwise */
@@ -247,7 +253,8 @@ export function initStage() {
   }
   function upload(blob: Blob) {
     const forId = id;
-    uploadChain = uploadChain.then(() => discussionRequest(`${endpoint}&id=${encodeURIComponent(forId)}&audio=${crypto.randomUUID()}&language=ar`, blob))
+    // with its mic level (the server prefers the laptop nearer the speaker) and voiceprints (who is speaking)
+    uploadChain = uploadChain.then(() => clipMeta(blob)).then((meta) => discussionRequest(`${endpoint}&id=${encodeURIComponent(forId)}&audio=${crypto.randomUUID()}&language=ar${meta.query}`, blob, meta.headers))
       .then(() => { if (forId === id) void load(); }).catch(() => { /* the TA laptop's recording still covers this moment */ });
   }
   function renderMic() {
@@ -259,6 +266,34 @@ export function initStage() {
     micButton.textContent = !micStream ? '🎙 Turn on this laptop’s microphone' : micRec ? '● Recording on this laptop · tap to turn off' : '🎙 Microphone on · records when the TA records';
   }
 
+  /** a 5-second voice sample, so the TA's laptop can tell who is answering */
+  const voiceKey = 'discussion-voice-sampled';
+  const sampled = () => new Set<string>(JSON.parse(sessionStorage.getItem(voiceKey) ?? '[]'));
+  function voiceButton(member: string) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'st-btn st-btn-voice';
+    const done = sampled().has(member);
+    b.textContent = done ? 'Voice saved ✓' : '🎤 Record voice sample';
+    b.title = 'Speak normally for 5 seconds (say your name and what you built). It lets the TA see who is answering.';
+    b.addEventListener('click', async () => {
+      b.disabled = true;
+      b.textContent = '● Speak now… 5 s';
+      const input = await speechInput().catch(() => null);
+      try {
+        if (!input) throw new Error('The microphone is blocked.');
+        const print = await sampleVoice(input.stream, 5);
+        if (!print) throw new Error('Too quiet: try again closer to the laptop.');
+        await discussionRequest(endpoint, { action: 'voice', id: member, print });
+        sessionStorage.setItem(voiceKey, JSON.stringify([...sampled(), member]));
+        b.textContent = 'Voice saved ✓';
+      } catch (e) {
+        b.textContent = 'Try the voice sample again';
+        b.title = (e as Error).message;
+      } finally { input?.close(); b.disabled = false; }
+    });
+    return b;
+  }
   async function join(member: string, button: HTMLButtonElement) {
     button.disabled = true;
     button.textContent = 'Joining…';
@@ -310,6 +345,7 @@ export function initStage() {
         tag.className = 'st-tag st-tag-ok';
         tag.textContent = asked(m) ? (s.stage?.scope === 'group' ? 'Group question' : 'Your turn') : 'Joined';
         li.append(tag);
+        if (!readOnly() && s.status !== 'finished' && navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined') li.append(voiceButton(m.id));
       } else if (s.status !== 'finished' && !readOnly()) {
         const b = document.createElement('button');
         b.type = 'button';

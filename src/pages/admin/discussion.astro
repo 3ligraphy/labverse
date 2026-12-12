@@ -198,7 +198,11 @@ const asHref = (ta: string | null) => `/admin/discussion?module=${encodeURICompo
                   <div class="dz-members" data-members hidden></div>
                   <ol class="dz-parts" data-marks></ol>
                   <details class="dz-general" data-general>
-                    <summary><span>General transcript and observations</span><span class="dz-save" data-notes-state></span></summary>
+                    <summary><span>Discussion summary and observations</span><span class="dz-save" data-notes-state></span></summary>
+                  <div class="dz-field dz-overview">
+                    <div class="dz-sub"><h4>Summary of the whole discussion</h4><span class="dz-hint" data-overview-at></span><button type="button" class="dz-link" data-overview-now>Summarize now</button></div>
+                    <ul class="dz-overview-list" data-overview aria-live="polite"></ul>
+                  </div>
                   <div class="dz-field">
                     <div class="dz-sub"><label for="dz-transcript">Student answers</label></div>
                     <textarea id="dz-transcript" class="input" data-transcript maxlength="24000" rows="9" placeholder="The live transcript is written here. You can also type or correct answers."></textarea>

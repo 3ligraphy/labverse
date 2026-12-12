@@ -1323,3 +1323,10 @@
 .dz-mic-here[data-on] i { opacity: 1; }
 .dz-mic-here[data-on='pinned'] i, .dz-mic-here[data-on='follow'] i { animation: dz-ask-pulse 1.2s ease-in-out infinite; }
 .dz-mic-here:disabled { opacity: .45; }
+
+/* the discussion summary (general section) and speaker detection */
+.dz-overview .dz-sub { gap: .5rem; align-items: baseline; }
+.dz-overview h4 { margin: 0; font-size: .9rem; }
+.dz-overview-list { margin: .25rem 0 0; padding-left: 1.2rem; display: grid; gap: .3rem; line-height: 1.45; }
+.dz-overview-list .dz-hint { list-style: none; margin-left: -1.2rem; }
+.dz-voice-row { flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
