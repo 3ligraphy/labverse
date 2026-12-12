@@ -462,3 +462,17 @@ test('tape audio: noise reduced, speech kept, long silences cut', async () => {
   const t = trimSilence(d);
   assert.ok(t.length < x.length * 0.6 && t.length > RATE * 2, `silence cut: ${t.length / RATE}s`);
 });
+
+test('noise remover: strong removes more than normal, off leaves the audio alone', async () => {
+  const { denoise, RATE } = audioInternals;
+  let seed = 3;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  const x = new Float32Array(RATE * 6);
+  for (let i = 0; i < x.length; i++) { const t = i / RATE; x[i] = (t % 3 < 1 ? 0.3 * Math.sin(2 * Math.PI * 300 * t) : 0) + 0.02 * rnd(); }
+  const rms = (a: Float32Array) => Math.sqrt(a.subarray(RATE * 1.5, RATE * 2.5).reduce((s, v) => s + v * v, 0) / RATE);
+  const off = await denoise(x, 'off');
+  const normal = await denoise(x, 'normal');
+  const strong = await denoise(x, 'strong');
+  assert.equal(off, x);
+  assert.ok(rms(strong) < rms(normal) && rms(normal) < rms(x));
+});

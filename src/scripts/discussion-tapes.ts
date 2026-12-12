@@ -59,7 +59,7 @@ function fetchClip(url: string, id: string) {
 
 const yieldUI = () => new Promise((r) => setTimeout(r, 0));
 /** for tests */
-export const audioInternals = { denoise: (x: Float32Array) => denoise(x), trimSilence: (x: Float32Array) => trimSilence(x), RATE };
+export const audioInternals = { denoise: (x: Float32Array, level: NoiseLevel = 'normal') => denoise(x, level), trimSilence: (x: Float32Array) => trimSilence(x), RATE };
 
 /* radix-2 FFT, in place */
 function fft(re: Float32Array, im: Float32Array, inverse = false) {
@@ -86,38 +86,63 @@ function fft(re: Float32Array, im: Float32Array, inverse = false) {
   if (inverse) for (let i = 0; i < n; i++) { re[i] /= n; im[i] /= n; }
 }
 
+export type NoiseLevel = 'off' | 'normal' | 'strong';
+const NOISE: Record<Exclude<NoiseLevel, 'off'>, { over: number; floor: number }> = { normal: { over: 1.8, floor: 0.1 }, strong: { over: 2.8, floor: 0.04 } };
+
 /**
- * Noise reduction: learns the room's noise spectrum from the quietest 10% of frames and subtracts it from every
- * frame (spectral subtraction with a floor, so speech does not sound watery), overlap-added with a Hann window.
+ * Background noise remover: spectral subtraction with a noise profile that follows the room. Every ~4 s block
+ * gets the noise spectrum of the quietest 15% of frames within ±8 s (fans, hum, chatter in the room), which is
+ * subtracted from each frame with a floor so speech does not sound watery; overlap-added with a Hann window.
  */
-async function denoise(x: Float32Array): Promise<Float32Array> {
+async function denoise(x: Float32Array, level: NoiseLevel = 'normal'): Promise<Float32Array> {
   const N = 1024, H = N / 4;
-  if (x.length < N * 4) return x;
+  if (level === 'off' || x.length < N * 4) return x;
+  const { over, floor } = NOISE[level];
   const win = new Float32Array(N).map((_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N));
   const frames = Math.floor((x.length - N) / H) + 1;
-  // pass 1: frame energies and spectra magnitudes of the quietest frames
-  const energy = new Float32Array(frames);
-  for (let f = 0; f < frames; f++) { let e = 0; for (let i = 0; i < N; i++) { const v = x[f * H + i]; e += v * v; } energy[f] = e; }
-  const quiet = [...energy.keys()].sort((a, b) => energy[a] - energy[b]).slice(0, Math.max(8, Math.floor(frames * 0.1)));
-  const noise = new Float32Array(N / 2 + 1);
   const re = new Float32Array(N), im = new Float32Array(N);
-  for (const f of quiet) {
-    for (let i = 0; i < N; i++) { re[i] = x[f * H + i] * win[i]; im[i] = 0; }
-    fft(re, im);
-    for (let k = 0; k <= N / 2; k++) noise[k] += Math.hypot(re[k], im[k]) / quiet.length;
-  }
-  // pass 2: subtract
-  const out = new Float32Array(x.length);
-  const norm = new Float32Array(x.length);
+  // magnitudes of every frame (kept: one pass of FFTs)
+  const mags: Float32Array[] = new Array(frames);
+  const energy = new Float32Array(frames);
   for (let f = 0; f < frames; f++) {
     for (let i = 0; i < N; i++) { re[i] = x[f * H + i] * win[i]; im[i] = 0; }
     fft(re, im);
+    const m = new Float32Array(N / 2 + 1);
+    let e = 0;
+    for (let k = 0; k <= N / 2; k++) { m[k] = Math.hypot(re[k], im[k]); e += m[k] * m[k]; }
+    mags[f] = m; energy[f] = e;
+    if (f % 500 === 0) await yieldUI();
+  }
+  // a noise profile per block from the quiet frames around it
+  const per = Math.max(1, Math.round((4 * RATE) / H));
+  const reach = Math.round((8 * RATE) / H);
+  const profiles: Float32Array[] = [];
+  for (let b = 0; b * per < frames; b++) {
+    const lo = Math.max(0, b * per - reach), hi = Math.min(frames, (b + 1) * per + reach);
+    const idx = [];
+    for (let f = lo; f < hi; f++) idx.push(f);
+    idx.sort((a, c) => energy[a] - energy[c]);
+    const quiet = idx.slice(0, Math.max(4, Math.floor(idx.length * 0.15)));
+    const prof = new Float32Array(N / 2 + 1);
+    for (const f of quiet) for (let k = 0; k <= N / 2; k++) prof[k] += mags[f][k] / quiet.length;
+    profiles.push(prof);
+  }
+  const out = new Float32Array(x.length);
+  const norm = new Float32Array(x.length);
+  let prevG = new Float32Array(N / 2 + 1).fill(1);
+  for (let f = 0; f < frames; f++) {
+    for (let i = 0; i < N; i++) { re[i] = x[f * H + i] * win[i]; im[i] = 0; }
+    fft(re, im);
+    const noise = profiles[Math.min(profiles.length - 1, Math.floor(f / per))];
+    const g = new Float32Array(N / 2 + 1);
     for (let k = 0; k <= N / 2; k++) {
-      const mag = Math.hypot(re[k], im[k]);
-      const g = mag > 0 ? Math.max(0.1, (mag - 1.8 * noise[k]) / mag) : 0;
-      re[k] *= g; im[k] *= g;
+      const mag = mags[f][k];
+      const raw = mag > 0 ? Math.max(floor, (mag - over * noise[k]) / mag) : 0;
+      g[k] = 0.6 * raw + 0.4 * prevG[k]; // smoothed over time: no "musical" chirps
+      re[k] *= g[k]; im[k] *= g[k];
       if (k > 0 && k < N / 2) { re[N - k] = re[k]; im[N - k] = -im[k]; }
     }
+    prevG = g;
     fft(re, im, true);
     for (let i = 0; i < N; i++) { out[f * H + i] += re[i] * win[i]; norm[f * H + i] += win[i] * win[i]; }
     if (f % 400 === 0) await yieldUI();
@@ -164,7 +189,7 @@ function trimSilence(x: Float32Array): Float32Array {
 }
 
 /** Stitches clips (in the order given) and enhances them: noise reduction, speech EQ, compression, silences cut, loudness evened. */
-async function enhance(buffers: AudioBuffer[]): Promise<AudioBuffer | null> {
+async function enhance(buffers: AudioBuffer[], level: NoiseLevel = 'normal'): Promise<AudioBuffer | null> {
   const parts = buffers.filter((b) => b.duration > 0.2);
   if (!parts.length) return null;
   // 1. stitch at 24 kHz mono
@@ -174,7 +199,7 @@ async function enhance(buffers: AudioBuffer[]): Promise<AudioBuffer | null> {
   for (const b of parts) { const src = mix.createBufferSource(); src.buffer = b; src.connect(mix.destination); src.start(at); at += b.duration; }
   let x = (await mix.startRendering()).getChannelData(0).slice();
   // 2. noise reduction
-  x = await denoise(x);
+  x = await denoise(x, level);
   await yieldUI();
   // 3. speech chain: rumble and hiss out, less boom, consonants lifted, two-stage compression
   const off = new OfflineAudioContext(1, x.length, RATE);
@@ -245,6 +270,8 @@ export function createTapes(d: Deps) {
   let playing: { stop: boolean; node?: AudioBufferSourceNode } | null = null;
   let current = 0; // the question playing (1-based), 0 when none
   let filter: Hotspot['kind'] | '' = '';
+  const levelKey = 'discussion-tapes-noise';
+  let level: NoiseLevel = (() => { try { const v = localStorage.getItem(levelKey); return v === 'off' || v === 'strong' ? v : 'normal'; } catch { return 'normal'; } })();
 
   const result = () => d.saved()?.result;
   const clipURL = (id: string) => `${d.groupURL(d.group())}&clip=${encodeURIComponent(id)}`;
@@ -254,10 +281,10 @@ export function createTapes(d: Deps) {
   function enhanced(ids: string[]) {
     const order = d.allClips();
     const sorted = [...new Set(ids)].sort((a, b) => order.indexOf(a) - order.indexOf(b));
-    const key = `${d.group()}:${sorted.join(',')}`;
+    const key = `${d.group()}:${level}:${sorted.join(',')}`;
     if (!memo.has(key)) {
       memo.set(key, Promise.all(sorted.map((id) => fetchClip(clipURL(id), id)))
-        .then((bufs) => enhance(bufs.filter((b): b is AudioBuffer => Boolean(b))))
+        .then((bufs) => enhance(bufs.filter((b): b is AudioBuffer => Boolean(b)), level))
         .catch(() => null));
       memo.get(key)!.then((b) => { if (!b) memo.delete(key); });
     }
@@ -361,6 +388,13 @@ export function createTapes(d: Deps) {
     } finally { busy = ''; render(); }
   }
 
+  function noiseControl() {
+    const sel = el('select', { class: 'input tp-noise-sel', 'aria-label': 'Background noise remover' },
+      ...(['off', 'normal', 'strong'] as NoiseLevel[]).map((v) => { const o = el('option', { value: v, text: v === 'off' ? 'Off' : v === 'normal' ? 'Normal' : 'Strong' }); if (v === level) o.selected = true; return o; })) as HTMLSelectElement;
+    sel.addEventListener('change', () => { level = sel.value as NoiseLevel; try { localStorage.setItem(levelKey, level); } catch { /* private mode */ } d.toast(`Background noise remover: ${sel.selectedOptions[0].text}. Applies to what you play or download next.`, 'info'); });
+    return el('label', { class: 'tp-noise', title: 'Removes room noise (fans, hum, chatter) from the tape, the answers and the podcast' }, el('span', { text: 'Noise remover' }), sel);
+  }
+
   function render() {
     const r = result();
     const saved = d.saved();
@@ -371,6 +405,7 @@ export function createTapes(d: Deps) {
         r ? el('button', { class: 'btn btn-sm', type: 'button', text: playing && !current ? '■ Stop' : playing ? '■ Stop podcast' : '▶ Play podcast', onclick: () => (playing ? stop() : d.run(() => podcast())) }) : null,
         r && d.isAdmin ? el('button', { class: 'btn btn-sm', type: 'button', disabled: Boolean(busy), text: busy === 'audio' ? 'Enhancing audio…' : '⤓ Enhanced audio (WAV)', title: 'Only the questions and answers, in order: noise reduced, silences cut, voices evened',
           onclick: () => d.run(() => downloadAudio(r.qa.some((q) => q.clips.length) ? r.qa.flatMap((q) => q.clips) : d.allClips(), `group-${d.group()}-discussion.wav`)) }) : null,
+        r && d.isAdmin ? noiseControl() : null,
         r ? el('button', { class: 'btn btn-sm', type: 'button', text: '⤓ Q&A (.md)', onclick: () => download(markdown(r), `group-${d.group()}-tapes.md`) }) : null));
     if (!r) { host().replaceChildren(head); return; }
 

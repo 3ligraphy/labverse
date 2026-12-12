@@ -1382,3 +1382,5 @@
 .tp-ans, .tp-assess { margin: 0; font-size: 13.5px; color: var(--text-2); }
 .tp-ans b, .tp-assess b { color: var(--text); }
 @media (max-width: 720px) { .tp-hots li { grid-template-columns: minmax(0, 1fr); } .tp-turns p { grid-template-columns: minmax(0, 1fr); } }
+.tp-noise { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); }
+.tp-noise-sel { height: 30px; padding: 0 8px; font-size: 12.5px; width: auto; }
