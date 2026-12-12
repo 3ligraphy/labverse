@@ -1330,3 +1330,7 @@
 .dz-overview-list { margin: .25rem 0 0; padding-left: 1.2rem; display: grid; gap: .3rem; line-height: 1.45; }
 .dz-overview-list .dz-hint { list-style: none; margin-left: -1.2rem; }
 .dz-voice-row { flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
+/* large AI window: content taller than the window squeezed the overflow-hidden cards (recommended grade,
+   communication & sentiment) to their zero minimum; rows keep their full height and the window scrolls */
+.dz-ai-zone[data-modal='true'] { grid-auto-rows: max-content; }
+.dz-senti-card, .dz-rec-grade { min-height: min-content; flex-shrink: 0; }
