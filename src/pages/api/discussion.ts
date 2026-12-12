@@ -5,7 +5,7 @@ import { defaultSource, loadMarking, markGroups, prepared, staffList } from '@/l
 import { getFilesStore } from '@/lib/project-files/server';
 import { canonFor, itemGroups, loadCanon } from '@/lib/project-files/course-groups';
 import { json } from '@/lib/progress/server';
-import { isBreak, locationOf, setLocation, rescaleRubric, rescaleScore, rubricChangeAllowed, aiPolicyFrom, finalTotal, memberTotal, groupAverage, scopeOf, policyOf, canBook, ensureCapacity, setDayDate, LATE_REASONS, addSeries, addSlot, assign, assignTa, distribute, CHANGE_WINDOW_MS, defaultModule, DiscussionError, emptyConfig, fail, groupId, mergeTeams, moduleSlug, release, removeTeam, reportTiming, reserve, rubricFrom, sentimentFrom, studentId, voiceSummary, mergeLive, type LiveEntry, type Config, type Discussion, type Score, type Sentiment, type Team, type VoiceMetrics } from '@/lib/discussion/core';
+import { isBreak, locationOf, setLocation, rescaleRubric, rescaleScore, rubricChangeAllowed, aiPolicyFrom, finalTotal, memberTotal, groupAverage, scopeOf, policyOf, canBook, ensureCapacity, setDayDate, LATE_REASONS, addSeries, addSlot, assign, assignTa, distribute, CHANGE_WINDOW_MS, defaultModule, DiscussionError, emptyConfig, fail, groupId, mergeTeams, moduleSlug, release, removeTeam, reportTiming, reserve, rubricFrom, sentimentFrom, studentId, voiceSummary, mergeLive, partOf, withPart, separateByStudent, type LiveEntry, type Config, type Discussion, type Score, type Sentiment, type Team, type VoiceMetrics } from '@/lib/discussion/core';
 import { advise, analysisAvailable, configFor, staffRoster, discussionKey, discussionRole, transcribe, transcriptionAvailable, type Store } from '@/lib/discussion/server';
 import { submissionCode } from '@/lib/discussion/evidence';
 import { appendLog, compactDay, diffSlots, editSlot, insertSlot, moveGroup, placeGroup, setBreak, shiftFrom, undoChange, unbook, type LogEntry, type RunStates, type ScheduleLog } from '@/lib/discussion/schedule';
@@ -155,9 +155,9 @@ const withRealMembers = (config: Config, names: Record<string, string>): Config 
 const CLEAN_TASK = 'Clean a raw speech-to-text transcript of ONE part of an oral project discussion between a TA and students (Egyptian Arabic mixed with English technical terms). Keep ONLY the exchange between the TA and the students about the project and the question asked: the TA\'s questions and the students\' answers. Remove background talk, other people\'s conversations, off-topic chatter, greetings, filler words, false starts, repeated phrases and recognition garbage. Fix obvious recognition errors of technical terms (write them in Latin letters). Do not translate: keep the students\' own words and language. Do not invent anything. Return JSON {clean, summary, removed}. clean: the cleaned exchange, one turn per line, each line starting with "TA: " or "Student: " (use "Q: " lines in the input as TA turns). summary: 2 or 3 sentences in English on what the students explained and how well. removed: how many off-topic or background passages you dropped (integer).';
 const CLEAN_EVERY_MS = 45_000;
 /** Cleans one component's transcript with the assistant and saves it on the part. */
-async function cleanPart(store: Store, sessionKey: string, index: number, label: string) {
+async function cleanPart(store: Store, sessionKey: string, index: number, label: string, member?: string) {
   const session = await store.getGroupData<Session>(sessionKey);
-  const raw = session?.parts?.[index]?.answer ?? '';
+  const raw = partOf(session, index, member)?.answer ?? '';
   if (!raw.trim() || !analysisAvailable()) return null;
   const result = await advise(CLEAN_TASK, { component: label, rawTranscript: raw.slice(-7000) }, { maxTokens: 2500, timeoutMs: 30000 });
   const clean = typeof result?.clean === 'string' ? result.clean.trim().slice(0, 8000) : '';
@@ -165,9 +165,9 @@ async function cleanPart(store: Store, sessionKey: string, index: number, label:
   const value = { text: clean, summary: typeof result?.summary === 'string' ? result.summary.slice(0, 800) : '', at: new Date().toISOString(), rawLen: raw.length, removed: Number.isInteger(result?.removed) ? result!.removed as number : undefined };
   await store.updateGroupData<Session>(sessionKey, (v) => {
     const s = v as Session;
-    const part = s.parts?.[index];
+    const part = partOf(s, index, member);
     if (!part) return s;
-    return { ...s, revision: s.revision + 1, parts: { ...s.parts, [index]: { ...part, clean: value } } };
+    return { ...s, revision: s.revision + 1, ...withPart(s, index, member, { ...part, clean: value }) };
   });
   return value;
 }
@@ -176,7 +176,7 @@ async function cleanPart(store: Store, sessionKey: string, index: number, label:
  * Transcribes a saved clip and merges it into its component's answer. The TA laptop and the students' screen record
  * at the same time; mergeLive keeps the better transcription where their clips overlap.
  */
-async function transcribeInto(store: Store, sessionKey: string, id: string, language: string, source: 'ta' | 'student', index?: number, kind?: 'q' | 'a') {
+async function transcribeInto(store: Store, sessionKey: string, id: string, language: string, source: 'ta' | 'student', index?: number, kind?: 'q' | 'a', member?: string) {
   const audio = await store.getGroupData<Audio & { transcript?: string; voice?: VoiceMetrics | null }>(`${sessionKey}:audio:${id}`);
   if (!audio) return fail('Recording not found.', 404);
   if (audio.transcript !== undefined) return { transcript: audio.transcript, voice: audio.voice ?? null, merged: false };
@@ -185,31 +185,34 @@ async function transcribeInto(store: Store, sessionKey: string, id: string, lang
   let merged = false;
   await store.updateGroupData<Session>(sessionKey, (value) => {
     const s = value as Session;
-    const clips = s.clips.map((c) => c.id === id ? { ...c, ...(index !== undefined ? { index } : {}), ...(kind ? { kind } : {}), ...(voice ? { voice } : {}), source } : c);
+    const clips = s.clips.map((c) => c.id === id ? { ...c, ...(index !== undefined ? { index } : {}), ...(kind ? { kind } : {}), ...(voice ? { voice } : {}), ...(member ? { member } : {}), source } : c);
     const next: Session = { ...s, clips, revision: s.revision + 1 };
     const clip = clips.find((c) => c.id === id);
     const target = clip?.index;
     if (target === undefined) return next;
-    const old = s.parts?.[target];
+    // individual components: the answer of the student being asked when the clip started
+    const who = clip?.member || undefined;
+    const old = partOf(s, target, who);
     const end = Date.parse(clip!.at);
     const seconds = voice?.duration || 20;
-    const entry: LiveEntry = { clip: id, index: target, source, start: end - seconds * 1000, end, text: transcript, clarity: voice ? clarityOfVoice(voice) : null, words: transcript.split(/\s+/).filter(Boolean).length, used: false };
+    const entry: LiveEntry = { clip: id, index: target, ...(who ? { member: who } : {}), source, start: end - seconds * 1000, end, text: transcript, clarity: voice ? clarityOfVoice(voice) : null, words: transcript.split(/\s+/).filter(Boolean).length, used: false };
     const result = mergeLive(old?.answer ?? '', s.live ?? [], entry);
     merged = result.used;
     next.live = result.live;
-    const pv = voiceSummary(clips.filter((c) => c.index === target));
-    next.parts = { ...s.parts, [target]: { answer: result.answer, comment: old?.comment ?? '', by: old?.by ?? (source === 'student' ? 'Students’ screen' : ''), at: new Date().toISOString(), ...(pv ? { voice: pv } : old?.voice ? { voice: old.voice } : {}) } };
+    const pv = voiceSummary(clips.filter((c) => c.index === target && (c.member || undefined) === who));
+    Object.assign(next, withPart(s, target, who, { ...old, answer: result.answer, comment: old?.comment ?? '', by: old?.by ?? (source === 'student' ? 'Students’ screen' : ''), at: new Date().toISOString(), ...(pv ? { voice: pv } : old?.voice ? { voice: old.voice } : {}) }));
     return next;
   });
   // the cleaned transcript follows the live one, at most every 45 s per component (one AI call)
   const after = await store.getGroupData<Session>(sessionKey);
   const ti = index ?? after?.clips.find((c) => c.id === id)?.index;
-  const part = ti !== undefined ? after?.parts?.[ti] : undefined;
+  const who = after?.clips.find((c) => c.id === id)?.member || undefined;
+  const part = ti !== undefined ? partOf(after, ti, who) : undefined;
   if (merged && ti !== undefined && part && (!part.clean || Date.now() - Date.parse(part.clean.at) > CLEAN_EVERY_MS)) {
     const m = /^discussion:v1:(.+):group:(\d+)$/.exec(sessionKey);
     const module = m?.[1] ?? '';
     const g = Number(m?.[2] ?? 0);
-    waitUntil(cleanPart(store, sessionKey, ti, `component ${ti + 1}`).then((c) => (c && module ? pulse(store, module, g) : undefined)).catch((e) => console.warn('[discussion] transcript clean failed', e instanceof Error ? e.message : e)));
+    waitUntil(cleanPart(store, sessionKey, ti, `component ${ti + 1}`, who).then((c) => (c && module ? pulse(store, module, g) : undefined)).catch((e) => console.warn('[discussion] transcript clean failed', e instanceof Error ? e.message : e)));
   }
   return { transcript, voice, merged };
 }
@@ -273,7 +276,8 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
         }, 8, { key: `${gKey}:audio:${clipId}`, data: { mime, base64: bytes.toString('base64') } satisfies Audio });
         await pulse(store, module, team.number);
         if (!transcriptionAvailable()) return json({ id: clipId });
-        const { merged } = await transcribeInto(store, gKey, clipId, (url.searchParams.get('language') ?? 'ar').slice(0, 2), 'student', st.index, 'a');
+        const asked = scopeOf(config.rubric[st.index]) === 'individual' && st.member ? st.member : undefined;
+        const { merged } = await transcribeInto(store, gKey, clipId, (url.searchParams.get('language') ?? 'ar').slice(0, 2), 'student', st.index, 'a', asked);
         await pulse(store, module, team.number);
         return json({ id: clipId, merged });
       }
@@ -299,7 +303,7 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
       const slot = config.slots.find((s) => s.group === team.number);
       const st = stageData?.stage;
       const c = st && session?.status === 'live' ? config.rubric[st.index] : undefined;
-      const part = c ? session?.parts?.[st!.index] : undefined;
+      const part = c ? partOf(session, st!.index, scopeOf(c) === 'individual' && st!.member ? st!.member : undefined) : undefined;
       const raw = part?.answer ?? '';
       // the cleaned exchange, then the speech that arrived after the last clean
       const answer = part?.clean?.text ? `${part.clean.text}\n${raw.slice(part.clean.rawLen)}`.trim() : raw;
@@ -673,11 +677,48 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
       if (gone) await del(gone.url, { token: blobToken() }).catch(() => {});
       return json({ ok: true });
     }
+    /** the student an individual component's answer belongs to (undefined for group components) */
+    const memberFor = (index: unknown) => {
+      const c = Number.isInteger(index) ? config.rubric[index as number] : undefined;
+      const m = text(body.member, 21).toUpperCase();
+      const ids = config.teams.find((t) => t.number === group)?.members ?? [];
+      return c && scopeOf(c) === 'individual' && m && ids.includes(m) ? m : undefined;
+    };
+    if (action === 'separate') {
+      // past transcripts recorded before answers were kept per student: split them by the marking order
+      if (role !== 'admin') return fail('Only a discussion admin can separate transcripts.', 403);
+      const individual = config.rubric.map((c, i) => (scopeOf(c) === 'individual' ? i : -1)).filter((i) => i >= 0);
+      const groups = body.all === true ? config.teams.map((t) => t.number) : [group];
+      let assigned = 0;
+      let sessions = 0;
+      for (const g of groups) {
+        const gKey = `${key}:group:${g}`;
+        const s = await store.getGroupData<Session>(gKey);
+        if (!s?.clips.some((c) => c.index !== undefined && individual.includes(c.index) && !c.member)) continue;
+        const ids = s.clips.filter((c) => c.index !== undefined && individual.includes(c.index) && !c.member).map((c) => c.id);
+        const audio = new Map<string, string>();
+        for (const id of ids) audio.set(id, (await store.getGroupData<{ transcript?: string }>(`${gKey}:audio:${id}`))?.transcript ?? '');
+        await store.updateGroupData<Session>(gKey, (v) => {
+          const cur = v as Session;
+          const r = separateByStudent(cur, individual, (id) => audio.get(id) ?? cur.live?.find((e) => e.clip === id && e.used)?.text ?? '');
+          if (!Object.keys(r.clipMember).length) return cur;
+          assigned += r.assigned;
+          sessions++;
+          const memberParts = { ...cur.memberParts };
+          for (const [m, byIndex] of Object.entries(r.memberParts)) memberParts[m] = { ...memberParts[m], ...byIndex };
+          return { ...cur, revision: cur.revision + 1, memberParts,
+            clips: cur.clips.map((c) => (r.clipMember[c.id] ? { ...c, member: r.clipMember[c.id] } : c)),
+            timeline: [...(cur.timeline ?? []), { at: new Date().toISOString(), by: a.by, event: 'transcripts separated', note: `${r.assigned} clip${r.assigned === 1 ? '' : 's'} given to the students marked` }].slice(-200) };
+        });
+        await pulse(store, module, g);
+      }
+      return json({ assigned, sessions, groups: groups.length });
+    }
     if (action === 'clean-part') {
       const index = body.index;
       if (!Number.isInteger(index) || !config.rubric[index]) return fail('Unknown marking component.');
       if (!analysisAvailable()) return fail('The assistant is not configured on this server.', 503);
-      const clean = await cleanPart(store, sessionKey, index, config.rubric[index].label);
+      const clean = await cleanPart(store, sessionKey, index, config.rubric[index].label, memberFor(index));
       if (!clean) return fail('There is no transcript to clean yet.');
       return json({ clean });
     }
@@ -690,7 +731,7 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
       // where the clip was recorded (a component's question or answer); clips into the general transcript carry no index
       const index = Number.isInteger(body.index) && config.rubric[body.index] ? body.index as number : undefined;
       const kind = body.kind === 'q' || body.kind === 'a' ? body.kind as 'q' | 'a' : undefined;
-      const { transcript, voice, merged } = await transcribeInto(store, sessionKey, id, text(body.language, 2), 'ta', index, kind);
+      const { transcript, voice, merged } = await transcribeInto(store, sessionKey, id, text(body.language, 2), 'ta', index, kind, memberFor(index));
       return json({ transcript, voice, merged, index: index ?? null });
     }
     const submissionEvidence = async () => {
@@ -762,6 +803,7 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
     // communication signals for the sentiment action and the full report: transcript per component + voice metrics
     const communication = (session: Session) => ({
       components: config.rubric.map((c, index) => ({ index, label: c.label, answer: session.parts?.[index]?.answer ?? '',
+        ...(scopeOf(c) === 'individual' ? { answersByStudent: Object.fromEntries(Object.entries(session.memberParts ?? {}).filter(([, p]) => p?.[index]?.answer).map(([m, p]) => [m, p[index].clean?.text || p[index].answer])) } : {}),
         voice: voiceSummary(session.clips.filter((clip) => clip.index === index)) ?? session.parts?.[index]?.voice ?? null })),
       generalTranscript: session.transcript,
       voiceOverall: voiceSummary(session.clips) ?? voiceSummary(Object.values(session.parts ?? {}).filter((p) => p.voice).map((p) => ({ voice: p.voice }))),
@@ -892,8 +934,10 @@ summary: an executive summary of 3 to 5 sentences (understanding, quality of the
       } else if (action === 'part') {
         const index = body.index;
         if (!Number.isInteger(index) || !config.rubric[index]) return fail('Unknown marking component.');
-        const old = current.parts?.[index];
-        const voice = voiceSummary(current.clips.filter((c) => c.index === index)) ?? old?.voice;
+        // individual components keep each student's own answer
+        const owner = memberFor(index);
+        const old = partOf(current, index, owner);
+        const voice = voiceSummary(current.clips.filter((c) => c.index === index && (c.member || undefined) === owner)) ?? old?.voice;
         // `base` is the saved answer the marker's edit started from: transcript text the server added since then
         // (from either microphone) is kept after the marker's text instead of being overwritten
         let answer = typeof body.answer === 'string' ? text(body.answer, 8000) : old?.answer ?? '';
@@ -902,9 +946,9 @@ summary: an executive summary of 3 to 5 sentences (understanding, quality of the
           const added = saved.slice(body.base.length).trim();
           if (added && !answer.includes(added)) answer = `${answer.trimEnd()} ${added}`.trim().slice(0, 8000);
         }
-        next.parts = { ...current.parts, [index]: {
+        Object.assign(next, withPart(current, index, owner, { ...old,
           answer,
-          comment: typeof body.comment === 'string' ? text(body.comment, 2000) : old?.comment ?? '', by, at, ...(voice ? { voice } : {}) } };
+          comment: typeof body.comment === 'string' ? text(body.comment, 2000) : old?.comment ?? '', by, at, ...(voice ? { voice } : {}) }));
       } else if (action === 'score') {
         const index = body.index;
         const criterion = Number.isInteger(index) ? config.rubric[index] : undefined;

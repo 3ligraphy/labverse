@@ -16,7 +16,7 @@ type Speech = {
   onresult: ((event: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
   onerror: (() => void) | null;
 };
-type AudioDraft = { group: number; blob: Blob; language: string; id: string; target: number; kind: 'q' | 'a' };
+type AudioDraft = { group: number; blob: Blob; language: string; id: string; target: number; kind: 'q' | 'a'; /** individual components: the student being asked */ member?: string };
 type Suggestion = { value: number | null; reasoning: string; evidence: string };
 type View = 'sessions' | 'schedule' | 'setup';
 type Phase = 'live' | 'waiting' | 'finished';
@@ -790,6 +790,7 @@ export function initDiscussion() {
   const partBase = new Map<number, string>();
   function partChanged(i: number) {
     if (!session) return;
+    if (!partDirty.has(i)) partOwner.set(i, ownerOf(i));
     partDirty.add(i);
     if (i === page) pushStage();
     const st = get('marks').querySelector(`[data-mark="${i}"] [data-part-state]`);
@@ -798,8 +799,22 @@ export function initDiscussion() {
     partTimers.set(i, window.setTimeout(() => run(() => savePart(i)), 1000));
     scheduleAuto();
   }
+  /** individual components: each student's own answer box */
+  const ownerOf = (i: number) => (isIndividual(i) ? member : '');
+  /** the saved answer a component row shows: the selected student's own, or (answers from before they were kept per
+   *  student) the shared one until anyone has their own answer there */
+  function shownPart(i: number) {
+    if (!isIndividual(i)) return session?.parts?.[i];
+    const own = session?.memberParts?.[member]?.[i];
+    if (own) return own;
+    const anyone = Object.values(session?.memberParts ?? {}).some((p) => p?.[i]);
+    return anyone ? undefined : session?.parts?.[i];
+  }
+  /** the student whose box was being edited (saved for them even if the marker switched student meanwhile) */
+  const partOwner = new Map<number, string>();
   async function savePart(i: number) {
     partTimers.delete(i);
+    const who = partOwner.get(i) ?? ownerOf(i);
     const row = get('marks').querySelector<HTMLElement>(`[data-mark="${i}"]`);
     if (!row || !session) return;
     const answer = row.querySelector<HTMLTextAreaElement>('[data-answer]')!.value;
@@ -808,9 +823,10 @@ export function initDiscussion() {
     st.textContent = 'Saving…';
     try {
       partDirty.delete(i);
-      await changeSession('part', { index: i, answer, comment, base: partBase.get(i) ?? null });
+      partOwner.delete(i);
+      await changeSession('part', { index: i, answer, comment, base: partBase.get(`${i}:${who}`) ?? null, ...(who ? { member: who } : {}) });
       st.textContent = 'Saved';
-    } catch (e) { partDirty.add(i); st.textContent = 'Not saved'; throw e; }
+    } catch (e) { partDirty.add(i); partOwner.set(i, who); st.textContent = 'Not saved'; throw e; }
   }
   async function flushParts() {
     for (const i of [...partDirty]) { window.clearTimeout(partTimers.get(i)); await savePart(i); }
@@ -858,7 +874,7 @@ export function initDiscussion() {
         num.dataset.previous = versionFor(i);
         paintRange(range);
       }
-      const part = session?.parts?.[i];
+      const part = shownPart(i);
       if (!partDirty.has(i)) {
         const a = row.querySelector<HTMLTextAreaElement>('[data-answer]')!;
         const c = row.querySelector<HTMLTextAreaElement>('[data-comment]')!;
@@ -872,7 +888,7 @@ export function initDiscussion() {
           if (focused) a.setSelectionRange(atEnd ? fresh.length : from, atEnd ? fresh.length : to);
           a.scrollTop = a.scrollHeight;
         }
-        partBase.set(i, fresh);
+        partBase.set(`${i}:${ownerOf(i)}`, fresh);
         // the assistant's cleaned version: only the TA–student exchange, with a summary
         const box = row.querySelector<HTMLElement>('[data-clean]')!;
         const cl = (part as { clean?: { text: string; summary: string; at: string; removed?: number } } | undefined)?.clean;
@@ -1204,7 +1220,15 @@ export function initDiscussion() {
         h('button', { class: 'dz-link dz-stage-link', type: 'button', title: stageURL, text: `Student screen · ${joined.filter((j) => ids.includes(j)).length}/${ids.length} joined`, onclick: () => {
           void navigator.clipboard?.writeText(stageURL).then(() => toast('Student screen link copied. Open it on the screen the group faces.', 'ok'), () => {});
           window.open(stageURL, '_blank', 'noopener');
-        } })),
+        } }),
+        // answers recorded before transcripts were kept per student: split them by the order the students were marked
+        isAdmin && session?.clips.some((c) => c.index !== undefined && isIndividual(c.index) && !c.member) ? h('button', { class: 'dz-link', type: 'button', text: 'Separate past transcripts by student',
+          title: 'Gives each recorded clip of an individual component to the student marked right after it (this group). Nothing is deleted.',
+          onclick: () => run(async () => {
+            const r = await send<{ assigned: number }>({ action: 'separate' }, group);
+            toast(r.assigned ? `${r.assigned} transcript clip${r.assigned === 1 ? '' : 's'} separated by student.` : 'Nothing to separate: no marked student matches the recorded clips.', r.assigned ? 'ok' : 'info');
+            await loadSession(group);
+          }) }) : null),
       h('div', 'dz-mem-row',
         h('label', 'dz-switch', absentBox, h('span', { text: 'Absent' })),
         h('label', 'dz-switch', explainBoxM, h('span', { text: `Could not explain AI code (−${fmtNum(policyOf(data?.config).explain ?? 2)})` })),
@@ -1221,6 +1245,9 @@ export function initDiscussion() {
   async function switchMember(id: string) {
     if (id === member || !membersOf(group).includes(id)) return;
     await flushMarks();
+    await flushParts();
+    // the clip being recorded belongs to the previous student: cut it so the next one is the new student's
+    if (recording && recorder && recorder.state !== 'inactive' && recordTarget >= 0 && isIndividual(recordTarget)) { window.clearTimeout(audioTimer); recorder.stop(); }
     // a pending note for the previous member is saved before switching
     const note = memberBox.querySelector<HTMLTextAreaElement>('[data-member-note]');
     if (note && note.dataset.member && (session?.memberNotes?.[note.dataset.member] ?? '') !== note.value) {
@@ -2107,9 +2134,9 @@ export function initDiscussion() {
       return li;
     }));
   }
-  async function transcribeClip(n: number, clip: string, lang: string, target = -1, kind: 'q' | 'a' = 'a') {
+  async function transcribeClip(n: number, clip: string, lang: string, target = -1, kind: 'q' | 'a' = 'a', who = '') {
     // the target travels with the clip so the server can keep its voice metrics on that component
-    const { transcript: answer } = await send<{ transcript: string }>({ action: 'transcribe', clip, language: lang.slice(0, 2), ...(target >= 0 ? { index: target, kind } : {}) }, n);
+    const { transcript: answer } = await send<{ transcript: string }>({ action: 'transcribe', clip, language: lang.slice(0, 2), ...(target >= 0 ? { index: target, kind, ...(who ? { member: who } : {}) } : {}) }, n);
     if (n !== group || !root.isConnected) return;
     // a component's answer is merged on the server (with the students' screen recording): just reload it
     if (target >= 0) await loadSession(n); else addAnswer(answer, target, kind);
@@ -2134,7 +2161,7 @@ export function initDiscussion() {
       if (data!.stt) {
         // at the speech provider's rate limit: wait and try again (the clip is already saved on the server)
         for (let attempt = 0; ; attempt++) {
-          try { await transcribeClip(draft.group, id, draft.language, draft.target, draft.kind); break; } catch (error) {
+          try { await transcribeClip(draft.group, id, draft.language, draft.target, draft.kind, draft.member); break; } catch (error) {
             if ((error as { status?: number })?.status !== 429 || attempt >= 3 || !root.isConnected) { report(error); break; }
             await new Promise((r) => setTimeout(r, 15000 * (attempt + 1)));
           }
@@ -2151,9 +2178,10 @@ export function initDiscussion() {
     // the clip belongs to the component it was recorded for, even if the mic moved while it was being cut
     const clipTarget = recordTarget;
     const clipKind = recordKind;
+    const clipMember = clipTarget >= 0 && isIndividual(clipTarget) ? member : '';
     current.onstop = () => {
       recorder = undefined;
-      if (parts.length) uploadAudio({ group: n, blob: new Blob(parts, { type: current.mimeType || parts[0].type }), language: lang, id: crypto.randomUUID(), target: clipTarget, kind: clipKind });
+      if (parts.length) uploadAudio({ group: n, blob: new Blob(parts, { type: current.mimeType || parts[0].type }), language: lang, id: crypto.randomUUID(), target: clipTarget, kind: clipKind, member: clipMember });
       if (recording) {
         try { segment(n, lang); } catch (error) { stopRecording(); report(error); }
       } else {
@@ -2290,6 +2318,17 @@ export function initDiscussion() {
   }
   // one record button: it records into the component that is open (and follows the page); the students' screen
   // records the same answer at the same time and the server keeps the better transcription
+  root.querySelector<HTMLButtonElement>('[data-separate-all]')?.addEventListener('click', (e) => run(async () => {
+    const b = e.currentTarget as HTMLButtonElement;
+    b.disabled = true;
+    try {
+      const first = data?.config.teams[0]?.number;
+      if (!first) return;
+      const r = await send<{ assigned: number; sessions: number }>({ action: 'separate', all: true }, first);
+      toast(r.assigned ? `${r.assigned} clip${r.assigned === 1 ? '' : 's'} separated by student in ${r.sessions} group${r.sessions === 1 ? '' : 's'}.` : 'Nothing to separate.', r.assigned ? 'ok' : 'info');
+      if (group) await loadSession(group);
+    } finally { b.disabled = false; }
+  }));
   recordButton.addEventListener('click', () => run(async () => { if (recording) stopRecording(); else await toggleRecording(rubric().length ? page : -1, 'a'); }));
   get('retry-audio').addEventListener('click', () => {
     for (const draft of retries.splice(0)) uploadAudio(draft);

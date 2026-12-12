@@ -371,3 +371,30 @@ test('mergeLive appends clips that do not overlap and never touches text the mar
   assert.equal(out.answer, edited);
   assert.equal(out.used, false);
 });
+
+/* ------------------------------------------------ transcripts per student */
+import { separateByStudent, partOf } from '../src/lib/discussion/core.ts';
+
+test('mergeLive never compares clips of different students', () => {
+  let r = mergeLive('', [], { ...clip('a', 'ta', 0, 20000, 'omar answer', 40), member: 'S1' });
+  const out = mergeLive('', r.live, { ...clip('b', 'student', 0, 20000, 'yahia answer much clearer', 95), member: 'S2' });
+  assert.equal(out.used, true);
+  assert.equal(out.answer, 'yahia answer much clearer');
+});
+
+test('separateByStudent gives each clip to the student marked next on that component', () => {
+  const t0 = Date.parse('2030-01-01T10:00:00Z');
+  const iso = (s: number) => new Date(t0 + s * 1000).toISOString();
+  const session = {
+    clips: [{ id: 'c1', at: iso(20), index: 2 }, { id: 'c2', at: iso(40), index: 2 }, { id: 'c3', at: iso(80), index: 2 }, { id: 'c4', at: iso(200), index: 2 }, { id: 'g', at: iso(30), index: 0 }],
+    memberScores: { S1: { 2: { value: 3, at: iso(50), by: 'TA' } }, S2: { 2: { value: 4, at: iso(100), by: 'TA' } } },
+    memberParts: {},
+  };
+  const text: Record<string, string> = { c1: 'one', c2: 'two', c3: 'three', c4: 'late', g: 'group' };
+  const r = separateByStudent(session as never, [2], (id) => text[id] ?? '');
+  assert.equal(r.memberParts.S1[2].answer, 'one two');
+  assert.equal(r.memberParts.S2[2].answer, 'three');
+  assert.deepEqual(r.clipMember, { c1: 'S1', c2: 'S1', c3: 'S2' });
+  assert.equal(r.assigned, 3);
+  assert.equal(partOf({ memberParts: r.memberParts }, 2, 'S2')?.answer, 'three');
+});

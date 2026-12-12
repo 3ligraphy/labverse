@@ -69,6 +69,8 @@ export type Discussion = {
   parts?: Record<number, Part>;
   /** live transcript pieces from both microphones (TA laptop and students' screen); see mergeLive */
   live?: LiveEntry[];
+  /** individual components: each student's own answer, transcript and comment (parts holds group components) */
+  memberParts?: Record<string, Record<number, Part>>;
   /** the generated AI report (the marker report is built from the marker's own data) */
   report?: AiReport;
   /** timing: first start, planned length, end, why it started late, and every event */
@@ -184,14 +186,14 @@ export type Part = { answer: string; comment: string; by: string; at: string; vo
    *  rawLen: how much of `answer` it covers (newer speech is shown after it until the next clean) */
   clean?: { text: string; summary: string; at: string; rawLen: number; removed?: number } };
 /** A recorded clip. `index`/`kind`: the component and side (question or answer) it was recorded into, when known. */
-export type Clip = { id: string; at: string; index?: number; kind?: 'q' | 'a'; voice?: VoiceMetrics; /** which microphone: the TA's laptop (default) or the students' screen */ source?: 'ta' | 'student' };
+export type Clip = { id: string; at: string; index?: number; kind?: 'q' | 'a'; voice?: VoiceMetrics; /** which microphone: the TA's laptop (default) or the students' screen */ source?: 'ta' | 'student'; /** individual components: the student being asked when the clip started */ member?: string };
 
 /**
  * One transcribed clip of a component's answer. Both laptops record the same conversation at the same time; where a
  * TA clip and a student clip overlap in time, only the better transcription (recognition certainty, then length) is
  * kept in the answer: `used` marks the pieces that are in it.
  */
-export type LiveEntry = { clip: string; index: number; source: 'ta' | 'student'; /** ms since epoch */ start: number; end: number; text: string; clarity: number | null; words: number; used: boolean };
+export type LiveEntry = { clip: string; index: number; /** individual components: whose answer */ member?: string; source: 'ta' | 'student'; /** ms since epoch */ start: number; end: number; text: string; clarity: number | null; words: number; used: boolean };
 
 /** Appends transcribed speech to an answer: a new line after a "Q:" line, otherwise it continues the last line. */
 export function appendAnswer(prev: string, text: string) {
@@ -214,7 +216,7 @@ const quality = (e: LiveEntry, words: number) => (e.clarity ?? 50) * 0.7 + (word
 export function mergeLive(answer: string, live: LiveEntry[], entry: LiveEntry): { answer: string; live: LiveEntry[]; used: boolean } {
   const list = live.filter((e) => e.clip !== entry.clip);
   if (!entry.text.trim()) return { answer, live: [...list, { ...entry, used: false }].slice(-800), used: false };
-  const rivals = list.filter((e) => e.used && e.index === entry.index && e.source !== entry.source
+  const rivals = list.filter((e) => e.used && e.index === entry.index && (e.member ?? '') === (entry.member ?? '') && e.source !== entry.source
     && overlap(e, entry) >= 0.5 * Math.min(e.end - e.start, entry.end - entry.start));
   if (!rivals.length) return { answer: appendAnswer(answer, entry.text), live: [...list, { ...entry, used: true }].slice(-800), used: true };
   const words = Math.max(entry.words, ...rivals.map((r) => r.words));
@@ -625,3 +627,54 @@ export function rescaleRubric(rubric: Criterion[], targets: Record<string, numbe
 }
 /** A saved mark moved onto a rescaled component: scaled, two decimals, never above the new maximum. */
 export const rescaleScore = (value: number, factor: number, max: number) => Math.min(max, Math.round(value * factor * 100) / 100);
+
+/** The answer a component shows: the student's own for individual components, the group's otherwise. */
+export function partOf(s: Pick<Discussion, 'parts' | 'memberParts'> | null | undefined, index: number, member?: string): Part | undefined {
+  if (member) return s?.memberParts?.[member]?.[index];
+  return s?.parts?.[index];
+}
+
+/** Returns the session fields with one part replaced (a student's own for individual components). */
+export function withPart<T extends Pick<Discussion, 'parts' | 'memberParts'>>(s: T, index: number, member: string | undefined, part: Part): Pick<Discussion, 'parts' | 'memberParts'> {
+  if (member) return { parts: s.parts, memberParts: { ...s.memberParts, [member]: { ...s.memberParts?.[member], [index]: part } } };
+  return { parts: { ...s.parts, [index]: part }, memberParts: s.memberParts };
+}
+
+/**
+ * Separates transcripts recorded before answers were kept per student. On an individual component the TA marks
+ * one student after the other, and each mark is timestamped: a clip recorded after the previous student's mark
+ * and up to a student's own mark is that student's answer. Clips after the last mark stay with the group answer.
+ * Returns each student's rebuilt answer per component and the student of every assigned clip; nothing is removed.
+ */
+export function separateByStudent(
+  session: Pick<Discussion, 'clips' | 'memberScores' | 'memberParts'>,
+  individual: number[],
+  transcriptOf: (clipId: string) => string,
+): { memberParts: Record<string, Record<number, Part>>; clipMember: Record<string, string>; assigned: number } {
+  const memberParts: Record<string, Record<number, Part>> = {};
+  const clipMember: Record<string, string> = {};
+  let assigned = 0;
+  for (const index of individual) {
+    const marks = Object.entries(session.memberScores ?? {})
+      .map(([m, scores]) => ({ m, at: Date.parse(scores?.[index]?.at ?? '') }))
+      .filter((x) => Number.isFinite(x.at))
+      .sort((a, b) => a.at - b.at);
+    if (!marks.length) continue;
+    const clips = session.clips.filter((c) => c.index === index && !c.member).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    for (const c of clips) {
+      const end = Date.parse(c.at);
+      // the clip upload time is its end; 15 s of slack for a mark entered while the last clip was still uploading
+      const owner = marks.find((x) => end <= x.at + 15_000);
+      if (!owner) continue;
+      const text = transcriptOf(c.id).trim();
+      clipMember[c.id] = owner.m;
+      if (!text) continue;
+      const own = memberParts[owner.m]?.[index] ?? session.memberParts?.[owner.m]?.[index] ?? { answer: '', comment: '', by: 'separated', at: new Date().toISOString() };
+      // skip text the student's answer already has (a re-run, or typed by the marker)
+      const answer = own.answer.includes(text) ? own.answer : appendAnswer(own.answer, text);
+      memberParts[owner.m] = { ...memberParts[owner.m], [index]: { ...own, answer } };
+      assigned++;
+    }
+  }
+  return { memberParts, clipMember, assigned };
+}
