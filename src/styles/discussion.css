@@ -1464,3 +1464,11 @@
 .tp-qa-h { grid-template-columns: 30px minmax(0, 1fr) auto; }
 .tp-qa-acts { display: flex; gap: 4px; justify-content: flex-start; margin-top: -2px; }
 @media (max-width: 720px) { .tp-hero-acts { width: 100%; } .tp-play { flex: 1; } .tp-hots li { grid-template-columns: minmax(0, 1fr); } }
+/* progress inside the button doing the work */
+.tp-prog[data-busy] { --p: 0%; position: relative; color: var(--text) !important; opacity: 1 !important; cursor: progress;
+  background: linear-gradient(90deg, color-mix(in oklab, var(--info) 55%, var(--surface)) var(--p), var(--panel) var(--p)) !important;
+  border-color: color-mix(in oklab, var(--info) 50%, var(--hair)) !important; transition: background .25s linear; font-variant-numeric: tabular-nums; min-width: 230px; }
+.tp-prog[data-busy]::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / .12), transparent); background-size: 200% 100%; animation: tp-shine 1.4s linear infinite; }
+@keyframes tp-shine { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+.tp-link.tp-prog[data-busy] { min-width: 200px; padding: 3px 8px; }

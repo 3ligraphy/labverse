@@ -189,7 +189,8 @@ function trimSilence(x: Float32Array): Float32Array {
 }
 
 /** Stitches clips (in the order given) and enhances them: noise reduction, speech EQ, compression, silences cut, loudness evened. */
-async function enhance(buffers: AudioBuffer[], level: NoiseLevel = 'normal'): Promise<AudioBuffer | null> {
+type Step = (value: number, label: string) => void;
+async function enhance(buffers: AudioBuffer[], level: NoiseLevel = 'normal', step: Step = () => {}): Promise<AudioBuffer | null> {
   const parts = buffers.filter((b) => b.duration > 0.2);
   if (!parts.length) return null;
   // 1. stitch at 24 kHz mono
@@ -199,7 +200,10 @@ async function enhance(buffers: AudioBuffer[], level: NoiseLevel = 'normal'): Pr
   for (const b of parts) { const src = mix.createBufferSource(); src.buffer = b; src.connect(mix.destination); src.start(at); at += b.duration; }
   let x = (await mix.startRendering()).getChannelData(0).slice();
   // 2. noise reduction
+  step(0.55, level === 'off' ? 'Clarifying voices' : 'Removing background noise');
+  await yieldUI();
   x = await denoise(x, level);
+  step(0.8, 'Clarifying voices');
   await yieldUI();
   // 3. speech chain: rumble and hiss out, less boom, consonants lifted, two-stage compression
   const off = new OfflineAudioContext(1, x.length, RATE);
@@ -217,6 +221,8 @@ async function enhance(buffers: AudioBuffer[], level: NoiseLevel = 'normal'): Pr
   src.start();
   x = (await off.startRendering()).getChannelData(0).slice();
   // 4. silences cut down to short pauses
+  step(0.92, 'Cutting silences');
+  await yieldUI();
   x = trimSilence(x);
   // 5. even loudness: speech at about -18 dBFS RMS, peaks under -1 dBFS
   let e = 0, cnt = 0;
@@ -278,13 +284,15 @@ export function createTapes(d: Deps) {
 
   /** enhanced audio of a set of clips, kept in time order and cached */
   const memo = new Map<string, Promise<AudioBuffer | null>>();
-  function enhanced(ids: string[]) {
+  function enhanced(ids: string[], step: Step = () => {}) {
     const order = d.allClips();
     const sorted = [...new Set(ids)].sort((a, b) => order.indexOf(a) - order.indexOf(b));
     const key = `${d.group()}:${level}:${sorted.join(',')}`;
     if (!memo.has(key)) {
-      memo.set(key, Promise.all(sorted.map((id) => fetchClip(clipURL(id), id)))
-        .then((bufs) => enhance(bufs.filter((b): b is AudioBuffer => Boolean(b)), level))
+      let loaded = 0;
+      step(0.02, `Loading recordings 0/${sorted.length}`);
+      memo.set(key, Promise.all(sorted.map((id) => fetchClip(clipURL(id), id).then((b) => { loaded++; step(0.02 + 0.5 * (loaded / sorted.length), `Loading recordings ${loaded}/${sorted.length}`); return b; })))
+        .then((bufs) => enhance(bufs.filter((b): b is AudioBuffer => Boolean(b)), level, step))
         .catch(() => null));
       memo.get(key)!.then((b) => { if (!b) memo.delete(key); });
     }
@@ -346,8 +354,11 @@ export function createTapes(d: Deps) {
     const p: { stop: boolean; node?: AudioBufferSourceNode } = { stop: false };
     playing = p;
     current = n;
+    prog = null;
     render();
-    const audio = await enhanced(ids);
+    const audio = await enhanced(ids, step(`answer-${n}`));
+    prog = null;
+    render();
     if (!audio) { d.toast('These recordings could not be loaded.', 'error'); stop(); return; }
     await playBuffer(audio, p);
     if (playing === p) { playing = null; current = 0; render(); }
@@ -371,24 +382,59 @@ export function createTapes(d: Deps) {
 
   async function analyse(force: boolean) {
     busy = 'analyse';
+    // one request: the progress is an estimate from the number of recordings, and jumps to 100% when it lands
+    const expected = Math.min(150, 15 + d.allClips().length * 0.25) * 1000;
+    const started = Date.now();
+    const labels: [number, string][] = [[0.15, 'Reading recordings'], [0.55, 'Finding the questions'], [0.8, 'Spotting hot spots'], [1, 'Writing the summary']];
+    const tick = () => {
+      const v = 0.95 * (1 - Math.exp((-2.2 * (Date.now() - started)) / expected));
+      setProg('analyse', v, labels.find(([at]) => v < at)?.[1] ?? 'Finishing');
+    };
+    prog = null;
     render();
+    tick();
+    const timer = window.setInterval(tick, 250);
     try {
       await d.send({ action: 'tapes', force }, d.group());
+      window.clearInterval(timer);
+      setProg('analyse', 1, 'Done');
       d.toast('Recordings analysed.', 'ok');
-    } finally { busy = ''; render(); }
+    } finally { window.clearInterval(timer); busy = ''; prog = null; render(); }
   }
 
   async function downloadAudio(ids: string[], name: string) {
     busy = 'audio';
+    prog = null;
     render();
     try {
-      const b = await enhanced(ids);
+      const b = await enhanced(ids, step('audio'));
       if (!b) throw new Error('No recording could be loaded.');
+      setProg('audio', 1, 'Saving');
       download(wav(b), name);
-    } finally { busy = ''; render(); }
+    } finally { busy = ''; prog = null; render(); }
   }
 
   let moreSummary = false;
+
+  /** progress shown inside the button doing the work */
+  let prog: { kind: string; value: number; label: string } | null = null;
+  function paint(b: HTMLElement) {
+    if (!prog || b.dataset.prog !== prog.kind) { b.removeAttribute('data-busy'); b.style.removeProperty('--p'); return; }
+    b.dataset.busy = 'true';
+    b.style.setProperty('--p', `${Math.round(prog.value * 100)}%`);
+    b.textContent = `${prog.label}… ${Math.round(prog.value * 100)}%`;
+    b.setAttribute('aria-valuenow', String(Math.round(prog.value * 100)));
+  }
+  function setProg(kind: string, value: number, label: string) {
+    prog = { kind, value: Math.max(prog?.kind === kind ? prog.value : 0, Math.min(1, value)), label };
+    host().querySelectorAll<HTMLElement>(`[data-prog="${kind}"]`).forEach(paint);
+  }
+  const progButton = (kind: string, props: Record<string, unknown>) => {
+    const b = el('button', { ...props, 'data-prog': kind, role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100 }) as HTMLButtonElement;
+    paint(b);
+    return b;
+  };
+  const step = (kind: string): Step => (v, l) => setProg(kind, v, l);
 
   /** Off / Normal / Strong as a segmented switch */
   function noiseControl() {
@@ -444,8 +490,8 @@ export function createTapes(d: Deps) {
   function render() {
     const r = result();
     const saved = d.saved();
-    const analyseBtn = el('button', { class: r ? 'btn btn-sm tp-ghost' : 'btn btn-primary', type: 'button', disabled: Boolean(busy),
-      text: busy === 'analyse' ? 'Analysing all recordings…' : r ? '↻ Re-analyse' : 'Analyse all recordings', onclick: () => d.run(() => analyse(Boolean(r))) });
+    const analyseBtn = progButton('analyse', { class: `${r ? 'btn btn-sm tp-ghost' : 'btn btn-primary'} tp-prog`, type: 'button', disabled: Boolean(busy),
+      text: r ? '↻ Re-analyse' : 'Analyse all recordings', onclick: () => d.run(() => analyse(Boolean(r))) });
     if (!r) {
       host().replaceChildren(el('div', { class: 'tp-empty' },
         el('h3', { text: 'Tapes' }),
@@ -466,7 +512,7 @@ export function createTapes(d: Deps) {
     const tools = el('div', { class: 'tp-tools' },
       d.isAdmin ? el('div', { class: 'tp-tool' }, el('span', { class: 'tp-tool-k', text: 'Noise remover' }), noiseControl()) : null,
       el('div', { class: 'tp-tool' }, el('span', { class: 'tp-tool-k', text: 'Download' }),
-        d.isAdmin ? el('button', { class: 'tp-dl', type: 'button', disabled: Boolean(busy), text: busy === 'audio' ? 'Preparing audio…' : '♪ Enhanced audio · WAV', title: 'Only the questions and answers, in order: noise removed, silences cut, voices evened',
+        d.isAdmin ? progButton('audio', { class: 'tp-dl tp-prog', type: 'button', disabled: Boolean(busy), text: '♪ Enhanced audio · WAV', title: 'Only the questions and answers, in order: noise removed, silences cut, voices evened',
           onclick: () => d.run(() => downloadAudio(allIds, `group-${d.group()}-discussion.wav`)) }) : null,
         el('button', { class: 'tp-dl', type: 'button', text: '≡ Q&A · Markdown', onclick: () => download(markdown(r), `group-${d.group()}-tapes.md`) })));
 
@@ -502,7 +548,7 @@ export function createTapes(d: Deps) {
         q.assessment ? el('p', { class: 'tp-assess' }, el('b', { text: 'Assessment · ' }), q.assessment) : null,
         el('div', { class: 'tp-qa-acts' },
           el('button', { class: 'tp-link', type: 'button', text: current === q.n && playing ? '■ Stop' : '▶ Podcast from here', onclick: () => (current === q.n && playing ? stop() : d.run(() => podcast(q.n))) }),
-          d.isAdmin && q.clips.length ? el('button', { class: 'tp-link', type: 'button', text: '♪ Play answer', onclick: () => d.run(() => playOne(q.clips, q.n)) }) : null)))));
+          d.isAdmin && q.clips.length ? progButton(`answer-${q.n}`, { class: 'tp-link tp-prog', type: 'button', text: '♪ Play answer', onclick: () => d.run(() => playOne(q.clips, q.n)) }) : null)))));
 
     host().replaceChildren(...[nowPlaying(r), head, tools, el('section', { class: 'tp-sec' }, el('div', { class: 'tp-sub' }, el('h4', { text: 'Timeline' })), timeline(r)), overview, hot, qa].filter((x): x is HTMLElement => Boolean(x)));
   }
