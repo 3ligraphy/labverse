@@ -144,6 +144,8 @@ export function initDiscussion() {
   let page = 0;
   let pageGroup: number | null = null;
   let recordKind: 'q' | 'a' = 'a';
+  /** the microphone is pinned to one component ("Mic here"): browsing other components does not move it */
+  let micPinned = false;
   let markerDefaulted = false;
   let recordStarted = 0;
   let audioTimer: number | undefined;
@@ -886,6 +888,11 @@ export function initDiscussion() {
       st.title = saved ? `Saved by ${saved.by} at ${new Date(saved.at).toLocaleTimeString()}` : '';
       const target = recording && recordTarget === i;
       row.classList.toggle('is-target', target);
+      const micBtn = row.querySelector<HTMLButtonElement>('[data-mic-here]')!;
+      micBtn.disabled = locked;
+      micBtn.dataset.on = target ? (micPinned ? 'pinned' : 'follow') : '';
+      micBtn.querySelector('span')!.textContent = target ? (micPinned ? 'Mic pinned here · unpin' : 'Mic here now · pin') : 'Mic here';
+      micBtn.setAttribute('aria-pressed', String(target && micPinned));
       if (target) row.dataset.recKind = recordKind; else delete row.dataset.recKind;
     });
     renderBook();
@@ -1127,11 +1134,13 @@ export function initDiscussion() {
     window.clearTimeout(stageTimer);
     stageTimer = window.setTimeout(() => {
       if (!session || session.status !== 'live' || !rubric()[page]) return;
-      const box = get('marks').querySelector<HTMLTextAreaElement>(`[data-mark="${page}"] [data-answer]`);
+      // while recording, the students' screen shows the component the microphone is on (it may be pinned elsewhere)
+      const at = recording && rubric()[recordTarget] ? recordTarget : page;
+      const box = get('marks').querySelector<HTMLTextAreaElement>(`[data-mark="${at}"] [data-answer]`);
       sendPresence();
-      const question = (askInput.value.trim() || ((box?.value ?? '').split('\n').reverse().find((l) => /^Q:/i.test(l.trim()))?.trim().replace(/^Q:\s*/i, '') ?? '')).slice(0, 600);
+      const question = ((at === page ? askInput.value.trim() : '') || ((box?.value ?? '').split('\n').reverse().find((l) => /^Q:/i.test(l.trim()))?.trim().replace(/^Q:\s*/i, '') ?? '')).slice(0, 600);
       renderAsk();
-      const body = { action: 'stage', index: page, member: isIndividual(page) ? member : '', question, rec: recording && recordTarget === page ? recordKind : '' };
+      const body = { action: 'stage', index: at, member: isIndividual(at) ? member : '', question, rec: recording && recordTarget === at ? recordKind : '' };
       const n = group;
       const k = JSON.stringify([n, body]);
       if (k === stageSent) return;
@@ -1371,7 +1380,7 @@ export function initDiscussion() {
     if (next === page && dir === 0) { renderBook(); return; }
     const d = dir || Math.sign(next - page);
     page = next;
-    if (recording && recordTarget >= 0) { recordTarget = next; recordKind = 'a'; get('speech').textContent = speechHint(); }
+    if (recording && recordTarget >= 0 && !micPinned) moveMic(next, false);
     renderBook(d);
     syncAsk(true);
     renderPresence();
@@ -1436,7 +1445,8 @@ export function initDiscussion() {
       h('div', 'dz-mark-top',
         h('span', { class: 'dz-mark-i', text: String(i + 1), 'aria-hidden': 'true' }),
         h('div', 'dz-mark-l', h('span', 'dz-mark-lt', h('strong', { text: c.label }), h('span', { class: 'dz-scope', 'data-scope-badge': '', hidden: true })), c.guidance ? h('p', { class: 'dz-mark-g open', text: c.guidance }) : null),
-        h('div', 'dz-mark-v', num, h('span', { class: 'dz-mark-max', text: `/ ${fmtNum(c.max)}` }))),
+        h('div', 'dz-mark-v', num, h('span', { class: 'dz-mark-max', text: `/ ${fmtNum(c.max)}` })),
+        h('button', { class: 'dz-mic-here', type: 'button', 'data-mic-here': '', title: 'Send the transcript of the microphones to this question only, whichever page is open', onclick: () => run(() => pinMic(i)) }, h('i', { 'aria-hidden': 'true' }), h('span', { text: 'Mic here' }))),
       h('div', 'dz-mark-bottom', range, h('span', { class: 'dz-mark-st', 'aria-live': 'polite' })),
       h('div', 'dz-quick', ...[0, 0.25, 0.5, 0.75, 1].map((f) => {
         const v = Math.round(c.max * f * 4) / 4;
@@ -2138,9 +2148,12 @@ export function initDiscussion() {
     recorder = current;
     const parts: Blob[] = [];
     current.ondataavailable = (event) => { if (event.data.size) parts.push(event.data); };
+    // the clip belongs to the component it was recorded for, even if the mic moved while it was being cut
+    const clipTarget = recordTarget;
+    const clipKind = recordKind;
     current.onstop = () => {
       recorder = undefined;
-      if (parts.length) uploadAudio({ group: n, blob: new Blob(parts, { type: current.mimeType || parts[0].type }), language: lang, id: crypto.randomUUID(), target: recordTarget, kind: recordKind });
+      if (parts.length) uploadAudio({ group: n, blob: new Blob(parts, { type: current.mimeType || parts[0].type }), language: lang, id: crypto.randomUUID(), target: clipTarget, kind: clipKind });
       if (recording) {
         try { segment(n, lang); } catch (error) { stopRecording(); report(error); }
       } else {
@@ -2161,12 +2174,13 @@ export function initDiscussion() {
   }
   function speechHint() {
     const c = recordTarget >= 0 ? rubric()[recordTarget] : undefined;
-    const where = c ? `Transcribing the ${recordKind === 'q' ? 'question' : 'answer'} for ${recordTarget + 1}. ${c.label}` : 'Transcribing into the general transcript';
+    const where = c ? `Transcribing ${recordTarget + 1}. ${c.label}${micPinned ? ' (pinned: browsing other components does not move it)' : ' (follows the open component; press Mic here to pin)'}` : 'Transcribing into the general transcript';
     return `${where}${data?.stt ? ' · text every ~20 seconds' : ''}`;
   }
   function stopRecording() {
     const was = recording;
     recording = false;
+    micPinned = false;
     window.clearTimeout(audioTimer);
     if (meterFrame !== undefined) window.cancelAnimationFrame(meterFrame);
     if (audioContext) void audioContext.close().catch(() => {});
@@ -2257,9 +2271,26 @@ export function initDiscussion() {
       recordButton.disabled = false;
     }
   }
+  /** points the microphone at a component; the clip being recorded is cut so nothing spills into the wrong one */
+  function moveMic(target: number, pin: boolean) {
+    micPinned = pin;
+    if (target === recordTarget) { renderMarks(); return; }
+    recordTarget = target;
+    recordKind = 'a';
+    get('speech').textContent = speechHint();
+    if (recorder && recorder.state !== 'inactive') { window.clearTimeout(audioTimer); recorder.stop(); } // onstop starts the next clip
+    renderMarks();
+    pushStage();
+  }
+  /** "Mic here": record this component's answer only, whatever page is open; again to follow the page */
+  async function pinMic(i: number) {
+    if (!recording) { await toggleRecording(i, 'a'); micPinned = true; renderMarks(); return; }
+    if (micPinned && recordTarget === i) { micPinned = false; moveMic(page, false); return; }
+    moveMic(i, true);
+  }
   // one record button: it records into the component that is open (and follows the page); the students' screen
   // records the same answer at the same time and the server keeps the better transcription
-  recordButton.addEventListener('click', () => run(() => toggleRecording(rubric().length ? page : -1, 'a')));
+  recordButton.addEventListener('click', () => run(async () => { if (recording) stopRecording(); else await toggleRecording(rubric().length ? page : -1, 'a'); }));
   get('retry-audio').addEventListener('click', () => {
     for (const draft of retries.splice(0)) uploadAudio(draft);
     get('retry-audio').hidden = true;

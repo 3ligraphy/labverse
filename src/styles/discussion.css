@@ -1313,3 +1313,13 @@
 .dz-toc-dot { position: relative; }
 .dz-toc-dot[data-who]::after { content: attr(data-who); position: absolute; left: 50%; top: calc(100% + 2px); transform: translateX(-50%); padding: 0 4px; border-radius: 6px; font-size: 9px; font-weight: 700; line-height: 14px; white-space: nowrap; background: #7aa2ff; color: #0b0d14; pointer-events: none; }
 .dz-toc-dot[aria-current='step'][data-who]::after { background: var(--accent); color: #0b0d0a; }
+
+/* "Mic here": pin the microphones' transcript to one question */
+.dz-mic-here { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.dz-mic-here i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: .45; }
+.dz-mic-here:hover:not(:disabled) { border-color: var(--accent-text); color: var(--accent-text); }
+.dz-mic-here[data-on='follow'] { border-color: #ff7a7a; color: #ff9a9a; }
+.dz-mic-here[data-on='pinned'] { border-color: #ff5a5a; background: color-mix(in oklab, #ff5a5a 16%, var(--surface)); color: #ffb3b3; }
+.dz-mic-here[data-on] i { opacity: 1; }
+.dz-mic-here[data-on='pinned'] i, .dz-mic-here[data-on='follow'] i { animation: dz-ask-pulse 1.2s ease-in-out infinite; }
+.dz-mic-here:disabled { opacity: .45; }
