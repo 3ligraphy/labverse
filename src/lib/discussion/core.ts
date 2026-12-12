@@ -73,6 +73,8 @@ export type Discussion = {
   overview?: { bullets: string[]; at: string };
   /** the last AI analysis and communication reading, kept so they survive reloads and other laptops see them */
   analysis?: { result: Record<string, unknown>; at: string; by: string; /** fingerprint of what it was made from */ hash?: string };
+  /** the Tapes tab: every recording analysed into numbered questions and answers, and a podcast script */
+  tapes?: { result: TapesResult; at: string; by: string; hash: string };
   /** auto-mark drafts and polished comments not yet applied or dismissed */
   aiPending?: { drafts: Record<string, Draft>; polished: Record<string, string>; at: string };
   sentimentSaved?: { overall: Sentiment | null; components: { index: number; sentiment: Sentiment }[]; voice: unknown; at: string; by: string };
@@ -710,4 +712,50 @@ export function routeClip(target: number, pinned: boolean, c: ClipClass | null, 
   const other = c.component;
   if (!pinned && other !== null && Number.isInteger(other) && other >= 0 && other < count && other !== target && c.confidence >= 0.75) return other;
   return target;
+}
+
+/** One numbered question of the Tapes analysis, with the recordings it came from. */
+/** who said what, turn by turn (speaker: "TA" or the student's name) */
+export type TapeTurn = { speaker: string; text: string };
+export type TapeQA = { n: number; component: number | null; student: string; question: string; answer: string; assessment: string; quality: 'strong' | 'ok' | 'weak' | ''; clips: string[]; start: number; end: number; narration: string; turns: TapeTurn[] };
+export const HOTSPOT_KINDS = ['red-flag', 'struggle', 'contradiction', 'strong', 'key-claim'] as const;
+export type HotspotKind = typeof HOTSPOT_KINDS[number];
+/** a key moment of the tapes */
+export type Hotspot = { kind: HotspotKind; title: string; detail: string; speaker: string; quote: string; qa: number | null; clips: string[]; at: number };
+export type TapesResult = { summary: string; strengths: string[]; gaps: string[]; qa: TapeQA[]; hotspots: Hotspot[]; intro: string; outro: string; minutes: number };
+
+/** The recordings to analyse: one transcript per moment (the better of the two laptops), side talk left out, in time order. */
+export function tapeMoments(live: LiveEntry[] | undefined) {
+  const kept = (live ?? []).filter((e) => !e.offTopic && e.text.trim());
+  const used = kept.filter((e) => e.used);
+  const rest = kept.filter((e) => !e.used && !used.some((u) => Math.min(u.end, e.end) - Math.max(u.start, e.start) > 0.5 * Math.min(u.end - u.start, e.end - e.start)));
+  return [...used, ...rest].sort((a, b) => a.start - b.start);
+}
+
+/** Cleans the assistant's Tapes answer against the clips that exist. */
+export function tapesFrom(raw: Record<string, unknown> | null, moments: LiveEntry[], components: number): TapesResult | null {
+  if (!raw) return null;
+  const str = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+  const list = (v: unknown) => (Array.isArray(v) ? v.map((x) => str(x, 400)).filter(Boolean).slice(0, 10) : []);
+  const ids = new Set(moments.map((m) => m.clip));
+  const t0 = moments[0]?.start ?? 0;
+  const qa: TapeQA[] = (Array.isArray(raw.qa) ? raw.qa : []).slice(0, 60).map((q: Record<string, unknown>, i: number) => {
+    const clips = (Array.isArray(q?.clips) ? q.clips : []).filter((c: unknown): c is string => typeof c === 'string' && ids.has(c)).slice(0, 30);
+    const ms = moments.filter((m) => clips.includes(m.clip));
+    const component = Number.isInteger(q?.component) && (q.component as number) >= 0 && (q.component as number) < components ? q.component as number : null;
+    const quality = ['strong', 'ok', 'weak'].includes(String(q?.quality)) ? q.quality as TapeQA['quality'] : '';
+    const turns = (Array.isArray(q?.turns) ? q.turns : []).slice(0, 40).map((t: Record<string, unknown>) => ({ speaker: str(t?.speaker, 60) || 'Unknown', text: str(t?.text, 800) })).filter((t: TapeTurn) => t.text);
+    return { n: i + 1, component, student: str(q?.student, 80), question: str(q?.question, 600), answer: str(q?.answer, 1500), assessment: str(q?.assessment, 600), quality, clips,
+      start: ms.length ? Math.round((Math.min(...ms.map((m) => m.start)) - t0) / 1000) : 0, end: ms.length ? Math.round((Math.max(...ms.map((m) => m.end)) - t0) / 1000) : 0, narration: str(q?.narration, 300), turns };
+  }).filter((q: TapeQA) => q.question || q.answer);
+  const hotspots: Hotspot[] = (Array.isArray(raw.hotspots) ? raw.hotspots : []).slice(0, 30).map((h: Record<string, unknown>) => {
+    const clips = (Array.isArray(h?.clips) ? h.clips : []).filter((c: unknown): c is string => typeof c === 'string' && ids.has(c)).slice(0, 6);
+    const ms = moments.filter((m) => clips.includes(m.clip));
+    const n = Number(h?.qa);
+    return { kind: (HOTSPOT_KINDS as readonly string[]).includes(String(h?.kind)) ? h.kind as HotspotKind : 'key-claim', title: str(h?.title, 140), detail: str(h?.detail, 500), speaker: str(h?.speaker, 60), quote: str(h?.quote, 400),
+      qa: Number.isInteger(n) && n >= 1 && n <= qa.length ? n : null, clips, at: ms.length ? Math.round((Math.min(...ms.map((m) => m.start)) - t0) / 1000) : (qa[n - 1]?.start ?? 0) };
+  }).filter((h: Hotspot) => h.title);
+  if (!qa.length && !str(raw.summary, 10)) return null;
+  const minutes = moments.length ? Math.round((moments[moments.length - 1].end - t0) / 60000) : 0;
+  return { summary: str(raw.summary, 2000), strengths: list(raw.strengths), gaps: list(raw.gaps), qa, hotspots, intro: str(raw.intro, 600), outro: str(raw.outro, 600), minutes };
 }

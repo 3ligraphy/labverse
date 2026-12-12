@@ -9,6 +9,7 @@ import { createProjectPanel } from '@/scripts/project-panel';
 import { DiscussionRequestError, discussionRequest } from './discussion-booking';
 import { speechInput, type SpeechInput } from './voice-chain';
 import { clipMeta, sampleVoice } from './voiceprint';
+import { createTapes } from './discussion-tapes';
 
 /** total: the final mark after AI usage deductions; raw: the sum of the component marks */
 type BoardRow = { group: number; status: Discussion['status']; by: string; at: string; count: number; total: number; raw?: number; aiShare?: number | null; aiSource?: 'ta' | 'ai' | null; aiDeduction?: number; explainDeduction?: number; scores?: Record<string, number>; members?: { id: string; name?: string; total: number; raw: number; absent: boolean; aiDeduction?: number; explainDeduction?: number }[]; memberScores?: Record<string, Record<string, number>>; absent?: string[]; startedAt?: string; endedAt?: string; plannedMinutes?: number; lateReason?: string };
@@ -22,7 +23,7 @@ type AudioDraft = { group: number; blob: Blob; language: string; id: string; tar
 type Suggestion = { value: number | null; reasoning: string; evidence: string };
 type View = 'sessions' | 'schedule' | 'setup';
 type Phase = 'live' | 'waiting' | 'finished';
-type Tab = 'talk' | 'project' | 'marks' | 'report' | 'upload';
+type Tab = 'talk' | 'project' | 'marks' | 'report' | 'upload' | 'tapes';
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -187,6 +188,20 @@ export function initDiscussion() {
   const bars = [...get('wave').querySelectorAll('i')];
   const body = get('ws-body');
   const project = createProjectPanel(projectHost, { item: () => data?.config.source || null, discussionModule: module });
+  /** the Tapes tab: all recordings analysed, hot spots, enhanced audio, podcast */
+  let tapesShown = '';
+  const tapes = createTapes({
+    host: root.querySelector<HTMLElement>('[data-tapes]')!,
+    group: () => group,
+    groupURL: (n) => groupURL(n),
+    send: (b, n) => send(b, n),
+    saved: () => session?.tapes,
+    allClips: () => [...(session?.clips ?? [])].sort((a, b) => a.at.localeCompare(b.at)).map((c) => c.id),
+    isAdmin,
+    label: (i) => `${i + 1}. ${rubric()[i]?.label ?? ''}`,
+    toast: (m, t) => toast(m, t),
+    run: (f) => run(async () => { await f(); if (group) await loadSession(group); }),
+  });
 
   /* ------------------------------------------------------------- derived */
   const rubric = () => data?.config.rubric ?? [];
@@ -272,6 +287,7 @@ export function initDiscussion() {
     if (next === 'project') void refreshProject();
     if (next === 'report') renderReport();
     if (next === 'upload') void loadUploads().catch(report);
+    if (next === 'tapes') { tapesShown = session?.tapes?.at ?? ''; tapes.render(); }
   }
   root.querySelectorAll<HTMLElement>('[data-ws-tab]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.wsTab as Tab)));
   body.dataset.tab = 'talk';
@@ -455,7 +471,8 @@ export function initDiscussion() {
     notesRevision = 0;
     lastAnalyzed = '';
     suggestions.clear(); drafts.clear(); questions.clear(); polished.clear(); recommendation = null;
-    analysisShown = sentimentShown = pendingShown = '';
+    analysisShown = sentimentShown = pendingShown = tapesShown = '';
+    tapes.stop();
     seen.marks = seen.clips = seen.rubric = '';
     window.clearTimeout(analysisTimer);
     get('advice').replaceChildren();
@@ -654,6 +671,7 @@ export function initDiscussion() {
     session = next;
     renderHead();
     renderOverview();
+    if (tab === 'tapes' && (session?.tapes?.at ?? '') !== tapesShown) { tapesShown = session?.tapes?.at ?? ''; tapes.render(); }
     // the saved AI analysis and communication reading (after a reload, or made on the other laptop)
     if (session?.analysis && session.analysis.at > analysisShown && !analyzing) showAnalysis(session.analysis.result as AnalysisResult, session.analysis.at);
     if (session?.aiPending && session.aiPending.at > pendingShown) {

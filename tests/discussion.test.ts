@@ -426,3 +426,18 @@ test('identify picks the student most windows sound like and skips the TA', () =
   assert.equal(identify([v(0), v(10)], voices, ['S1', 'S2']), null, 'no clear majority');
   assert.equal(learn(undefined, [v(1), v(3)])!.print[0], 2);
 });
+
+import { tapeMoments, tapesFrom } from '../src/lib/discussion/core.ts';
+test('tapes: one transcript per moment, side talk out, answer cleaned against real clips', () => {
+  const e = (clip: string, start: number, used: boolean, extra = {}) => ({ clip, index: 0, source: 'ta' as const, start, end: start + 20000, text: `t ${clip}`, clarity: 80, words: 2, used, ...extra });
+  const moments = tapeMoments([e('b', 20000, true), e('a', 0, true), e('a2', 1000, false), e('side', 40000, false, { offTopic: true }), e('c', 60000, false)]);
+  assert.deepEqual(moments.map((m) => m.clip), ['a', 'b', 'c']);
+  const r = tapesFrom({ summary: 'ok', qa: [{ component: 0, question: 'Why?', answer: 'Because', clips: ['b', 'nope'], quality: 'great', turns: [{ speaker: 'TA', text: 'Why?' }] }],
+    hotspots: [{ kind: 'red-flag', title: 'Could not explain', qa: 1, clips: ['c'] }, { kind: 'weird', title: 'x' }] }, moments, 3)!;
+  assert.deepEqual(r.qa[0].clips, ['b']);
+  assert.equal(r.qa[0].start, 20);
+  assert.equal(r.qa[0].quality, '');
+  assert.equal(r.qa[0].turns[0].speaker, 'TA');
+  assert.equal(r.hotspots[0].at, 60);
+  assert.equal(r.hotspots[1].kind, 'key-claim');
+});
