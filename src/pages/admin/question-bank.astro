@@ -1,0 +1,61 @@
+---
+/**
+ * /admin/question-bank — TA ONLY. For each discussion group, in schedule order: what it handed in, a description of
+ * the project with pros and cons, and questions under the discussion marking scheme (answer, real-life example, an
+ * explanation for the TA, how to take marks off). Banks are imported as JSON by an admin and live only in the database.
+ * Rules: src/lib/question-bank/core.ts · API: src/pages/api/admin/question-bank.ts · browser: src/scripts/question-bank.ts
+ */
+import Base from '@/layouts/Base.astro';
+import AdminShell from '@/components/admin/AdminShell.astro';
+import { access } from '@/lib/accounts/access';
+import { defaultModule, moduleSlug } from '@/lib/discussion/core';
+import { discussionRole } from '@/lib/discussion/server';
+import '@/styles/question-bank.css';
+
+export const prerender = false;
+Astro.response.headers.set('cache-control', 'private, no-store');
+const a = await access(Astro.cookies);
+const module = Astro.url.searchParams.get('module') ?? defaultModule;
+const role = moduleSlug(module) ? discussionRole(a, module) : null;
+if (!role) {
+  if (!a.user) return Astro.redirect(`/login?next=${encodeURIComponent(Astro.url.pathname + Astro.url.search)}`, 303);
+  return Astro.redirect('/admin', 303);
+}
+---
+<Base title="Question bank" noindex>
+<AdminShell active="question-bank">
+  <section class="qb container" data-qb={module} data-role={role}>
+    <header class="qb-top">
+      <div>
+        <p class="qb-k mono">Project discussion · TAs only</p>
+        <h1>Question bank</h1>
+        <p class="muted qb-lead">Questions for each group, written from their own report, code and GitHub repo, under the discussion marking scheme. Students never see this page.</p>
+      </div>
+      <div class="qb-actions">
+        <a class="btn btn-ghost btn-sm" href={`/admin/discussion?module=${encodeURIComponent(module)}`}>Project discussion →</a>
+        <button class="btn btn-ghost btn-sm" type="button" data-qb-print>Print</button>
+      </div>
+    </header>
+
+    <div class="qb-bar">
+      <div class="qb-days" role="group" aria-label="Discussion day" data-qb-days></div>
+      <label class="qb-mine"><input type="checkbox" data-qb-mine /> My groups only</label>
+    </div>
+    <p class="qb-msg" role="status" data-qb-msg>Loading…</p>
+    <nav class="qb-index" aria-label="Groups on this day" data-qb-index></nav>
+    <div class="qb-cards" data-qb-cards></div>
+
+    {role === 'admin' && (
+      <details class="qb-import">
+        <summary>Import banks (admins)</summary>
+        <p class="muted">Choose a .json file with one group's bank or a list of banks. A group's new bank replaces its old one.</p>
+        <input class="input" type="file" accept=".json,application/json" data-qb-file />
+        <p class="qb-msg" role="status" data-qb-import-msg></p>
+      </details>
+    )}
+  </section>
+</AdminShell>
+</Base>
+<script>
+  import '@/scripts/question-bank';
+</script>

@@ -70,6 +70,7 @@ const asHref = (ta: string | null) => `/admin/discussion?module=${encodeURICompo
           </label>
         )}
         <span class="dz-sync" data-sync data-state="wait"><i aria-hidden="true"></i><span>Connecting…</span></span>
+        <a class="dz-icon" href={`/admin/question-bank?module=${encodeURIComponent(module)}`} target="_blank" rel="noopener" title="Question bank (TAs only)" aria-label="Open the question bank (TAs only)"><Icon name="book" size={17} /></a>
         <a class="dz-icon" href={bookingHref} target="_blank" rel="noopener" title="Open the student booking page" aria-label="Open the student booking page"><Icon name="external" size={17} /></a>
         <button type="button" class="dz-icon" data-theme-toggle aria-label="Switch between light and dark"><Icon name="sun" class="i-sun" size={17} /><Icon name="moon" class="i-moon" size={17} /></button>
         <button type="button" class="dz-icon" data-fullscreen hidden aria-pressed="false" aria-label="Full screen"><Icon name="grid" size={17} /></button>

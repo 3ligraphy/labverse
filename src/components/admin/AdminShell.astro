@@ -36,6 +36,7 @@ const firstModule = manageable[0]?.slug ?? 'mobile-development';
 const discussionModule = discussionRole(a, defaultModule) ? defaultModule : manageable.find(({ slug }) => discussionRole(a, slug))?.slug;
 const teaching: Item[] = [
   { key: 'discussion', label: 'Project discussion', href: `/admin/discussion?module=${encodeURIComponent(discussionModule ?? defaultModule)}`, icon: '◉', show: Boolean(discussionModule) },
+  { key: 'question-bank', label: 'Question bank', href: `/admin/question-bank?module=${encodeURIComponent(discussionModule ?? defaultModule)}`, icon: '?', show: Boolean(discussionModule) },
   { key: 'sessions', label: 'Attendance', href: '/admin/sessions', icon: '◷', show: any('module.sessions') || any('module.progress') },
   { key: 'attendance', label: 'Absence warnings', href: '/admin/attendance', icon: '⚠', show: any('module.sessions') || any('module.progress') },
   { key: 'progress', label: 'Lab progress', href: '/admin/progress', icon: '▤', show: any('module.progress') },
