@@ -16,6 +16,7 @@ import { AsyncStorage, decode, encode, ExpoCrypto, ImagePicker, KvStore, MMKVMod
 import { createClient as createSupabaseClient } from './supabase.ts';
 import { SvgModule } from './svg.tsx';
 import { CameraModule, HapticsModule } from './camera.tsx';
+import { LocationModule } from './location.ts';
 
 type AnyProps = Record<string, any>;
 
@@ -113,6 +114,7 @@ export function createPackages(rn: { SafeAreaView: unknown; insets: Record<strin
     'expo-constants': { default: Constants, ...Constants },
     'expo-haptics': HapticsModule,
     'expo-camera': CameraModule,
+    'expo-location': LocationModule,
     'expo-font': { useFonts: () => [true, null], loadAsync: resolved, isLoaded: () => true },
     'expo-splash-screen': { preventAutoHideAsync: resolved, hideAsync: resolved, hide: noop, setOptions: noop },
     'expo-image': { Image },
@@ -151,7 +153,7 @@ export function createPackages(rn: { SafeAreaView: unknown; insets: Record<strin
 export const PACKAGE_NAMES = [
   'react', 'react-native', 'expo-router', '@react-navigation/native', '@react-navigation/native-stack', '@react-navigation/bottom-tabs',
   '@react-navigation/drawer', '@expo/vector-icons', 'expo-linear-gradient', '@react-native-async-storage/async-storage', 'expo-constants',
-  'expo-haptics', 'expo-camera', 'expo-image', 'react-native-safe-area-context', 'nativewind', 'axios',
+  'expo-haptics', 'expo-camera', 'expo-location', 'expo-image', 'react-native-safe-area-context', 'nativewind', 'axios',
   'react-native-mmkv', 'expo-secure-store', '@react-native-community/netinfo', 'expo-sqlite', 'expo-sqlite/kv-store',
   'expo-sqlite/localStorage/install', 'expo-image-picker', 'expo-crypto', 'base64-arraybuffer', 'react-native-url-polyfill/auto',
   'react-native-get-random-values', 'aes-js', '@supabase/supabase-js', 'react-native-svg', '@expo-google-fonts/…',
