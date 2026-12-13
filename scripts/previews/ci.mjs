@@ -47,8 +47,17 @@ function node(argv) {
   });
 }
 
-const { lists = [], folder } = await api('/api/admin/previews?all=1');
+// "Build now" (staff, from the site): ONLY_ITEM + ONLY_ENTRY build that one hand-in, at once, even if it failed earlier
+const ONLY_ITEM = (process.env.ONLY_ITEM || '').trim();
+const ONLY_ENTRY = (process.env.ONLY_ENTRY || '').trim();
+const one = !!(ONLY_ITEM && ONLY_ENTRY);
+
+const { lists: allLists = [], folder } = await api('/api/admin/previews?all=1');
 if (!folder) throw new Error('The site did not say where builds are stored.');
+const lists = one
+  ? allLists.filter((l) => l.item === ONLY_ITEM).map((l) => ({ ...l, entries: l.entries.filter((e) => e.entry === ONLY_ENTRY) })).filter((l) => l.entries.length)
+  : allLists;
+if (one) console.log(lists.length ? 'Build now: one hand-in.' : 'Build now: the hand-in was not found.');
 const sum = { lists: lists.length, uploaded: 0, failed: 0, repos: 0, errors: 0 };
 for (const [i, list] of lists.entries()) {
   const dir = join(TMP, `app-builds-${i}`);
@@ -57,7 +66,7 @@ for (const [i, list] of lists.entries()) {
   const reportFile = join(dir, 'report.json');
   writeFileSync(listFile, JSON.stringify(list));
   console.log(`\nItem ${i + 1} of ${lists.length}: ${list.entries.length} hand-ins`);
-  await node(['--import', './tests/support/register-tsx.mjs', 'scripts/previews/build.mjs', listFile, '--ci', '--out', join(dir, 'out'), '--report', reportFile, '--jobs', '3']);
+  await node(['--import', './tests/support/register-tsx.mjs', 'scripts/previews/build.mjs', listFile, '--ci', '--out', join(dir, 'out'), '--report', reportFile, '--jobs', '3', ...(one ? ['--force'] : [])]);
   const { results } = JSON.parse(readFileSync(reportFile, 'utf8'));
   for (const r of results) {
     try {

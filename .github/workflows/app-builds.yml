@@ -8,13 +8,24 @@ on:
   schedule:
     - cron: '23 * * * *'
   workflow_dispatch:
+    # "Build now" on the site (src/pages/api/admin/previews/build-now.ts) passes one hand-in; empty = the usual run
+    inputs:
+      item:
+        description: Item id (Build now)
+        required: false
+        default: ''
+      entry:
+        description: Hand-in id (Build now)
+        required: false
+        default: ''
 
 permissions:
   contents: read
   id-token: write
 
 concurrency:
-  group: app-builds
+  # a "Build now" run does not wait behind the hourly run (which can take hours)
+  group: app-builds-${{ inputs.entry || 'all' }}
   cancel-in-progress: false
 
 jobs:
@@ -35,3 +46,5 @@ jobs:
         run: node --import ./tests/support/register-tsx.mjs scripts/previews/ci.mjs
         env:
           SITE: https://labverse-indol.vercel.app
+          ONLY_ITEM: ${{ inputs.item }}
+          ONLY_ENTRY: ${{ inputs.entry }}

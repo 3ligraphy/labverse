@@ -167,6 +167,16 @@ export function compileAll(files: Record<string, string>): CompileResult {
       out[path] = code;
       continue;
     }
+    // JSON files become modules, like Metro does: `import fields from './data/fields.json'`
+    if (/\.json$/.test(path)) {
+      try {
+        out[path] = `module.exports = ${JSON.stringify(JSON.parse(code))};`;
+      } catch (error) {
+        const m = /line (\d+) column (\d+)/.exec(String((error as Error).message));
+        errors.push({ file: path, line: m ? Number(m[1]) : 1, column: m ? Number(m[2]) : 1, message: `${path} is not valid JSON: ${(error as Error).message}` });
+      }
+      continue;
+    }
     if (!/\.(tsx?|jsx?)$/.test(path)) continue; // e.g. index.html shown for reading only
     const result = compileFile(path, code);
     if (result.ok) out[path] = result.code;

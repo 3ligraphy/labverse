@@ -31,6 +31,8 @@ const PHONES = [
   { id: 'small', label: 'Small Android · 360×740', w: 360, h: 740 }, { id: 'tablet', label: 'Tablet · 820×1180', w: 820, h: 1180 },
 ];
 const CODE = /\.(tsx?|jsx?|mjs|cjs)$/;
+/** JSON the app can import: any .json except lock files and tool config (package.json, tsconfig.json, eas.json…). */
+const APP_JSON = /^(?!.*(?:^|\/)(?:package(?:-lock)?|tsconfig(?:\.[\w-]+)?|jsconfig|eas|\.eslintrc|\.prettierrc|\.babelrc)\.json$).*\.json$/;
 const NOT_APP = /(^|\/)(babel|metro|tailwind|postcss|vite|webpack|jest|eslint|prettier|next|astro|app)\.config\.[cm]?[jt]s$|\.d\.ts$|(^|\/)(node_modules|dist|build|\.expo|android|ios|scripts|__tests__)\//;
 /** Puts the preview's console.log and errors in the Output panel ("Preview"). */
 const BRIDGE = `<script>(function(){var s=function(l,a){try{parent.postMessage({__idePreview:1,level:l,text:[].map.call(a,function(x){try{return typeof x==="string"?x:JSON.stringify(x)}catch(e){return String(x)}}).join(" ")},"*")}catch(e){}};["log","info","warn","error","debug"].forEach(function(l){var o=console[l];console[l]=function(){s(l,arguments);o.apply(console,arguments)}});addEventListener("error",function(e){s("error",[e.message+" ("+(e.filename||"page").split("/").pop()+":"+e.lineno+")"])});addEventListener("unhandledrejection",function(e){s("error",["Unhandled promise rejection: "+(e.reason&&e.reason.message||e.reason)])});document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(!a)return;var h=a.getAttribute("href");if(!h||/^(https?:|mailto:|tel:|#|javascript:)/i.test(h))return;e.preventDefault();parent.postMessage({__idePreview:1,navigate:h},"*")},true)})()</` + 'script>';
@@ -67,7 +69,8 @@ export function installRun(ide: IDE, terminals: Terminals) {
   async function codeFiles(): Promise<Record<string, string>> {
     const out: Record<string, string> = {};
     // .env too: its EXPO_PUBLIC_ variables reach process.env in the emulator, like in Expo (Lab 06's Supabase keys)
-    for (const p of await fs.walk('/')) if ((CODE.test(p) && !NOT_APP.test(p.slice(1))) || /^\/\.env(\.local)?$/.test(p)) out[p.slice(1)] = await sourceOf(p);
+    // .json too: the app's own data files (`import fields from './data/fields.json'`); config JSON at the root is skipped
+    for (const p of await fs.walk('/')) if (((CODE.test(p) || APP_JSON.test(p)) && !NOT_APP.test(p.slice(1))) || /^\/\.env(\.local)?$/.test(p)) out[p.slice(1)] = await sourceOf(p);
     return out;
   }
   function rnEntry(files: Record<string, string>): string | null {
@@ -85,7 +88,7 @@ export function installRun(ide: IDE, terminals: Terminals) {
     }
   };
   /** Re-runs `go` while the student types or files change (models of code files are watched). */
-  function watchCode(go: () => void, test: (path: string) => boolean = (p) => CODE.test(p) || /\.css$/.test(p)) {
+  function watchCode(go: () => void, test: (path: string) => boolean = (p) => CODE.test(p) || APP_JSON.test(p) || /\.css$/.test(p)) {
     const soon = debounce(go, 450);
     const offFs = fs.changed.on((e) => { if (test(e.path) || e.type !== 'write') soon(); });
     const listeners = new Map<monaco.editor.ITextModel, monaco.IDisposable>();

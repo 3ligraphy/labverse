@@ -143,6 +143,8 @@ export function createProjectPanel(host: HTMLElement, opts: { item: () => string
   const previousTab = store.get(tabKey) as Tab;
   let tab: Tab = tabs.includes(previousTab) ? previousTab : 'app';
   const finding = new Set<string>();
+  /** hand-ins whose "Build now" was pressed in this page */
+  const requested = new Set<string>();
   const reports = new Map<string, Promise<string>>();
 
   async function load(force = false): Promise<Data | null> {
@@ -234,6 +236,26 @@ export function createProjectPanel(host: HTMLElement, opts: { item: () => string
     }
   }
 
+  /** "Build now": starts the App builds workflow for the shown hand-in (src/pages/api/admin/previews/build-now.ts). */
+  async function buildNow(btn: HTMLButtonElement) {
+    const h = handIns(group).find((x) => x.entry === shown) ?? chosen(group);
+    if (!h || !data) return;
+    const say = host.querySelector<HTMLElement>('[data-proj-build-msg]');
+    const tell = (text: string, err = false) => { if (say) { say.textContent = text; say.classList.toggle('mk-proj-err', err); } };
+    btn.disabled = true;
+    tell('Starting the build…');
+    try {
+      const res = await fetch('/api/admin/previews/build-now', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ item: data.list.item, entry: h.entry }) });
+      const out = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(out.error ?? `the site answered ${res.status}`);
+      requested.add(h.entry);
+      tell('Build started: the app shows here in a few minutes. Press Refresh to check.');
+    } catch (error) {
+      tell(`Could not start the build: ${error instanceof Error ? error.message : 'unknown error'}`, true);
+      btn.disabled = false;
+    }
+  }
+
   async function show(n: number, force = false) {
     const item = opts.item();
     if (n !== group) picked = '';
@@ -273,6 +295,9 @@ export function createProjectPanel(host: HTMLElement, opts: { item: () => string
     const repo = info?.repo ?? null;
     const b = info?.build ?? null;
     const lookedAt = info?.checked === h.updatedAt;
+    // "Build now": the same build as the hourly run, started at once for this hand-in
+    const canBuild = !!repo || /\.zip$/i.test(h.url);
+    const buildNow = `<div class="mk-proj-row"><button type="button" class="btn btn-primary btn-sm" data-proj-build ${canBuild ? '' : 'disabled'} title="Start the app build for this hand-in now instead of waiting for the hourly run">Build now</button><span class="small faint" data-proj-build-msg>${requested.has(h.entry) ? 'Build started: the app shows here in a few minutes. Press Refresh to check.' : 'Usually ready in 3–10 minutes'}</span></div>`;
     const repoLine = repo
       ? `<a class="mk-proj-repo" href="https://github.com/${esc(repo)}" target="_blank" rel="noopener">github.com/${esc(repo)} ↗</a>${info?.repoBy === 'staff' ? ' <span class="faint small">(typed by staff)</span>' : ''}`
       : lookedAt ? '<span class="faint">No GitHub link found in the hand-in.</span>' : '<span class="faint">Looking for the GitHub link in the hand-in…</span>';
@@ -286,8 +311,8 @@ export function createProjectPanel(host: HTMLElement, opts: { item: () => string
         : info?.fail && info.fail.handIn === h.updatedAt
           ? builderFault(info.fail.note)
             ? `<div class="mk-proj-empty"><b>Waiting for the next automatic build.</b><p class="small">The last try stopped on the build computer, not in the app (${esc(when(info.fail.at))}). It is built again at the next hourly run. Meanwhile, open the code in BUENOVA Code below.</p></div>`
-            : `<div class="mk-proj-empty"><b>The automatic build did not work.</b><p class="small">${esc(info.fail.note)} (${esc(when(info.fail.at))}). It is tried again a day later. If the link is wrong, change it above and the next build uses it.</p></div>`
-          : `<div class="mk-proj-empty"><b>Not built yet.</b><p class="small">New hand-ins are built automatically every hour, so the app shows here within about an hour. ${repo || /\.zip$/i.test(h.url) ? '' : 'No GitHub link or app files were found in this hand-in yet: add the link above if you have it.'}</p></div>`}`;
+            : `<div class="mk-proj-empty"><b>The automatic build did not work.</b><p class="small">${esc(info.fail.note)} (${esc(when(info.fail.at))}). It is tried again a day later. If the link is wrong, change it above and the next build uses it.</p>${buildNow}</div>`
+          : `<div class="mk-proj-empty"><b>Not built yet.</b><p class="small">New hand-ins are built automatically every hour, so the app shows here within about an hour. ${repo || /\.zip$/i.test(h.url) ? '' : 'No GitHub link or app files were found in this hand-in yet: add the link above if you have it.'}</p>${buildNow}</div>`}`;
     if (!lookedAt && !repo && !finding.has(h.entry)) void find(h);
   }
 
@@ -395,6 +420,8 @@ export function createProjectPanel(host: HTMLElement, opts: { item: () => string
     if (tb) { tab = tb.dataset.projTab as Tab; store.set(tabKey, tab); return render(); }
     const ide = t.closest<HTMLButtonElement>('[data-proj-ide]');
     if (ide) return void openIde(ide);
+    const build = t.closest<HTMLButtonElement>('[data-proj-build]');
+    if (build) return void buildNow(build);
     if (t.closest('[data-proj-reload]')) { const f = host.querySelector<HTMLIFrameElement>('[data-proj-frame]'); if (f) f.src = f.src; return; }
     if (t.closest('[data-proj-repo-edit]')) { const f = host.querySelector<HTMLFormElement>('[data-proj-repo-form]'); if (f) { f.hidden = !f.hidden; f.querySelector('input')?.focus(); } }
   });

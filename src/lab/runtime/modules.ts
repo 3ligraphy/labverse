@@ -32,7 +32,7 @@ export function expoEnv(files: Record<string, string>): Record<string, string> {
 
 export type Builtins = Record<string, unknown>;
 
-const EXTENSIONS = ['', '.tsx', '.ts', '.jsx', '.js', '/index.tsx', '/index.ts', '/index.jsx', '/index.js'];
+const EXTENSIONS = ['', '.tsx', '.ts', '.jsx', '.js', '.json', '/index.tsx', '/index.ts', '/index.jsx', '/index.js'];
 const own = (obj: object, key: string) => Object.prototype.hasOwnProperty.call(obj, key);
 
 function dirname(path: string) {

@@ -28,13 +28,15 @@ if (tsApi) {
   const opts = {
     target: tsApi.ScriptTarget.ESNext, module: tsApi.ModuleKind.ESNext, moduleResolution: tsApi.ModuleResolutionKind.NodeJs,
     jsx: tsApi.JsxEmit.ReactJSX, allowJs: true, checkJs: false, allowNonTsExtensions: true, esModuleInterop: true, allowSyntheticDefaultImports: true, strict: false, noEmit: true, baseUrl: 'file:///', paths: { '@/*': ['*', 'src/*'] }, skipLibCheck: true,
+    // `import data from './data.json'` works in Expo (Metro) and in the phone emulator
+    resolveJsonModule: true,
   };
   tsApi.typescriptDefaults.setCompilerOptions(opts);
   tsApi.javascriptDefaults.setCompilerOptions(opts);
   tsApi.typescriptDefaults.setEagerModelSync(true);
   tsApi.javascriptDefaults.setEagerModelSync(true);
   // packages are installed inside the runtime, not in the editor: "cannot find module" would be noise
-  const quiet = { noSemanticValidation: false, noSyntaxValidation: false, diagnosticCodesToIgnore: [2307, 2792, 7016, 2875, 1259, 2686, 1375, 1378, 7026, 2688] };
+  const quiet = { noSemanticValidation: false, noSyntaxValidation: false, diagnosticCodesToIgnore: [2307, 2732, 2792, 7016, 2875, 1259, 2686, 1375, 1378, 7026, 2688] };
   tsApi.typescriptDefaults.setDiagnosticsOptions(quiet);
   tsApi.javascriptDefaults.setDiagnosticsOptions(quiet);
 }
