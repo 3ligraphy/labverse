@@ -17,6 +17,7 @@ import { createClient as createSupabaseClient } from './supabase.ts';
 import { SvgModule } from './svg.tsx';
 import { CameraModule, HapticsModule } from './camera.tsx';
 import { LocationModule } from './location.ts';
+import { ApplicationModule, DeviceModule, SymbolsModule, WebViewModule } from './native.tsx';
 
 type AnyProps = Record<string, any>;
 
@@ -40,7 +41,7 @@ const GLYPHS: Record<string, string> = {
   stats: '📊', 'bar-chart': '📊', analytics: '📈', 'trending-up': '📈', 'pie-chart': '◔', layers: '◫', code: '</>', 'code-slash': '</>', terminal: '⌨',
   'ellipsis-horizontal': '⋯', 'ellipsis-vertical': '⋮', 'dots-horizontal': '⋯', 'dots-vertical': '⋮', thumbs: '👍', 'thumbs-up': '👍', happy: '☺', sad: '☹',
 };
-function glyph(name: string) {
+export function glyph(name: string) {
   const clean = String(name ?? '').replace(/^(ios|md|logo)-/, '').replace(/-(outline|sharp|o)$/, '');
   return GLYPHS[clean] ?? GLYPHS[clean.split('-')[0]] ?? '●';
 }
@@ -115,6 +116,10 @@ export function createPackages(rn: { SafeAreaView: unknown; insets: Record<strin
     'expo-haptics': HapticsModule,
     'expo-camera': CameraModule,
     'expo-location': LocationModule,
+    'expo-device': DeviceModule,
+    'expo-application': ApplicationModule,
+    'expo-symbols': SymbolsModule,
+    'react-native-webview': WebViewModule,
     'expo-font': { useFonts: () => [true, null], loadAsync: resolved, isLoaded: () => true },
     'expo-splash-screen': { preventAutoHideAsync: resolved, hideAsync: resolved, hide: noop, setOptions: noop },
     'expo-image': { Image },
@@ -153,7 +158,7 @@ export function createPackages(rn: { SafeAreaView: unknown; insets: Record<strin
 export const PACKAGE_NAMES = [
   'react', 'react-native', 'expo-router', '@react-navigation/native', '@react-navigation/native-stack', '@react-navigation/bottom-tabs',
   '@react-navigation/drawer', '@expo/vector-icons', 'expo-linear-gradient', '@react-native-async-storage/async-storage', 'expo-constants',
-  'expo-haptics', 'expo-camera', 'expo-location', 'expo-image', 'react-native-safe-area-context', 'nativewind', 'axios',
+  'expo-haptics', 'expo-camera', 'expo-location', 'expo-device', 'expo-application', 'expo-symbols', 'react-native-webview', 'expo-image', 'react-native-safe-area-context', 'nativewind', 'axios',
   'react-native-mmkv', 'expo-secure-store', '@react-native-community/netinfo', 'expo-sqlite', 'expo-sqlite/kv-store',
   'expo-sqlite/localStorage/install', 'expo-image-picker', 'expo-crypto', 'base64-arraybuffer', 'react-native-url-polyfill/auto',
   'react-native-get-random-values', 'aes-js', '@supabase/supabase-js', 'react-native-svg', '@expo-google-fonts/…',
