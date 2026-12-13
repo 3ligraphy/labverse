@@ -4,6 +4,9 @@
  *                    members, what the group handed in (the Discussion source item), and its bank (or null)
  *   POST ?module=…   { action: 'import', banks: [...] }  admin: validate and save each group's bank (bankFrom)
  *                    { action: 'remove', group }          admin: delete one group's bank
+ *                    { action: 'generate', group, replace? }  admin: the assistant drafts the group's bank from its
+ *                                                         submission, in the style of the banks already there
+ *                                                         (src/lib/question-bank/generate.ts); saved "by … (AI draft)"
  * Banks live only in the database (project-files group data, bankKey); the repository holds no student content.
  */
 import type { APIRoute } from 'astro';
@@ -14,6 +17,9 @@ import { isLate } from '@/lib/project-files/core';
 import { defaultModule, moduleSlug, type Slot } from '@/lib/discussion/core';
 import { configFor, discussionRole, staffRoster } from '@/lib/discussion/server';
 import { bankFrom, bankKey, bankRole, type Bank } from '@/lib/question-bank/core';
+import { generateBank } from '@/lib/question-bank/generate';
+import { analysisAvailable } from '@/lib/discussion/server';
+import { DiscussionError } from '@/lib/discussion/core';
 
 export const prerender = false;
 
@@ -34,12 +40,28 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
     if (request.method === 'POST') {
       if (request.headers.get('origin') !== url.origin) return json({ error: 'Invalid origin.' }, 403);
       if (role !== 'admin') return json({ error: 'Only admins can import or remove banks.' }, 403);
-      const body = await request.json().catch(() => null) as { action?: string; banks?: unknown; group?: unknown } | null;
+      const body = await request.json().catch(() => null) as { action?: string; banks?: unknown; group?: unknown; replace?: unknown } | null;
       if (body?.action === 'remove') {
         const group = Number(body.group);
         if (!Number.isInteger(group) || group < 1) return json({ error: 'Choose a group.' }, 400);
         await store.deleteGroupData([bankKey(module, group)]);
         return json({ removed: group });
+      }
+      if (body?.action === 'generate') {
+        // "Generate questions": the assistant drafts the bank from the group's submission, in the style of the others
+        const group = Number(body.group);
+        if (!Number.isInteger(group) || !config.teams.some((t) => t.number === group)) return json({ error: 'Choose a group.' }, 400);
+        if (!analysisAvailable()) return json({ error: 'The assistant is not configured on this server (DISCUSSION_AI_KEY).' }, 503);
+        const existing = (await store.listGroupData<Bank>([bankKey(module, group)], ['group']))[0];
+        if (existing && body.replace !== true) return json({ error: `Group ${group} already has a question bank.` }, 409);
+        try {
+          const bank = await generateBank(store, module, config, group);
+          await store.setGroupData(bankKey(module, group), { ...bank, at: new Date().toISOString(), by: `${a.by} (AI draft)` });
+          return json({ saved: [group], questions: bank.questions.length });
+        } catch (error) {
+          if (error instanceof DiscussionError) return json({ error: error.message }, error.status);
+          throw error;
+        }
       }
       if (body?.action !== 'import') return json({ error: 'Unknown action.' }, 400);
       const list = Array.isArray(body.banks) ? body.banks : body.banks ? [body.banks] : [];

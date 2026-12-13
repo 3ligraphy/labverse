@@ -69,6 +69,34 @@ async function init(root: HTMLElement) {
   });
   mine.addEventListener('change', render);
 
+  // admins: "Generate questions" on a group's card
+  const busy = new Set<number>();
+  cardsEl.addEventListener('click', async (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-qb-gen]');
+    if (!btn) return;
+    const group = Number(btn.dataset.qbGen);
+    if (busy.has(group)) return;
+    const say = (text: string) => { const el = cardsEl.querySelector<HTMLElement>(`[data-qb-gen-msg="${group}"]`); if (el) el.textContent = text; };
+    busy.add(group);
+    btn.disabled = true;
+    say('Reading the submission and writing the questions… (1–3 minutes, keep this page open)');
+    try {
+      const res = await fetch(`/api/admin/question-bank?module=${encodeURIComponent(module)}`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'generate', group, replace: btn.hasAttribute('data-qb-replace') }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(body?.error ?? `the site answered ${res.status}`);
+      busy.delete(group);
+      await load();
+      document.getElementById(`qb-g${group}`)?.scrollIntoView({ block: 'start' });
+    } catch (error) {
+      busy.delete(group);
+      btn.disabled = false;
+      say(`Could not generate: ${error instanceof Error ? error.message : 'unknown error'}`);
+    }
+  });
+
   // admins: import a .json file (one bank or a list)
   const file = root.querySelector<HTMLInputElement>('[data-qb-file]');
   const importMsg = root.querySelector<HTMLElement>('[data-qb-import-msg]');
@@ -104,7 +132,12 @@ function cardHtml(c: Card, data: Data): string {
   const handIn = c.handIns.length
     ? `<div class="qb-sub ok"><b>Submission found</b>${c.handIns.map((h) => `<span>${esc(h.name)} · ${kb(h.size)} · ${esc(new Date(h.at).toLocaleString('en-GB', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}${h.late ? ' · <em>late</em>' : ''}</span>`).join('')}</div>`
     : `<div class="qb-sub missing"><b>No submission on BUENOVA.</b> Add it on the group's Discussion page (staff upload) or give the files to whoever writes the bank.</div>`;
-  if (!b) return `<article class="qb-card" id="qb-g${c.group}">${head}${handIn}<p class="qb-none">No question bank for this group yet.</p></article>`;
+  // admins: the assistant drafts the bank from the submission, in the style of the banks already written
+  const draft = !!b?.by && /\(AI draft\)/.test(b.by);
+  const gen = data.role === 'admin' && c.handIns.length && (!b || draft)
+    ? `<div class="qb-gen"><button type="button" class="btn ${b ? 'btn-ghost' : 'btn-primary'} btn-sm" data-qb-gen="${c.group}" ${b ? 'data-qb-replace' : ''}>${b ? 'Generate again' : 'Generate questions'}</button><span class="small faint" data-qb-gen-msg="${c.group}">${b ? 'Replaces this AI draft.' : 'Drafted from the submission in the style of the other banks; takes 1–3 minutes.'}</span></div>`
+    : '';
+  if (!b) return `<article class="qb-card" id="qb-g${c.group}">${head}${handIn}<p class="qb-none">No question bank for this group yet.</p>${gen}</article>`;
   const li = (xs: string[]) => xs.length ? `<ul>${xs.map((x) => `<li>${rich(x)}</li>`).join('')}</ul>` : '<p class="qb-none">—</p>';
   const project = `
     <section class="qb-project">
@@ -150,5 +183,9 @@ function cardHtml(c: Card, data: Data): string {
           <ol class="qb-qs">${comp.questions.map(qHtml).join('')}</ol>
         </div>`).join('')}
     </section>`).join('');
-  return `<article class="qb-card" id="qb-g${c.group}">${head}${handIn}${project}${parts}<p class="qb-by mono">Written ${b.at ? esc(new Date(b.at).toLocaleString('en-GB', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : ''}${b.by ? ` · imported by ${esc(b.by)}` : ''}</p></article>`;
+  const when = b.at ? esc(new Date(b.at).toLocaleString('en-GB', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : '';
+  const byLine = draft
+    ? `AI draft · generated ${when} by ${esc(b.by!.replace(/\s*\(AI draft\)\s*$/, ''))} · check it against the submission before the discussion`
+    : `Written ${when}${b.by ? ` · imported by ${esc(b.by)}` : ''}`;
+  return `<article class="qb-card" id="qb-g${c.group}">${head}${handIn}${draft ? '<p class="qb-draft small">AI draft: generated from the submission. Check names, screens and files before you ask.</p>' : ''}${project}${parts}<p class="qb-by mono">${byLine}</p>${gen}</article>`;
 }

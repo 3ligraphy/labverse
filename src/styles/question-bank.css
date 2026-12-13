@@ -63,3 +63,7 @@
   .qb-card { break-inside: auto; page-break-before: always; border: 0; padding: 0; }
   .qb-q { break-inside: avoid; }
 }
+/* admins: "Generate questions" (src/lib/question-bank/generate.ts) */
+.qb-gen { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.qb-draft { margin: 0; padding: 8px 12px; border-radius: 8px; border: 1px dashed var(--border, #444); color: var(--text-2, inherit); }
+@media print { .qb-gen { display: none; } }
