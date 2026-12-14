@@ -239,7 +239,8 @@
 .dz-proj-empty strong { color: var(--text); font-size: 14px; }
 
 /* marks */
-.dz-score { display: flex; align-items: center; gap: 14px; padding: 14px; }
+.dz-score { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 14px; }
+.dz-basic-d { flex-basis: 100%; justify-content: center; }
 .dz-score h2 { font-size: 15px; }
 .dz-score p { color: var(--text-3); font-size: 12.5px; }
 .dz-ring { position: relative; display: grid; place-items: center; width: 74px; height: 74px; flex: none; }

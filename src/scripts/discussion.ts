@@ -1596,6 +1596,33 @@ export function initDiscussion() {
     markMember.set(i, isIndividual(i) ? member : '');
     markTimers.set(i, window.setTimeout(() => run(() => saveMark(i, row)), 700));
   }
+  /** Basic grade D: every component at 40% of its maximum (rounded to one decimal, the last absorbing the rounding), total 40 of 100 */
+  const basicD = get<HTMLButtonElement>('basic-d');
+  basicD.addEventListener('click', () => run(async () => {
+    const list = rubric();
+    if (!group || !list.length) return;
+    if (!session) { toast('Start the discussion first, then give the basic grade.', 'error'); return; }
+    const who = member;
+    const marked = list.some((_, i) => versionFor(i, who));
+    if (marked && !window.confirm('Replace the marks already entered with the basic grade D (40% of every component)?')) return;
+    const total = list.reduce((a, c) => a + c.max, 0);
+    let left = Math.round(total * 0.4 * 10) / 10;
+    basicD.disabled = true;
+    try {
+      for (let i = 0; i < list.length; i++) {
+        const max = list[i].max;
+        const value = i === list.length - 1 ? Math.min(max, Math.max(0, Math.round(left * 10) / 10)) : Math.round(max * 0.4 * 10) / 10;
+        left -= value;
+        await changeSession('score', { index: i, score: value, previous: versionFor(i, who) || null, ...(isIndividual(i) ? { member: who } : {}) });
+      }
+      renderMarks();
+      renderAi();
+      void refresh().catch(() => {});
+      toast(`Basic grade D given: ${fmtNum(Math.round(total * 0.4 * 10) / 10)} / ${fmtNum(total)}.`, 'ok');
+    } finally {
+      basicD.disabled = false;
+    }
+  }));
   async function saveMark(i: number, row: HTMLElement) {
     markTimers.delete(i);
     const who = markMember.get(i) ?? (isIndividual(i) ? member : '');
