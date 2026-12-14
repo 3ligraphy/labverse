@@ -116,16 +116,17 @@ export function initSheet() {
     const s = sheet;
     if (!s) return;
     const d = s.distribution;
+    const L = d.labels;
     $('cs-sub').textContent = `Updated ${when(s.generatedAt)} (Cairo) · refreshes every ${POLL_MS / 1000} seconds while open`;
     $('cs-dist').replaceChildren(...[
       ['Coursework', `${d.coursework}% of module`, 'Exam ' + d.exam + '%'],
-      ['Phase 1', `/${d.phase1}`, 'Analysis, architecture & prototype'],
-      ['Phase 2', `/${d.phase2}`, 'Implementation, testing & AI log'],
-      ['Presentation & demo', `/${d.demo}`, 'Project discussion'],
+      [L.phase1, `/${d.phase1}`, L.phase1Detail],
+      [L.phase2, `/${d.phase2}`, L.phase2Detail],
+      [L.demo, `/${d.demo}`, L.demoDetail],
     ].map(([k, v, n]) => { const li = document.createElement('li'); li.innerHTML = '<span></span><strong></strong><small></small>'; li.children[0].textContent = k; li.children[1].textContent = v; li.children[2].textContent = n; return li; }));
     $('cs-stats').replaceChildren(...[
       ['Students', String(s.summary.students)], ['Discussed', `${s.summary.discussed}/${s.summary.students}`], ['Discussing now', String(s.summary.live)],
-      ['Complete', `${s.summary.complete}/${s.summary.students}`], ['Average coursework', s.summary.average === null ? '—' : `${fmt(s.summary.average)}/100`],
+      ['Complete', `${s.summary.complete}/${s.summary.students}`], ['Average coursework', s.summary.average === null ? '—' : `${fmt(s.summary.average)}/${d.total}`],
     ].map(([k, v]) => { const li = document.createElement('li'); li.innerHTML = '<span></span><strong class="num"></strong>'; li.children[0].textContent = k; li.children[1].textContent = v; return li; }));
 
     const q = $<HTMLInputElement>('cs-search').value.trim().toLowerCase();
@@ -134,8 +135,8 @@ export function initSheet() {
     const head = document.createElement('thead');
     const tr = document.createElement('tr');
     const cols = view === 'students'
-      ? ['', 'Student ID', 'Name', 'Group', 'TA', 'Discussion', 'Location', `Phase 1 /${d.phase1}`, `Phase 2 /${d.phase2}`, `Demo /${d.demo}`, 'Coursework /100', `Module /${d.coursework}`, 'Grade', 'Status', 'Notes']
-      : ['Group', 'TA', 'Members', 'Discussion', 'Location', `Phase 1 /${d.phase1}`, `Phase 2 avg /${d.phase2}`, `Demo avg /${d.demo}`, 'Coursework avg /100', 'Status'];
+      ? ['', 'Student ID', 'Name', 'Group', 'TA', 'Discussion', 'Location', `${L.phase1} /${d.phase1}`, `${L.phase2} /${d.phase2}`, `${L.demo} /${d.demo}`, `Coursework /${d.total}`, `Module /${d.coursework}`, 'Grade', 'Status', 'Notes']
+      : ['Group', 'TA', 'Members', 'Discussion', 'Location', `${L.phase1} /${d.phase1}`, `${L.phase2} avg /${d.phase2}`, `${L.demo} avg /${d.demo}`, `Coursework avg /${d.total}`, 'Status'];
     for (const c of cols) { const th = document.createElement('th'); th.textContent = c; tr.append(th); }
     head.append(tr);
     const body = document.createElement('tbody');
@@ -143,11 +144,11 @@ export function initSheet() {
       const rows = s.students.filter((r) => !q || `${r.id} ${r.name} ${r.group} ${r.ta}`.toLowerCase().includes(q));
       let lastGroup = -1;
       for (const r of rows) body.append(studentRow(r, r.group !== lastGroup && (lastGroup = r.group, true)));
-      $('cs-foot').textContent = `${rows.length} of ${s.students.length} students · Grades show once all three parts are in · Absent from the discussion: Phase 2 and demo are 0.`;
+      $('cs-foot').textContent = `${rows.length} of ${s.students.length} students · Grades show once all three parts are in · ${L.absent}`;
     } else {
       const rows = s.groups.filter((g) => !q || `${g.group} ${g.ta}`.toLowerCase().includes(q));
       for (const g of rows) body.append(groupRow(g));
-      $('cs-foot').textContent = `${rows.length} of ${s.groups.length} groups · Phase 2, demo and coursework are the members' averages.`;
+      $('cs-foot').textContent = `${rows.length} of ${s.groups.length} groups · ${L.phase2}, ${L.demo.toLowerCase()} and coursework are the members' averages.`;
     }
     table.replaceChildren(head, body);
     previous = next;
@@ -186,6 +187,7 @@ export function initSheet() {
   function detail(r: StudentRow) {
     const s = sheet!;
     const d = s.distribution;
+    const L = d.labels;
     const notHeld = r.status === 'Not started';
     const item = (label: string, max: number, value: number | null, tag: string, send: ((v: number | null) => Promise<void>) | null, locked = '') => {
       const v = el('span', { class: 'cs-v num', text: `${value === null ? '—' : fmt(value)}` });
@@ -210,7 +212,7 @@ export function initSheet() {
     const block = (title: string, total: string, kids: HTMLElement[], cls: string) => el('section', { class: `cs-block ${cls}` }, el('header', {}, el('h4', { text: title }), el('strong', { class: 'num', text: total })), ...kids);
     // Phase 1, by section (the whole group)
     const sections = [...new Set(s.phase1Criteria.map((c) => c.section))];
-    const p1 = block('Phase 1', `${fmt(r.phase1)} / ${d.phase1}`, sections.map((sec) => el('div', { class: 'cs-cat' }, el('h5', { text: sec }), el('ul', {}, ...s.phase1Criteria.filter((c) => c.section === sec).map((c) => item(c.label, c.max, r.p1Items?.[c.id] ?? null, 'Group',
+    const p1 = block(L.phase1, `${fmt(r.phase1)} / ${d.phase1}`, sections.map((sec) => el('div', { class: 'cs-cat' }, el('h5', { text: sec }), el('ul', {}, ...s.phase1Criteria.filter((c) => c.section === sec).map((c) => item(c.label, c.max, r.p1Items?.[c.id] ?? null, 'Group',
       (v) => edit({ kind: 'phase1', group: r.group, criterion: c.id, value: v })))))), 'cs-b-p1');
     const disc = (part: 'phase2' | 'demo', title: string, total: string, cls: string) => {
       const comps = s.rubric.filter((c) => c.part === part);
@@ -218,9 +220,9 @@ export function initSheet() {
       return block(title, total, cats.map((cat) => el('div', { class: 'cs-cat' }, el('h5', { text: `${cat} · ${fmt(r.categories?.[cat] ?? null)}` }), el('ul', {}, ...comps.filter((c) => c.category === cat).map((c) => item(c.label, c.max, r.items?.[c.index] ?? null, c.scope === 'individual' ? 'Individual' : 'Group',
         (v) => edit({ kind: 'discussion', group: r.group, index: c.index, member: c.scope === 'individual' ? r.id : undefined, value: v }), notHeld ? 'Editable once the discussion has started' : ''))))), cls);
     };
-    const deductions = r.deductions ? el('p', { class: 'cs-ded', text: `AI policy deductions: −${fmt(r.deductions)} (taken off Phase 2)` }) : null;
+    const deductions = r.deductions ? el('p', { class: 'cs-ded', text: `AI policy deductions: −${fmt(r.deductions)} (taken off ${L.phase2})` }) : null;
     return el('div', { class: 'cs-detail-in' },
-      el('div', { class: 'cs-blocks' }, p1, disc('phase2', 'Phase 2', `${fmt(r.phase2)} / ${d.phase2}`, 'cs-b-p2'), disc('demo', 'Presentation & demo', `${fmt(r.demo)} / ${d.demo}`, 'cs-b-demo')),
+      el('div', { class: 'cs-blocks' }, p1, disc('phase2', L.phase2, `${fmt(r.phase2)} / ${d.phase2}`, 'cs-b-p2'), disc('demo', L.demo, `${fmt(r.demo)} / ${d.demo}`, 'cs-b-demo')),
       el('p', { class: 'cs-detail-foot' }, `Discussion raw ${fmt(r.raw)} / ${fmt(s.schemeMax)}${notHeld ? ' · discussion not held yet' : ''} · Group marks apply to every member of group ${r.group}.`), deductions);
   }
 

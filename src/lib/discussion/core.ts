@@ -1,3 +1,4 @@
+import { WIRELESS_AI_POLICY, WIRELESS_MODULE, WIRELESS_RUBRIC } from '../wireless/project.ts';
 /**
  * group: the category (big component) this sub-component belongs to, e.g. "Demo presentation".
  * scope: whether one mark covers the whole group or each member gets their own (see scopeOf for the default).
@@ -60,7 +61,8 @@ export const DEFAULT_AI_POLICY: AiPolicy = { threshold: 40, step: 10, perStep: 1
 /** Marks lost when a student cannot explain AI-generated code (brief 26CSCI38H). */
 export const EXPLAIN_PENALTY = 2;
 /** locations: the room of each discussion day, by Cairo date (YYYY-MM-DD) */
-export type Config = { rubric: Criterion[]; teams: Team[]; slots: Slot[]; source: string; revision: number; rubricRevision: number; aiPolicy?: AiPolicy; locations?: Record<string, string> };
+/** proposals: modules with a marked proposal (wireless): group number → proposal grade, out of the module's proposal scale */
+export type Config = { rubric: Criterion[]; teams: Team[]; slots: Slot[]; source: string; revision: number; rubricRevision: number; aiPolicy?: AiPolicy; locations?: Record<string, string>; proposals?: Record<string, number> };
 export type Score = { value: number; by: string; at: string; version: string };
 export type Discussion = {
   status: 'live' | 'finished'; by: string; at: string; transcript: string; evidence: string;
@@ -368,11 +370,25 @@ export function sentimentFrom(v: unknown): Sentiment | undefined {
   return { confidence: pct(o.confidence), clarity: pct(o.clarity), engagement: pct(o.engagement), tone: str(o.tone, 40).toLowerCase(), stress: list(o.stress), evidence: list(o.evidence), notes: str(o.notes) };
 }
 export const defaultModule = 'mobile-development';
+/** Modules that run project discussions without a catalogue card (open modules), with their display titles. */
+export const OPEN_DISCUSSION_COURSES: { slug: string; title: string }[] = [{ slug: WIRELESS_MODULE, title: 'Wireless Networks' }];
+/** The course title for a discussion page: its catalogue card, else an open module, else the slug in words. */
+export const discussionTitle = (module: string, cards: { slug: string; title: string }[] = []) =>
+  cards.find((c) => c.slug === module)?.title ?? OPEN_DISCUSSION_COURSES.find((c) => c.slug === module)?.title ?? module.replaceAll('-', ' ');
 /** A leader can cancel or change their own reservation until this long before it starts. */
 export const CHANGE_WINDOW_MS = 2 * 60 * 60 * 1000;
 export const MAX_SLOTS = 500;
 export const MAX_TEAMS = 500;
 export const emptyConfig = (): Config => ({ rubric: [], teams: [], slots: [], source: '', revision: 0, rubricRevision: 0 });
+/**
+ * A module's saved discussion config with its shipped defaults filled in: Wireless Networks starts from its final
+ * project marking scheme (src/lib/wireless/project.ts) and its no-deduction AI policy until staff save their own.
+ */
+export function withDefaults(module: string, value: unknown): Config {
+  const config = (value as Config | null) ?? emptyConfig();
+  if (module !== WIRELESS_MODULE) return config;
+  return { ...config, rubric: config.rubric?.length ? config.rubric : WIRELESS_RUBRIC.map((c) => ({ ...c })), aiPolicy: config.aiPolicy ?? { ...WIRELESS_AI_POLICY } };
+}
 export const moduleSlug = (s: string) => /^[a-z0-9][a-z0-9-]{0,79}$/.test(s);
 export const groupId = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0 && n <= 9999;
 export const studentId = (s: unknown): s is string => typeof s === 'string' && /^[A-Z0-9-]{3,20}$/.test(s);

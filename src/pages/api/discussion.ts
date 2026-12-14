@@ -5,7 +5,7 @@ import { defaultSource, loadMarking, markGroups, prepared, staffList } from '@/l
 import { getFilesStore } from '@/lib/project-files/server';
 import { canonFor, itemGroups, loadCanon } from '@/lib/project-files/course-groups';
 import { json } from '@/lib/progress/server';
-import { isBreak, locationOf, setLocation, rescaleRubric, rescaleScore, rubricChangeAllowed, aiPolicyFrom, finalTotal, memberTotal, groupAverage, scopeOf, policyOf, canBook, ensureCapacity, setDayDate, LATE_REASONS, addSeries, addSlot, assign, assignTa, distribute, CHANGE_WINDOW_MS, defaultModule, DiscussionError, emptyConfig, fail, groupId, mergeTeams, moduleSlug, release, removeTeam, reportTiming, reserve, rubricFrom, sentimentFrom, studentId, voiceSummary, mergeLive, partOf, withPart, separateByStudent, routeClip, type ClipClass, type Criterion, type LiveEntry, type Part, type Draft, tapeMoments, tapesFrom, type Config, type Discussion, type Score, type Sentiment, type Team, type VoiceMetrics } from '@/lib/discussion/core';
+import { isBreak, locationOf, setLocation, rescaleRubric, rescaleScore, rubricChangeAllowed, aiPolicyFrom, finalTotal, memberTotal, groupAverage, scopeOf, policyOf, canBook, ensureCapacity, setDayDate, LATE_REASONS, addSeries, addSlot, assign, assignTa, distribute, CHANGE_WINDOW_MS, defaultModule, DiscussionError, fail, withDefaults, groupId, mergeTeams, moduleSlug, release, removeTeam, reportTiming, reserve, rubricFrom, sentimentFrom, studentId, voiceSummary, mergeLive, partOf, withPart, separateByStudent, routeClip, type ClipClass, type Criterion, type LiveEntry, type Part, type Draft, tapeMoments, tapesFrom, type Config, type Discussion, type Score, type Sentiment, type Team, type VoiceMetrics } from '@/lib/discussion/core';
 import { advise, paidAvailable, PATIENT_MS, analysisAvailable, configFor, staffRoster, discussionKey, discussionRole, transcribe, transcriptionAvailable, type Store } from '@/lib/discussion/server';
 import { submissionCode } from '@/lib/discussion/evidence';
 import { appendLog, compactDay, diffSlots, editSlot, insertSlot, moveGroup, placeGroup, setBreak, shiftFrom, undoChange, unbook, type LogEntry, type RunStates, type ScheduleLog } from '@/lib/discussion/schedule';
@@ -130,7 +130,7 @@ async function syncTeams(store: Store, module: string, key: string, config: Conf
     const short = (c: Config) => c.slots.some((s) => !s.draft) && c.teams.length + missing(c).filter((f) => !c.teams.some((t) => t.number === f.number)).length > c.slots.filter((s) => !isBreak(s)).length;
     if (!missing(config).length && !short(config)) return config;
     return await store.updateGroupData<Config>(key, (value) => {
-      const current = (value as Config | null) ?? emptyConfig();
+      const current = withDefaults(module, value);
       const add = missing(current);
       const teams = new Map(current.teams.map((t) => [t.number, t]));
       for (const f of add) {
@@ -452,7 +452,7 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
       if (!groupId(body.group) || !ownGroups.includes(body.group)) return fail('Your student ID is not in this group.', 403);
       const slot = text(body.slot, 40);
       let prev: Config = config;
-      const saved = await store.updateGroupData<Config>(key, (value) => { prev = (value as Config | null) ?? emptyConfig(); return body.action === 'cancel'
+      const saved = await store.updateGroupData<Config>(key, (value) => { prev = withDefaults(module, value); return body.action === 'cancel'
         ? release(prev, body.group, leader, slot)
         : reserve(prev, body.group, leader, slot); });
       await logChange(store, key, prev, saved, `student ${leader}`, body.action === 'cancel' ? 'student-cancel' : 'student-book');
@@ -575,7 +575,7 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
       const groups: number[] = Array.isArray(body.groups) ? body.groups.filter(groupId).slice(0, 600) : [];
       const pool: string[] = Array.isArray(body.tas) ? body.tas.map((t: unknown) => text(t, 200).toLowerCase()).filter((t: string) => emails.includes(t)) : emails;
       const saved = await store.updateGroupData<Config>(key, (value) => {
-        const current = (value as Config | null) ?? emptyConfig();
+        const current = withDefaults(module, value);
         const next = action === 'distribute' ? distribute(current, pool) : assignTa(current, groups, ta, new Set(emails), body.which === 2 ? 2 : 1);
         return { ...next, revision: current.revision + 1 };
       });
@@ -594,7 +594,7 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
       }
       let prev: Config = config;
       const saved = await store.updateGroupData<Config>(key, (value) => {
-        prev = (value as Config | null) ?? emptyConfig();
+        prev = withDefaults(module, value);
         // the preview the admin confirmed was computed on this revision
         if (action === 'compact' && Number.isInteger(body.revision) && body.revision !== prev.revision) return fail('The schedule changed while you were looking. Review the new preview.', 409);
         switch (action) {
@@ -618,7 +618,7 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
     if (action === 'set-location') {
       requireAdmin();
       const day = text(body.day, 10);
-      const saved = await store.updateGroupData<Config>(key, (value) => setLocation((value as Config | null) ?? emptyConfig(), day, text(body.location, 200)));
+      const saved = await store.updateGroupData<Config>(key, (value) => setLocation(withDefaults(module, value), day, text(body.location, 200)));
       return json({ config: saved });
     }
 
@@ -643,7 +643,7 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
       let factors: number[] = [];
       const oldTotal = config.rubric.reduce((a, c) => a + c.max, 0);
       const saved = await store.updateGroupData<Config>(key, (value) => {
-        const current = (value as Config | null) ?? emptyConfig();
+        const current = withDefaults(module, value);
         if ((current.rubricRevision ?? 0) !== body.revision) return fail('The rubric changed. Reload and try again.', 409);
         const out = rescaleRubric(current.rubric, targets);
         factors = out.factors;
@@ -674,7 +674,7 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
       requireAdmin();
       const aiPolicy = aiPolicyFrom(body.policy);
       const saved = await store.updateGroupData<Config>(key, (value) => {
-        const current = (value as Config | null) ?? emptyConfig();
+        const current = withDefaults(module, value);
         return { ...current, aiPolicy, revision: current.revision + 1 };
       });
       return json({ config: saved });
@@ -700,7 +700,7 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
       if (action === 'import-teams' && !imported.length) return fail('The selected item has no numbered groups.');
       let prevConfig: Config = config;
       const saved = await store.updateGroupData<Config>(key, (value) => {
-        const current = (value as Config | null) ?? emptyConfig();
+        const current = withDefaults(module, value);
         prevConfig = current;
         let next = { ...current, revision: current.revision + 1 };
         if (action === 'rubric') {

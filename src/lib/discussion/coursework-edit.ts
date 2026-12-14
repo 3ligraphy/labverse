@@ -5,7 +5,8 @@
  * the admin page watches to notify the course team. Server only.
  */
 import { randomUUID } from 'node:crypto';
-import { scopeOf, type Discussion } from './core.ts';
+import { scopeOf, withDefaults, type Config, type Discussion } from './core.ts';
+import { WEIGHTS, WIRELESS_MODULE } from '../wireless/project.ts';
 import { configFor, discussionKey, type Store } from './server.ts';
 import { CRITERIA } from '../marking/rubric.ts';
 import { MARKING_KEY, cleanDoc } from '../marking/doc.ts';
@@ -13,7 +14,7 @@ import { MARKING_MODULE } from '../marking/server.ts';
 
 export type Change = {
   id: string; at: string; editor: string; via: 'edit link' | 'admin';
-  part: 'Phase 1' | 'Discussion'; group: number; member: string | null; component: string;
+  part: 'Phase 1' | 'Proposal' | 'Discussion'; group: number; member: string | null; component: string;
   from: number | null; to: number | null; reason: string;
 };
 export type EditInput = {
@@ -40,7 +41,20 @@ export async function applyEdit(store: Store, module: string, input: EditInput, 
   const by = `${editor} (${via === 'admin' ? 'coursework sheet' : 'sheet edit link'})`;
   let change: Change;
 
-  if (input.kind === 'phase1') {
+  if (input.kind === 'phase1' && module === WIRELESS_MODULE) {
+    // wireless: the first part is the proposal grade (/10), one per student (each group is one student)
+    if (input.criterion !== 'proposal') return { ok: false, error: 'Unknown proposal field.' };
+    if (value !== null && (!Number.isFinite(value) || value < 0 || value > WEIGHTS.proposalOutOf)) return { ok: false, error: `Enter 0 to ${WEIGHTS.proposalOutOf} for the proposal grade.` };
+    let from: number | null = null;
+    await store.updateGroupData<Config>(discussionKey(module), (cur) => {
+      const c = withDefaults(module, cur);
+      from = c.proposals?.[String(group)] ?? null;
+      const proposals = { ...(c.proposals ?? {}) };
+      if (value === null) delete proposals[String(group)]; else proposals[String(group)] = value;
+      return { ...c, proposals, revision: c.revision + 1 };
+    });
+    change = { id: randomUUID(), at, editor, via, part: 'Proposal', group, member: null, component: 'Proposal grade', from, to: value, reason };
+  } else if (input.kind === 'phase1') {
     if (module !== MARKING_MODULE) return { ok: false, error: 'Phase 1 marks belong to the mobile development module.' };
     const c = CRITERIA.find((x) => x.id === input.criterion);
     if (!c) return { ok: false, error: 'Unknown Phase 1 criterion.' };

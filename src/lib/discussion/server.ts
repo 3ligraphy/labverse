@@ -7,13 +7,13 @@ import net from 'node:net';
 // (AggregateError ETIMEDOUT) before Groq answers. Give each address family a full second.
 net.setDefaultAutoSelectFamilyAttemptTimeout?.(1000);
 import { getFilesStore } from '@/lib/project-files/server';
-import { emptyConfig, fail, voiceMetrics, type Config, type Segment, type StaffMember, type VoiceMetrics } from './core';
+import { fail, voiceMetrics, withDefaults, type Config, type Segment, type StaffMember, type VoiceMetrics } from './core';
 import { getAccountStore } from '@/lib/accounts/server';
 
 export type Store = NonNullable<ReturnType<typeof getFilesStore>>;
 export const discussionKey = (module: string) => `discussion:v1:${module}`;
 export const configFor = async (store: Store, module: string) =>
-  await store.getGroupData<Config>(discussionKey(module)) ?? emptyConfig();
+  withDefaults(module, await store.getGroupData<Config>(discussionKey(module)));
 
 export function discussionRole(a: Access, module: string) {
   const role = a.who.modules[module];
@@ -382,4 +382,13 @@ export async function staffRoster(module: string): Promise<StaffMember[]> {
   const emails = new Set([...staff.map((s) => s.email.toLowerCase()), ...active.filter((u) => u.role === 'ta').map((u) => u.email.toLowerCase())]);
   return [...emails].map((email) => ({ email, name: active.find((u) => u.email.toLowerCase() === email)?.name || email.split('@')[0] }))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Student ID → account name for these students (modules without Phase 1 marking groups, e.g. wireless). */
+export async function studentNames(ids: string[]): Promise<Record<string, string>> {
+  const accounts = getAccountStore();
+  if (!accounts || !ids.length) return {};
+  const wanted = new Set(ids.map((id) => id.trim().toUpperCase()));
+  const users = await accounts.list().catch(() => []);
+  return Object.fromEntries(users.filter((u) => u.studentId && wanted.has(u.studentId.toUpperCase()) && u.name?.trim()).map((u) => [u.studentId!.toUpperCase(), u.name.trim()]));
 }

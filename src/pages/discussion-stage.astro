@@ -1,16 +1,16 @@
 ---
 import Base from '@/layouts/Base.astro';
 import { hubData } from '@/lib/accounts/hub';
-import { defaultModule, moduleSlug } from '@/lib/discussion/core';
+import { defaultModule, discussionTitle, moduleSlug } from '@/lib/discussion/core';
 import '@/styles/discussion-stage.css';
 
 export const prerender = false;
 Astro.response.headers.set('cache-control', 'private, no-store');
 const module = Astro.url.searchParams.get('module') ?? defaultModule;
 if (!moduleSlug(module)) return Astro.redirect('/', 303);
-let course = module.replaceAll('-', ' ');
+let course = discussionTitle(module);
 try {
-  course = (await hubData()).cards.find((c) => c.slug === module)?.title ?? course;
+  course = discussionTitle(module, (await hubData()).cards);
 } catch { /* keep the slug-derived title */ }
 ---
 <Base title="Project discussion · student screen" noindex immersive>

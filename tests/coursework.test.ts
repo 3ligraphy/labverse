@@ -43,3 +43,46 @@ test('absent and not-yet-discussed students', () => {
   assert.equal(z.status, 'Not started');
   assert.equal(z.coursework, null);
 });
+
+test('wireless: proposal 20 + final report 28 + presentation 12 = coursework in module marks /60', async () => {
+  const { withDefaults } = await import('../src/lib/discussion/core.ts');
+  const { WIRELESS_RUBRIC } = await import('../src/lib/wireless/project.ts');
+  const config = { ...withDefaults('wireless', null), teams: [{ number: 4, leader: 'S4' }, { number: 1, leader: 'S1' }], proposals: { 4: 8, 1: 5 } };
+  assert.equal(config.rubric.length, 12);
+  assert.equal(config.rubric.reduce((a, c) => a + c.max, 0), 100);
+  // report components 56/70, presentation 25/30 → final project 81/100
+  const marks = [4, 8, 8, 12, 8, 7, 6, 3, 5, 7, 6, 7];
+  const scores = Object.fromEntries(marks.map((v, i) => [i, sc(v)]));
+  const sessions = [
+    { group: 4, status: 'finished' as const, scores },
+    { group: 1, status: 'finished' as const, scores: Object.fromEntries(WIRELESS_RUBRIC.slice(0, 8).map((_, i) => [i, sc(5)])), absent: ['S1'] },
+  ];
+  const s = buildSheet({ config, sessions, names: { S4: 'Student Four' }, phase1: emptyDoc(), staff: {}, module: 'wireless' });
+  assert.equal(s.distribution.total, 60);
+  const a = s.students.find((r) => r.id === 'S4')!;
+  assert.equal(a.phase1, 16);
+  assert.equal(a.phase2, 22.4);
+  assert.equal(a.demo, 10);
+  assert.equal(a.coursework, 48.4);
+  assert.equal(a.module, 48.4);
+  assert.equal(a.discussion, 81);
+  assert.equal(a.grade, 'A');
+  assert.deepEqual(a.p1Items, { proposal: 8 });
+  // absent: presentation 0, the final report still counts
+  const b = s.students.find((r) => r.id === 'S1')!;
+  assert.equal(b.status, 'Absent');
+  assert.equal(b.demo, 0);
+  assert.equal(b.phase2, 16);
+  assert.equal(b.phase1, 10);
+  const book = sheetWorkbook(s, 'Wireless Networks');
+  assert.ok(JSON.stringify(book[1]).includes('Proposal'));
+  assert.ok(sheetCsv(s).startsWith('Student ID,Name,Group,TA,Discussion,Location,Proposal (/20),Final report (/28),Presentation (/12),Coursework (/60)'));
+});
+
+test('wireless defaults never replace a saved scheme, and other modules get no defaults', async () => {
+  const { withDefaults } = await import('../src/lib/discussion/core.ts');
+  const own = { ...emptyConfig(), rubric: [{ label: 'X', max: 10, guidance: '' }] };
+  assert.equal(withDefaults('wireless', own).rubric.length, 1);
+  assert.equal(withDefaults('wireless', own).aiPolicy?.cap, 0);
+  assert.equal(withDefaults('mobile-development', null).rubric.length, 0);
+});

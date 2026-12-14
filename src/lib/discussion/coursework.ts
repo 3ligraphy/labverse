@@ -1,5 +1,5 @@
 /**
- * The coursework sheet (mobile-development): every student's Phase 1, Phase 2 and Presentation & demo marks
+ * The coursework sheet (mobile-development, and wireless via WIRELESS_DISTRIBUTION): every student's Phase 1, Phase 2 and Presentation & demo marks
  * combined into the coursework mark and its share of the module, the way the coursework brief distributes them.
  *
  * Brief (src/content/project/course-project.md): the coursework is 60% of the module (exam 40%). Coursework /100 =
@@ -14,8 +14,34 @@ import { CRITERIA as P1_CRITERIA, SECTIONS as P1_SECTIONS, gradeOf, totals as ph
 import type { MarkingDoc } from '../marking/doc.ts';
 import { BUE, colName, type XCell, type XSheet } from '../xlsx.ts';
 import { BUE_LOGO } from '../branding-logo.ts';
+import { WEIGHTS, WIRELESS_MODULE } from '../wireless/project.ts';
 
-export const DISTRIBUTION = { coursework: 60, exam: 40, phase1: 30, phase2: 50, demo: 20 } as const;
+/**
+ * How a module's coursework sheet combines its three parts. phase1 + phase2 + demo is the coursework scale (`total`):
+ * mobile development marks the coursework /100 (then 60% of the module); wireless networks counts the parts straight
+ * in module marks (proposal 20 + final report 28 + presentation 12 = 60), so its coursework column is already the
+ * module share. `labels` name the parts on the sheet, `p1Source` says where the first part comes from.
+ */
+export type Distribution = {
+  coursework: number; exam: number; phase1: number; phase2: number; demo: number; total: number;
+  labels: { phase1: string; phase1Detail: string; phase2: string; phase2Detail: string; demo: string; demoDetail: string; p1Source: string; absent: string };
+};
+export const DISTRIBUTION: Distribution = {
+  coursework: 60, exam: 40, phase1: 30, phase2: 50, demo: 20, total: 100,
+  labels: { phase1: 'Phase 1', phase1Detail: 'Analysis, architecture & prototype', phase2: 'Phase 2', phase2Detail: 'Implementation, testing & AI log', demo: 'Demo',
+    demoDetail: 'Presentation & demo', p1Source: 'Admin → Marking (Phase 1 marks)', absent: 'Absent from the discussion: Phase 2 and Presentation & demo are 0.' },
+};
+/** Wireless Networks: Proposal 20% + Final project 40% (report /70 and presentation /30) of the module; exam 40%. */
+export const WIRELESS_DISTRIBUTION: Distribution = {
+  coursework: WEIGHTS.proposal + WEIGHTS.finalProject, exam: WEIGHTS.exam, phase1: WEIGHTS.proposal,
+  phase2: (WEIGHTS.report * WEIGHTS.finalProject) / 100, demo: (WEIGHTS.presentation * WEIGHTS.finalProject) / 100, total: WEIGHTS.proposal + WEIGHTS.finalProject,
+  labels: { phase1: 'Proposal', phase1Detail: `Proposal grade /${WEIGHTS.proposalOutOf} × 2`, phase2: 'Final report', phase2Detail: `Final report & discussion /${WEIGHTS.report} × 40%`,
+    demo: 'Presentation', demoDetail: `PowerPoint presentation & demo /${WEIGHTS.presentation} × 40%`, p1Source: 'Proposal grades (coursework sheet)',
+    absent: 'Absent from the discussion: Presentation & demo is 0; the final report is still marked.' },
+};
+export const distributionOf = (module: string): Distribution => (module === WIRELESS_MODULE ? WIRELESS_DISTRIBUTION : DISTRIBUTION);
+/** The proposal criterion the wireless sheet shows and edits in place of the Phase 1 criteria. */
+const PROPOSAL = { id: 'proposal', label: 'Proposal grade', max: WEIGHTS.proposalOutOf, section: 'Proposal' } as const;
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const isDemo = (name: string) => /demo|presentation/i.test(name);
 
@@ -34,7 +60,7 @@ export type GroupRow = {
   phase1: number | null; phase2: number | null; demo: number | null; coursework: number | null;
 };
 export type Sheet = {
-  generatedAt: string; distribution: typeof DISTRIBUTION; categories: { name: string; max: number; part: 'phase2' | 'demo' }[];
+  generatedAt: string; distribution: Distribution; categories: { name: string; max: number; part: 'phase2' | 'demo' }[];
   schemeMax: number; students: StudentRow[]; groups: GroupRow[];
   /** the components behind each part, for the expanded view and edits */
   rubric: { index: number; label: string; max: number; category: string; part: 'phase2' | 'demo'; scope: 'group' | 'individual' }[];
@@ -45,11 +71,15 @@ export type Sheet = {
 export type SheetInput = {
   config: Config; sessions: Session[]; names: Record<string, string>; phase1: MarkingDoc;
   /** TA email → display name */ staff: Record<string, string>; now?: Date;
+  /** the module the sheet is for (default mobile development): picks its distribution and where part 1 comes from */
+  module?: string;
 };
 
 const avg = (xs: (number | null)[]) => { const v = xs.filter((x): x is number => typeof x === 'number'); return v.length ? round2(v.reduce((a, b) => a + b, 0) / v.length) : null; };
 
-export function buildSheet({ config, sessions, names, phase1, staff, now = new Date() }: SheetInput): Sheet {
+export function buildSheet({ config, sessions, names, phase1, staff, now = new Date(), module }: SheetInput): Sheet {
+  const D = distributionOf(module ?? '');
+  const wireless = D === WIRELESS_DISTRIBUTION;
   const rubric = config.rubric;
   const policy = policyOf(config);
   const cats = groupsOf(rubric);
@@ -63,16 +93,18 @@ export function buildSheet({ config, sessions, names, phase1, staff, now = new D
     const ids = [...new Set([team.leader, ...(team.members ?? [])].map((x) => (x ?? '').trim().toUpperCase()).filter(Boolean))].sort();
     const s = bySession.get(team.number);
     const slot = config.slots.find((x) => x.group === team.number);
-    const p1m = phase1.marks[String(team.number)];
+    const p1m = wireless ? undefined : phase1.marks[String(team.number)];
     const p1t = p1m ? phase1Totals(p1m.scores) : null;
-    const p1 = p1t && p1t.missing.length === 0 ? p1t.total : null;
+    const proposal = wireless ? config.proposals?.[String(team.number)] : undefined;
+    const p1 = wireless ? (typeof proposal === 'number' ? round2((proposal / PROPOSAL.max) * D.phase1) : null) : p1t && p1t.missing.length === 0 ? p1t.total : null;
     const ta = tasOf(team).map((e) => staff[e] || e.split('@')[0]).join(' + ') || p1Ta(team.number);
     for (const id of ids) {
       const notes: string[] = [];
-      if (p1 === null) notes.push(p1m ? 'Phase 1 not fully marked' : 'No Phase 1 mark');
+      if (p1 === null) notes.push(wireless ? 'No proposal grade' : p1m ? 'Phase 1 not fully marked' : 'No Phase 1 mark');
       const categories: Record<string, number> = {};
       const items: Record<number, number | null> = {};
-      const p1Items: Record<string, number | null> = Object.fromEntries(P1_CRITERIA.map((c) => [c.id, p1m?.scores?.[c.id] ?? null]));
+      const p1Items: Record<string, number | null> = wireless ? { [PROPOSAL.id]: typeof proposal === 'number' ? proposal : null }
+        : Object.fromEntries(P1_CRITERIA.map((c) => [c.id, p1m?.scores?.[c.id] ?? null]));
       let phase2: number | null = null, demo: number | null = null, raw: number | null = null, discussion: number | null = null, deductions = 0;
       let status: StudentRow['status'] = !s ? 'Not started' : s.status === 'live' ? 'Live' : 'Done';
       if (s) {
@@ -88,10 +120,13 @@ export function buildSheet({ config, sessions, names, phase1, staff, now = new D
         const m = memberTotal(s, rubric, policy, id);
         raw = m.raw; deductions = m.deductions; discussion = m.total;
         if (m.absent) {
-          status = 'Absent'; phase2 = 0; demo = 0; notes.push('Absent from the discussion');
+          // wireless: the final report is marked from the submission, so only the presentation & demo is lost
+          status = 'Absent'; demo = 0; notes.push('Absent from the discussion');
+          phase2 = wireless && restMax > 0 ? round2((rest / restMax) * D.phase2) : 0;
+          if (wireless) discussion = round2(rest);
         } else {
-          demo = demoMax > 0 ? round2((d / demoMax) * DISTRIBUTION.demo) : null;
-          phase2 = restMax > 0 ? round2((Math.max(0, rest - m.deductions) / restMax) * DISTRIBUTION.phase2) : null;
+          demo = demoMax > 0 ? round2((d / demoMax) * D.demo) : null;
+          phase2 = restMax > 0 ? round2((Math.max(0, rest - m.deductions) / restMax) * D.phase2) : null;
           if (m.aiDeduction) notes.push(`AI share −${m.aiDeduction}`);
           if (m.explainDeduction) notes.push(`Could not explain AI code −${m.explainDeduction}`);
         }
@@ -102,8 +137,8 @@ export function buildSheet({ config, sessions, names, phase1, staff, now = new D
       const cw = parts.some((x) => typeof x === 'number') ? round2(parts.reduce<number>((a, x) => a + (x ?? 0), 0)) : null;
       students.push({
         id, name: names[id] ?? '', group: team.number, ta, slot: slot?.draft ? 'Date to be announced' : slot?.start ?? null, location: slot ? locationOf(config, slot.start) : '',
-        phase1: p1, phase2, demo, coursework: cw, module: cw === null ? null : round2((cw * DISTRIBUTION.coursework) / 100),
-        grade: complete && cw !== null ? gradeOf(cw) : '', status, complete, notes, categories, raw, deductions, discussion, items, p1Items,
+        phase1: p1, phase2, demo, coursework: cw, module: cw === null ? null : round2((cw * D.coursework) / D.total),
+        grade: complete && cw !== null ? gradeOf((cw / D.total) * 100) : '', status, complete, notes, categories, raw, deductions, discussion, items, p1Items,
       });
     }
   }
@@ -119,11 +154,11 @@ export function buildSheet({ config, sessions, names, phase1, staff, now = new D
   });
 
   return {
-    generatedAt: now.toISOString(), distribution: DISTRIBUTION,
+    generatedAt: now.toISOString(), distribution: D,
     categories: cats.map((g) => ({ name: g.name, max: g.max, part: isDemo(g.name) ? 'demo' : 'phase2' })),
     schemeMax: round2(cats.reduce((a, g) => a + g.max, 0)), students, groups,
     rubric: cats.flatMap((g) => g.indices.map((i) => ({ index: i, label: rubric[i].label, max: rubric[i].max, category: g.name, part: isDemo(g.name) ? 'demo' as const : 'phase2' as const, scope: scopeOf(rubric[i]) }))),
-    phase1Criteria: P1_CRITERIA.map((c) => ({ id: c.id, label: c.label, max: c.max, section: P1_SECTIONS.find((x) => x.id === c.section)?.title ?? c.section })),
+    phase1Criteria: wireless ? [{ ...PROPOSAL }] : P1_CRITERIA.map((c) => ({ id: c.id, label: c.label, max: c.max, section: P1_SECTIONS.find((x) => x.id === c.section)?.title ?? c.section })),
     summary: {
       students: students.length, complete: students.filter((r) => r.complete).length,
       discussed: students.filter((r) => r.status === 'Done' || r.status === 'Absent').length, live: students.filter((r) => r.status === 'Live').length,
@@ -162,6 +197,7 @@ function branded(o: { name: string; title: string; sub: string; band?: XCell[]; 
 /** The workbook: Brief, Coursework, Complete export (every component), Groups, Discussion detail. */
 export function sheetWorkbook(sheet: Sheet, course = 'Mobile Development'): XSheet[] {
   const d = sheet.distribution;
+  const L = d.labels;
   const stamp = cairo(sheet.generatedAt);
   const sub = `The British University in Egypt · Faculty of Informatics & Computer Science · Generated ${stamp} (Cairo)`;
   // alternate groups are shaded, so a group's members read as one block
@@ -175,33 +211,33 @@ export function sheetWorkbook(sheet: Sheet, course = 'Mobile Development'): XShe
     [], [C(`${course} · Coursework marks`, 'banner'), C(null, 'banner'), C(null, 'banner')], [C(sub, 'bannerSub'), C(null, 'bannerSub'), C(null, 'bannerSub')], [C(null, 'accent'), C(null, 'accent'), C(null, 'accent')],
     [],
     [C('Module weighting', 'section'), C(null, 'section'), C(null, 'section')],
-    B('Coursework (final project)', `${d.coursework}%`, 'total'), B('Exam', `${d.exam}%`, 'num'),
+    B(d.total === 100 ? 'Coursework (final project)' : 'Coursework (proposal + final project)', `${d.coursework}%`, 'total'), B('Exam', `${d.exam}%`, 'num'),
     [],
     [C('Coursework parts', 'section'), C(null, 'section'), C(null, 'section')],
     [C('Part', 'header'), C('Marks', 'header'), C('Where it comes from', 'header')],
-    [C('Phase 1 — Analysis, architecture & prototype', 'label'), C(d.phase1, 'p1'), C('Admin → Marking (Phase 1 marks)', 'text')],
-    [C('Phase 2 — Implementation, testing & AI log', 'label'), C(d.phase2, 'p2'), C(`Project discussion: ${sheet.categories.filter((c) => c.part === 'phase2').map((c) => c.name).join(', ')} (AI deductions applied here)`, 'text')],
-    [C('Presentation & demo', 'label'), C(d.demo, 'demo'), C(`Project discussion: ${sheet.categories.filter((c) => c.part === 'demo').map((c) => c.name).join(', ') || '—'}`, 'text')],
-    [C('Coursework total', 'htotal'), C(100, 'total'), C(`Share of the module: coursework × ${d.coursework}%`, 'text')],
+    [C(`${L.phase1} — ${L.phase1Detail}`, 'label'), C(d.phase1, 'p1'), C(L.p1Source, 'text')],
+    [C(`${L.phase2} — ${L.phase2Detail}`, 'label'), C(d.phase2, 'p2'), C(`Project discussion: ${sheet.categories.filter((c) => c.part === 'phase2').map((c) => c.name).join(', ')}${d.total === 100 ? ' (AI deductions applied here)' : ''}`, 'text')],
+    [C(`${L.demo} — ${L.demoDetail}`, 'label'), C(d.demo, 'demo'), C(`Project discussion: ${sheet.categories.filter((c) => c.part === 'demo').map((c) => c.name).join(', ') || '—'}`, 'text')],
+    [C('Coursework total', 'htotal'), C(d.total, 'total'), C(d.total === d.coursework ? `Already in module marks: ${d.coursework}% of the module (exam ${d.exam}%)` : `Share of the module: coursework × ${d.coursework}%`, 'text')],
     [],
     [C('Progress', 'section'), C(null, 'section'), C(null, 'section')],
     B('Students', sheet.summary.students, 'num'), B('Complete (all three parts)', sheet.summary.complete, 'num'), B('Discussed', sheet.summary.discussed, 'num'),
     B('Discussing now', sheet.summary.live, 'num'), B('Average coursework (complete)', sheet.summary.average, 'total'),
     [],
     [C('Colour key', 'section'), C(null, 'section'), C(null, 'section')],
-    [C('Phase 1', 'hp1'), C('Phase 2', 'hp2'), C('Presentation & demo', 'hdemo')],
+    [C(L.phase1, 'hp1'), C(L.phase2, 'hp2'), C(L.demo, 'hdemo')],
     [C('Grade A (70+)', 'gA'), C('Grade B (60–69)', 'gB'), C('Grade C (50–59)', 'gC')],
     [C('Grade D (40–49)', 'gD'), C('Grade F (below 40)', 'gF'), C('Grade shows once all parts are in', 'pending')],
     [C('Done', 'done'), C('Discussing now', 'live'), C('Absent', 'absent')],
     [],
-    [C('Absent from the discussion: Phase 2 and Presentation & demo are 0. Group marks apply to every member of the group.', 'note')],
+    [C(`${L.absent} Group marks apply to every member of the group.`, 'note')],
   ];
   const briefSheet: XSheet = { name: 'Brief', rows: brief, widths: [46, 22, 80], tab: BUE.navy, noGrid: true, image: logo(), heights: { 1: 40, 2: 30, 3: 18, 4: 4 },
     merges: ['A2:C2', 'A3:C3', 'A4:C4', 'A6:C6', 'A10:C10', 'A17:C17', 'A24:C24', 'A30:C30'], print: { header: `The British University in Egypt · ${course} · Brief` } };
 
   // Coursework: one row per student
   const cwHead: XCell[] = [C('#', 'header'), C('Student ID', 'header'), C('Name', 'header'), C('Group', 'header'), C('TA', 'header'), C('Discussion', 'header'), C('Location', 'header'),
-    C(`Phase 1\n/${d.phase1}`, 'hp1'), C(`Phase 2\n/${d.phase2}`, 'hp2'), C(`Demo\n/${d.demo}`, 'hdemo'), C('Coursework\n/100', 'htotal'), C(`Of module\n/${d.coursework}`, 'htotal'), C('Grade', 'htotal'), C('Status', 'header'), C('Notes', 'header')];
+    C(`${L.phase1}\n/${d.phase1}`, 'hp1'), C(`${L.phase2}\n/${d.phase2}`, 'hp2'), C(`${L.demo}\n/${d.demo}`, 'hdemo'), C(`Coursework\n/${d.total}`, 'htotal'), C(`Of module\n/${d.coursework}`, 'htotal'), C('Grade', 'htotal'), C('Status', 'header'), C('Notes', 'header')];
   const cw = sheet.students.map((r, i) => [n(r, i + 1), t(r, r.id), t(r, r.name), n(r, r.group), t(r, r.ta), t(r, cairo(r.slot)), t(r, r.location),
     C(r.phase1, 'p1'), C(r.phase2, 'p2'), C(r.demo, 'demo'), C(r.coursework, 'total'), C(r.module, 'module'), C(r.grade || '—', gradeStyle(r.grade)), C(r.status, statusStyle(r.status)), t(r, r.notes.join(' · '))]);
 
@@ -211,11 +247,11 @@ export function sheetWorkbook(sheet: Sheet, course = 'Mobile Development'): XShe
   const dmc = sheet.rubric.filter((c) => c.part === 'demo');
   const idCols = 4;
   const fullHead: XCell[] = [C('Student ID', 'header'), C('Name', 'header'), C('Group', 'header'), C('Status', 'header'),
-    ...p1c.map((c) => C(`${c.label}\n/${c.max}`, 'hp1')), C(`Phase 1\n/${d.phase1}`, 'hp1'),
-    ...p2c.map((c) => C(`${c.label}${c.scope === 'individual' ? ' (ind.)' : ''}\n/${c.max}`, 'hp2')), C('AI deductions', 'hp2'), C(`Phase 2\n/${d.phase2}`, 'hp2'),
-    ...dmc.map((c) => C(`${c.label}${c.scope === 'individual' ? ' (ind.)' : ''}\n/${c.max}`, 'hdemo')), C(`Demo\n/${d.demo}`, 'hdemo'),
-    C(`Discussion\n/${sheet.schemeMax}`, 'htotal'), C('Coursework\n/100', 'htotal'), C(`Of module\n/${d.coursework}`, 'htotal'), C('Grade', 'htotal'), C('Notes', 'header')];
-  const spans: [string, number, Style][] = [['Student', idCols, 'header'], [`Phase 1 · ${d.phase1} marks · Use case, activity, UI, architecture`, p1c.length + 1, 'hp1'], [`Phase 2 · ${d.phase2} marks · discussion components`, p2c.length + 2, 'hp2'], [`Demo · ${d.demo} marks`, dmc.length + 1, 'hdemo'], ['Result', 5, 'htotal']];
+    ...p1c.map((c) => C(`${c.label}\n/${c.max}`, 'hp1')), C(`${L.phase1}\n/${d.phase1}`, 'hp1'),
+    ...p2c.map((c) => C(`${c.label}${c.scope === 'individual' ? ' (ind.)' : ''}\n/${c.max}`, 'hp2')), C('AI deductions', 'hp2'), C(`${L.phase2}\n/${d.phase2}`, 'hp2'),
+    ...dmc.map((c) => C(`${c.label}${c.scope === 'individual' ? ' (ind.)' : ''}\n/${c.max}`, 'hdemo')), C(`${L.demo}\n/${d.demo}`, 'hdemo'),
+    C(`Discussion\n/${sheet.schemeMax}`, 'htotal'), C(`Coursework\n/${d.total}`, 'htotal'), C(`Of module\n/${d.coursework}`, 'htotal'), C('Grade', 'htotal'), C('Notes', 'header')];
+  const spans: [string, number, Style][] = [['Student', idCols, 'header'], [`${L.phase1} · ${d.phase1} marks · ${L.phase1Detail}`, p1c.length + 1, 'hp1'], [`${L.phase2} · ${d.phase2} marks · discussion components`, p2c.length + 2, 'hp2'], [`${L.demo} · ${d.demo} marks`, dmc.length + 1, 'hdemo'], ['Result', 5, 'htotal']];
   const band: XCell[] = [];
   const bandMerges: string[] = [];
   for (const [label, span, s] of spans) {
@@ -232,7 +268,7 @@ export function sheetWorkbook(sheet: Sheet, course = 'Mobile Development'): XShe
 
   // Groups
   const grpHead: XCell[] = [C('Group', 'header'), C('TA', 'header'), C('Members', 'header'), C('Discussion', 'header'), C('Location', 'header'),
-    C(`Phase 1\n/${d.phase1}`, 'hp1'), C(`Phase 2 avg\n/${d.phase2}`, 'hp2'), C(`Demo avg\n/${d.demo}`, 'hdemo'), C('Coursework avg\n/100', 'htotal'), C('Status', 'header')];
+    C(`${L.phase1}\n/${d.phase1}`, 'hp1'), C(`${L.phase2} avg\n/${d.phase2}`, 'hp2'), C(`${L.demo} avg\n/${d.demo}`, 'hdemo'), C(`Coursework avg\n/${d.total}`, 'htotal'), C('Status', 'header')];
   const grp = sheet.groups.map((g) => [n(g, g.group), t(g, g.ta), n(g, g.members), t(g, cairo(g.slot)), t(g, g.location), C(g.phase1, 'p1'), C(g.phase2, 'p2'), C(g.demo, 'demo'), C(g.coursework, 'total'), C(g.status, statusStyle(g.status))]);
 
   // Discussion detail: category totals in the discussion's own scheme
@@ -243,7 +279,7 @@ export function sheetWorkbook(sheet: Sheet, course = 'Mobile Development'): XShe
 
   return [
     briefSheet,
-    branded({ course, name: 'Coursework', title: `${course} · Coursework marks (Phase 1 + Phase 2 + Demo)`, sub, head: cwHead, rows: cw, widths: [5, 12, 30, 7, 20, 20, 18, 10, 10, 10, 12, 11, 8, 12, 44], freezeCols: 3, tab: BUE.red }),
+    branded({ course, name: 'Coursework', title: `${course} · Coursework marks (${L.phase1} + ${L.phase2} + ${L.demo})`, sub, head: cwHead, rows: cw, widths: [5, 12, 30, 7, 20, 20, 18, 10, 10, 10, 12, 11, 8, 12, 44], freezeCols: 3, tab: BUE.red }),
     branded({ course, name: 'Complete export', title: `${course} · Complete export — every grading component`, sub, band, head: fullHead, rows: full, merges: bandMerges, tab: '2F5597',
       widths: [12, 28, 7, 11, ...p1c.map(() => 13), 10, ...p2c.map(() => 17), 11, 10, ...dmc.map(() => 17), 10, 12, 12, 11, 8, 40], freezeCols: 2 }),
     branded({ course, name: 'Groups', title: `${course} · Groups`, sub, head: grpHead, rows: grp, widths: [8, 22, 9, 20, 18, 10, 12, 11, 15, 11], freezeCols: 1, tab: '6A4C9C' }),
@@ -255,7 +291,8 @@ export function sheetWorkbook(sheet: Sheet, course = 'Mobile Development'): XShe
 export function sheetCsv(sheet: Sheet): string {
   const d = sheet.distribution;
   const q = (v: unknown) => { const s = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const head = ['Student ID', 'Name', 'Group', 'TA', 'Discussion', 'Location', `Phase 1 (/${d.phase1})`, `Phase 2 (/${d.phase2})`, `Demo (/${d.demo})`, 'Coursework (/100)', `Of module (/${d.coursework})`, 'Grade', 'Status', 'Notes'];
+  const L = d.labels;
+  const head = ['Student ID', 'Name', 'Group', 'TA', 'Discussion', 'Location', `${L.phase1} (/${d.phase1})`, `${L.phase2} (/${d.phase2})`, `${L.demo} (/${d.demo})`, `Coursework (/${d.total})`, `Of module (/${d.coursework})`, 'Grade', 'Status', 'Notes'];
   return [head, ...sheet.students.map((r) => [r.id, r.name, r.group, r.ta, cairo(r.slot), r.location, r.phase1, r.phase2, r.demo, r.coursework, r.module, r.grade, r.status, r.notes.join(' · ')])]
     .map((row) => row.map(q).join(',')).join('\r\n') + '\r\n';
 }

@@ -1,0 +1,143 @@
+---
+/**
+ * Wireless Networks — the final project: brief, deliverables (final report + PowerPoint presentation), schedule,
+ * module weights and the discussion marking scheme (the same scheme staff mark with in Admin → Project discussion).
+ */
+import Base from '@/layouts/Base.astro';
+import { wirelessModule as mod } from '@/lib/wireless/module';
+import { project, PRESENTATION, REPORT, WEIGHTS, WIRELESS_MODULE, WIRELESS_RUBRIC } from '@/lib/wireless/project';
+
+const parts = [REPORT, PRESENTATION].map((name) => {
+  const items = WIRELESS_RUBRIC.filter((c) => c.group === name);
+  return { name, max: items.reduce((a, c) => a + c.max, 0), items: items.map((c) => ({ ...c, what: c.guidance.split('\n')[0], bands: c.guidance.split('\n').slice(1) })) };
+});
+const booking = `/discussion-booking?module=${WIRELESS_MODULE}`;
+const weights = [
+  { label: 'Proposal', value: WEIGHTS.proposal, note: `Marked /${WEIGHTS.proposalOutOf} with written feedback` },
+  { label: 'Final project', value: WEIGHTS.finalProject, note: `Report & discussion /${WEIGHTS.report} + presentation & demo /${WEIGHTS.presentation}` },
+  { label: 'Unseen exam', value: WEIGHTS.exam, note: 'End of module' },
+];
+---
+<Base title="Final project · Wireless Networks" description="Wireless Networks final project: brief, deliverables (final report and PowerPoint presentation), discussion booking and marking scheme.">
+  <header class="wp-hero">
+    <div class="container">
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="/">~</a><span aria-hidden="true">/</span><a href="/modules">modules</a><span aria-hidden="true">/</span><a href="/wireless">wireless</a><span aria-hidden="true">/</span><span aria-current="page">project</span></nav>
+      <p class="wp-k mono"><span></span> 26CSCN21H · FINAL PROJECT · INDIVIDUAL</p>
+      <h1>{project.title}</h1>
+      <p class="wp-lead">{project.aim}</p>
+      <div class="wp-cta">
+        <a class="btn btn-primary" href={booking}>Book your discussion →</a>
+        <a class="btn btn-ghost" href="#scheme">Marking scheme</a>
+      </div>
+      <ul class="wp-weights" aria-label="Module weights">
+        {weights.map((w) => <li><b class="num">{w.value}%</b><span>{w.label}</span><small>{w.note}</small></li>)}
+      </ul>
+    </div>
+  </header>
+
+  <div class="container wp-body">
+    <section aria-labelledby="deliverables">
+      <h2 id="deliverables">Deliverables</h2>
+      <p class="wp-p">Submit both on e-learning by Wednesday of Week 10, with the Turnitin report of the final report.</p>
+      <div class="wp-deliv">
+        {project.deliverables.map((d, i) => (
+          <article class="wp-card">
+            <p class="wp-card-k mono">{String(i + 1).padStart(2, '0')}</p>
+            <h3>{d.title}</h3>
+            <p>{d.detail}</p>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <section aria-labelledby="what">
+      <h2 id="what">What you need to do</h2>
+      <ol class="wp-steps">{project.tasks.map((t) => <li>{t}</li>)}</ol>
+      <p class="wp-p">Topics: {project.topics.join(' · ')}. Confirm your topic with the module team before you implement.</p>
+    </section>
+
+    <section aria-labelledby="when">
+      <h2 id="when">Schedule</h2>
+      <ol class="wp-time">
+        {project.schedule.map((s) => <li><span class="mono">{s.when}</span><p>{s.what}</p></li>)}
+      </ol>
+      <a class="btn btn-primary btn-sm" href={booking}>Book your Week 12 discussion →</a>
+    </section>
+
+    <section id="scheme" aria-labelledby="scheme-h">
+      <h2 id="scheme-h">Marking scheme</h2>
+      <p class="wp-p">The final project is marked out of 100 and is worth {WEIGHTS.finalProject}% of the module. Examiners use these components, with these band descriptors, in the discussion.</p>
+      {parts.map((p) => (
+        <div class="wp-part">
+          <h3>{p.name} <b class="num">/{p.max}</b></h3>
+          <div class="wp-table" role="region" aria-label={`${p.name} components`} tabindex="0">
+            <table>
+              <thead><tr><th scope="col">Component</th><th scope="col">Max</th><th scope="col">What is assessed</th><th scope="col">Bands</th></tr></thead>
+              <tbody>
+                {p.items.map((c) => (
+                  <tr>
+                    <th scope="row">{c.label}</th>
+                    <td class="num">{c.max}</td>
+                    <td>{c.what}</td>
+                    <td><ul>{c.bands.map((b) => <li>{b}</li>)}</ul></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ))}
+    </section>
+
+    <section aria-labelledby="rules">
+      <h2 id="rules">Rules</h2>
+      <ul class="wp-rules">{project.rules.map((r) => <li>{r}</li>)}</ul>
+      <p class="wp-p">Questions: {mod.leader.name}, <a href={`mailto:${mod.leader.email}`}>{mod.leader.email}</a>, office {mod.leader.office}.</p>
+    </section>
+  </div>
+</Base>
+
+<style>
+  .wp-hero { --wn:#63e6ff; padding:calc(var(--nav-h) + 48px) 0 44px; background:linear-gradient(145deg,#07111f,#0a1528 60%,#091126); color:#f4f8ff; }
+  .wp-hero .crumbs { color:#9eabc2; }
+  .wp-hero .crumbs a:hover { color:#fff; }
+  .wp-k { font-size:12px; letter-spacing:.1em; color:#b7c6df; }
+  .wp-k span { display:inline-block; width:8px; height:8px; margin-right:7px; border-radius:50%; background:var(--wn); box-shadow:0 0 16px var(--wn); }
+  .wp-hero h1 { margin-top:14px; font-size:clamp(2.2rem,1.3rem + 4vw,4.8rem); line-height:.98; letter-spacing:-.045em; }
+  .wp-lead { max-width:66ch; margin-top:18px; color:#b7c6df; line-height:1.6; font-size:clamp(1rem,.92rem + .35vw,1.15rem); }
+  .wp-cta { display:flex; flex-wrap:wrap; gap:10px; margin-top:24px; }
+  .wp-weights { list-style:none; display:grid; gap:12px; margin:30px 0 0; padding:22px 0 0; border-top:1px solid rgb(255 255 255/.1); }
+  .wp-weights li { display:grid; gap:2px; }
+  .wp-weights b { font:650 30px var(--font-display); color:var(--wn); }
+  .wp-weights span { font-weight:600; }
+  .wp-weights small { color:#9eabc2; font-size:13px; }
+  @media (min-width:720px) { .wp-weights { grid-template-columns:repeat(3,1fr); } }
+
+  .wp-body { display:grid; gap:48px; padding-block:44px 100px; }
+  .wp-body h2 { font-size:clamp(1.5rem,1.2rem + 1vw,2.2rem); letter-spacing:-.03em; }
+  .wp-p { max-width:72ch; margin-top:10px; color:var(--text-2); line-height:1.6; }
+  .wp-deliv { display:grid; gap:14px; margin-top:18px; }
+  @media (min-width:860px) { .wp-deliv { grid-template-columns:1fr 1fr; } }
+  .wp-card { position:relative; display:grid; gap:8px; align-content:start; padding:24px; border:1px solid var(--line); border-radius:22px; background:var(--surface); box-shadow:var(--shadow-sm); }
+  .wp-card::before { content:''; position:absolute; inset:0 auto 0 0; width:4px; border-radius:22px 0 0 22px; background:#63e6ff; }
+  .wp-card-k { font-size:12px; color:var(--text-3); }
+  .wp-card h3 { font-size:1.4rem; letter-spacing:-.02em; }
+  .wp-card p:last-child { color:var(--text-2); line-height:1.6; }
+  .wp-steps, .wp-rules { max-width:78ch; margin-top:16px; padding-left:1.3em; display:grid; gap:10px; color:var(--text-2); line-height:1.6; }
+  .wp-time { list-style:none; display:grid; gap:12px; margin:16px 0 18px; padding:0; max-width:78ch; }
+  .wp-time li { display:grid; gap:4px; padding:14px 18px; border:1px solid var(--line); border-radius:16px; background:var(--surface); }
+  .wp-time span { font-size:12px; color:var(--accent-text); text-transform:uppercase; letter-spacing:.06em; }
+  .wp-time p { color:var(--text-2); }
+  .wp-part { margin-top:22px; }
+  .wp-part h3 { display:flex; align-items:baseline; gap:10px; font-size:1.25rem; }
+  .wp-part h3 b { color:var(--accent-text); }
+  .wp-table { margin-top:12px; overflow-x:auto; border:1px solid var(--line); border-radius:16px; }
+  .wp-table:focus-visible { outline:2px solid var(--accent-text); outline-offset:2px; }
+  .wp-table table { width:100%; min-width:760px; border-collapse:collapse; font-size:14px; }
+  .wp-table th, .wp-table td { padding:12px 14px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; line-height:1.5; }
+  .wp-table thead th { background:var(--surface-2); font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--text-3); }
+  .wp-table tbody th { width:22%; font-weight:600; }
+  .wp-table td.num { width:56px; text-align:center; font-weight:650; }
+  .wp-table td ul { margin:0; padding-left:1.1em; display:grid; gap:4px; color:var(--text-2); font-size:13px; }
+  .wp-table tbody tr:last-child > * { border-bottom:0; }
+</style>

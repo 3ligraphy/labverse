@@ -24,6 +24,19 @@ const tracks: { id: 'lectures' | 'labs'; label: string; items: ModuleItem[]; emp
   </header>
 
   <div class="container wm-body" data-wm>
+    <article class="wm-card wm-project">
+      <p class="wm-card-k mono"><span>Final project</span> · Individual · 40% of the module</p>
+      <h3><a href="/wireless/project">Individual simulation project</a></h3>
+      <p class="wm-card-p">Simulate one wireless networking question under two conditions. Hand in a final report and a PowerPoint presentation in Week 10, then present, demo and discuss it in Week 12.</p>
+      <div class="wm-card-foot">
+        <span class="mono">Report /70 · Presentation & demo /30</span>
+        <span class="wm-card-actions">
+          <a class="btn btn-ghost btn-sm" href="/discussion-booking?module=wireless">Book discussion</a>
+          <a class="btn btn-primary btn-sm" href="/wireless/project">Brief & marking scheme →</a>
+        </span>
+      </div>
+    </article>
+
     <div class="wm-tabs" role="tablist" aria-label="Module contents" data-wm-tabs hidden>
       {tracks.map((t, i) => (
         <button type="button" role="tab" id={`tab-${t.id}`} aria-controls={t.id} aria-selected={i === 0 ? 'true' : 'false'} tabindex={i === 0 ? 0 : -1} data-tab={t.id}>
@@ -152,6 +165,8 @@ const tracks: { id: 'lectures' | 'labs'; label: string; items: ModuleItem[]; emp
   .wm-card:hover { border-color:color-mix(in oklab,#63e6ff 45%,var(--line)); transform:translateY(-2px); }
   .wm-card::before { content:''; position:absolute; inset:0 auto 0 0; width:4px; border-radius:22px 0 0 22px; background:#63e6ff; }
   .wm-card.lab::before { background:#8b7cff; }
+  .wm-project { margin-bottom:28px; }
+  .wm-project::before { background:#ffb547; }
   .wm-card-k { font-size:11px; color:var(--text-3); letter-spacing:.06em; text-transform:uppercase; }
   .wm-card-k span { color:var(--accent-text); }
   .wm-card h3 { font-size:clamp(1.35rem,1.1rem + .8vw,1.9rem); letter-spacing:-.03em; }

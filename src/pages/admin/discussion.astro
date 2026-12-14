@@ -8,7 +8,7 @@ import Base from '@/layouts/Base.astro';
 import Icon from '@/components/Icon.astro';
 import { access } from '@/lib/accounts/access';
 import { hubData } from '@/lib/accounts/hub';
-import { defaultModule, moduleSlug } from '@/lib/discussion/core';
+import { defaultModule, discussionTitle, moduleSlug, OPEN_DISCUSSION_COURSES } from '@/lib/discussion/core';
 import { discussionRole, staffRoster } from '@/lib/discussion/server';
 import '@/styles/discussion.css';
 import '@/styles/project-panel.css';
@@ -27,8 +27,8 @@ if (!role) {
 }
 Astro.response.headers.set('Permissions-Policy', 'camera=(), microphone=(self), geolocation=(), payment=()');
 const { cards } = await hubData();
-const courses = cards.filter((card) => discussionRole(a, card.slug));
-const courseTitle = courses.find((c) => c.slug === module)?.title ?? module.replaceAll('-', ' ');
+const courses = [...cards, ...OPEN_DISCUSSION_COURSES.filter((c) => !cards.some((card) => card.slug === c.slug))].filter((card) => discussionRole(a, card.slug));
+const courseTitle = discussionTitle(module, courses);
 const isAdmin = role === 'admin';
 const bookingHref = `/discussion-booking?module=${encodeURIComponent(module)}`;
 const roster = realRole === 'admin' ? await staffRoster(module) : [];

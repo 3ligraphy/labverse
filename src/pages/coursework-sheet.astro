@@ -1,6 +1,7 @@
 ---
 import Base from '@/layouts/Base.astro';
 import { defaultModule, moduleSlug } from '@/lib/discussion/core';
+import { courseTitle } from '@/lib/discussion/coursework-server';
 import '@/styles/coursework-sheet.css';
 
 export const prerender = false;
@@ -8,7 +9,7 @@ Astro.response.headers.set('cache-control', 'private, no-store');
 Astro.response.headers.set('x-robots-tag', 'noindex');
 const module = Astro.url.searchParams.get('module') ?? defaultModule;
 if (!moduleSlug(module)) return Astro.redirect('/', 303);
-const course = module.replaceAll('-', ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+const course = courseTitle(module);
 ---
 <Base title={`${course} · Coursework marks`} noindex immersive>
   <section class="cs" data-sheet={module} aria-labelledby="cs-title">

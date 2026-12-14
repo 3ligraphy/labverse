@@ -2,7 +2,7 @@
 import Base from '@/layouts/Base.astro';
 import { access } from '@/lib/accounts/access';
 import { hubData } from '@/lib/accounts/hub';
-import { defaultModule, moduleSlug } from '@/lib/discussion/core';
+import { defaultModule, discussionTitle, moduleSlug } from '@/lib/discussion/core';
 import '@/styles/discussion-booking.css';
 
 export const prerender = false;
@@ -11,9 +11,9 @@ const module = Astro.url.searchParams.get('module') ?? defaultModule;
 if (!moduleSlug(module)) return Astro.redirect('/', 303);
 const a = await access(Astro.cookies);
 const signedIn = Boolean(a.user?.studentId);
-let course = module.replaceAll('-', ' ');
+let course = discussionTitle(module);
 try {
-  course = (await hubData()).cards.find((c) => c.slug === module)?.title ?? course;
+  course = discussionTitle(module, (await hubData()).cards);
 } catch { /* keep the slug-derived title */ }
 const loginHref = `/login?next=${encodeURIComponent(`/discussion-booking?module=${module}`)}`;
 const stepLabels = ['Choose group', 'Pick a time', 'Confirmed'];
