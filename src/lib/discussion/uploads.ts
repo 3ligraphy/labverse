@@ -140,6 +140,16 @@ async function readPdf(bytes: Uint8Array) {
 
 /** Downloads an uploaded file from Blob (any size) and extracts what the assistant can read. */
 export async function readUpload(url: string, name: string): Promise<Pick<Upload, 'files' | 'code' | 'text'> & { error?: string }> {
+  return clean(await readRaw(url, name));
+}
+
+/** Postgres JSON cannot store NUL or lone surrogates, which PDF text and binary-ish files can contain */
+const strip = (t: string) => t.replace(/\u0000/g, '').replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '');
+function clean<T extends Pick<Upload, 'files' | 'code' | 'text'> & { error?: string }>(r: T): T {
+  return { ...r, ...(r.text !== undefined ? { text: strip(r.text) } : {}), ...(r.files ? { files: r.files.map(strip) } : {}), ...(r.code ? { code: r.code.map((c) => ({ path: strip(c.path), excerpt: strip(c.excerpt) })) } : {}) };
+}
+
+async function readRaw(url: string, name: string): Promise<Pick<Upload, 'files' | 'code' | 'text'> & { error?: string }> {
   const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(240_000) });
   if (!response.ok || !response.body) return { error: `Could not download the file (${response.status}).` };
   if (/\.zip$/i.test(name)) return readZip(response.body);
