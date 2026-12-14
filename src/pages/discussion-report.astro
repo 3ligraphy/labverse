@@ -1,0 +1,214 @@
+---
+/**
+ * /discussion-report?module=…&group=…&key=… — one group's discussion analysis for anyone with the private link:
+ * the full AI report, the AI analysis, the tapes analysis (questions and answers, key moments) and the podcast
+ * script (read aloud in the browser). No recordings are shared. Course admins can open it without a key.
+ */
+import Base from '@/layouts/Base.astro';
+import { access } from '@/lib/accounts/access';
+import { moduleSlug, type Discussion } from '@/lib/discussion/core';
+import { configFor, discussionKey, discussionRole } from '@/lib/discussion/server';
+import { courseTitle, loadSheet } from '@/lib/discussion/coursework-server';
+import { shareAllowed } from '@/lib/discussion/share';
+import { getFilesStore } from '@/lib/project-files/server';
+
+export const prerender = false;
+Astro.response.headers.set('cache-control', 'private, no-store');
+Astro.response.headers.set('x-robots-tag', 'noindex');
+Astro.response.headers.set('referrer-policy', 'no-referrer');
+const module = Astro.url.searchParams.get('module') ?? '';
+const group = Number(Astro.url.searchParams.get('group'));
+const store = getFilesStore();
+let error = '';
+let session: Discussion | null = null;
+let rubric: { label: string; max: number }[] = [];
+let students: { id: string; name: string; coursework: number | null; grade: string; total: number }[] = [];
+if (!moduleSlug(module) || !Number.isInteger(group) || !store) error = 'This link is not valid.';
+else {
+  const admin = discussionRole(await access(Astro.cookies), module) === 'admin';
+  if (!admin && !(await shareAllowed(store, module, group, Astro.url.searchParams.get('key')))) error = 'This link was switched off or replaced. Ask the course team for the current link.';
+  else {
+    const config = await configFor(store, module);
+    rubric = config.rubric.map((c) => ({ label: c.label, max: c.max }));
+    session = await store.getGroupData<Discussion>(`${discussionKey(module)}:group:${group}`);
+    const sheet = await loadSheet(store, module);
+    students = sheet.students.filter((r) => r.group === group).map((r) => ({ id: r.id, name: r.name, coursework: r.coursework, grade: r.grade, total: sheet.distribution.total }));
+  }
+}
+if (error) Astro.response.status = 404;
+const course = courseTitle(module);
+const report = session?.report;
+const analysis = session?.analysis?.result as { summary?: string; recommendation?: { total?: number; band?: string; confidence?: string; rationale?: string }; followUps?: string[]; components?: { index: number; suggestion: number | null; reasoning?: string; evidence?: string }[] } | undefined;
+const tapes = session?.tapes?.result;
+const maxTotal = rubric.reduce((a, c) => a + c.max, 0);
+const marks = rubric.map((c, i) => ({ ...c, value: session?.scores?.[i]?.value ?? null }));
+const marked = marks.reduce((a, m) => a + (m.value ?? 0), 0);
+const when = (iso?: string) => iso ? new Date(iso).toLocaleString('en-GB', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+const mins = session?.startedAt && session?.endedAt ? Math.round((Date.parse(session.endedAt) - Date.parse(session.startedAt)) / 60000) : null;
+const quality = { strong: 'Strong', ok: 'Adequate', weak: 'Weak', '': '' } as const;
+const kinds: Record<string, string> = { 'red-flag': 'Red flag', struggle: 'Struggle', contradiction: 'Contradiction', strong: 'Strong moment', 'key-claim': 'Key claim' };
+const podcast = tapes ? [tapes.intro, ...tapes.qa.map((q) => q.narration || `${q.question} ${q.answer}`), tapes.outro].filter((x) => x && x.trim()) : [];
+const title = `${course} · Group ${group} · Discussion analysis`;
+---
+<Base title={title} noindex immersive>
+  <main class="dr">
+    {error ? <section class="dr-card"><h1>Discussion analysis</h1><p>{error}</p></section> : (
+      <>
+        <header class="dr-head">
+          <p class="dr-kicker">The British University in Egypt · {course} · Final project discussion</p>
+          <h1>Group {group}: discussion analysis</h1>
+          <ul class="dr-people">
+            {students.map((s) => <li><strong>{s.name || s.id}</strong> <span>{s.id}</span>{s.coursework !== null && <span class="dr-pill">Coursework {s.coursework} / {s.total}{s.grade ? ` · Grade ${s.grade}` : ''}</span>}</li>)}
+          </ul>
+          <p class="dr-meta">{session?.startedAt ? `Discussed ${when(session.startedAt)}${mins !== null ? ` · ${mins} min` : ''}` : 'Not discussed yet'} · Marked total {Math.round(marked * 100) / 100} / {maxTotal}</p>
+          <nav class="dr-nav"><a href="#report">AI report</a><a href="#analysis">AI analysis</a><a href="#tapes">Tapes analysis</a><a href="#podcast">Podcast</a><a href="#marks">Marks</a><button type="button" onclick="print()">Print / PDF</button></nav>
+        </header>
+
+        <section id="report" class="dr-card">
+          <h2>Full AI report</h2>
+          {!report ? <p class="dr-empty">No AI report has been generated for this discussion yet.</p> : (
+            <>
+              <p class="dr-small">Generated {when(report.at)}. The marker's saved marks are the authority; AI scores are a second opinion.</p>
+              <p class="dr-lead">{report.summary}</p>
+              {report.recommendation && <p><strong>Recommendation:</strong> {report.recommendation.total ?? '—'} / {maxTotal} · {report.recommendation.band} — {report.recommendation.rationale}</p>}
+              {report.timingNote && <p><strong>Timing:</strong> {report.timingNote}</p>}
+              <div class="dr-cols">
+                {report.strengths?.length > 0 && <div><h3>Strengths</h3><ul>{report.strengths.map((x) => <li>{x}</li>)}</ul></div>}
+                {report.improvements?.length > 0 && <div><h3>To improve</h3><ul>{report.improvements.map((x) => <li>{x}</li>)}</ul></div>}
+                {(report.risks?.length ?? 0) > 0 && <div><h3>Risks</h3><ul>{report.risks!.map((x) => <li>{x}</li>)}</ul></div>}
+                {(report.participation?.length ?? 0) > 0 && <div><h3>Participation</h3><ul>{report.participation!.map((x) => <li>{x}</li>)}</ul></div>}
+              </div>
+              <h3>Component by component</h3>
+              {report.items.map((it) => (
+                <article class="dr-item">
+                  <h4>{rubric[it.index]?.label ?? `Component ${it.index + 1}`} <span>/ {rubric[it.index]?.max}</span>
+                    <em>Marker {session?.scores?.[it.index]?.value ?? '—'} · AI {it.score ?? '—'}</em></h4>
+                  {it.asked?.length > 0 && <p><strong>Asked:</strong> {it.asked.join(' · ')}</p>}
+                  {it.answer && <p><strong>Answer:</strong> {it.answer}</p>}
+                  {it.assessment && <p><strong>Assessment:</strong> {it.assessment}</p>}
+                  {it.modelAnswer && <p class="dr-model"><strong>Model answer:</strong> {it.modelAnswer}</p>}
+                </article>
+              ))}
+              {(report.followUp?.length ?? 0) > 0 && <><h3>Suggested follow-up</h3><ul>{report.followUp!.map((x) => <li>{x}</li>)}</ul></>}
+            </>
+          )}
+        </section>
+
+        <section id="analysis" class="dr-card">
+          <h2>AI analysis of the whole discussion</h2>
+          {!analysis ? <p class="dr-empty">No analysis yet.</p> : (
+            <>
+              <p class="dr-small">{when(session?.analysis?.at)}{session?.analysis?.blind ? ' · marked independently (without seeing the marker\'s marks)' : ' · made before independent marking: it saw the marker\'s marks'}</p>
+              {analysis.summary && <p class="dr-lead">{analysis.summary}</p>}
+              {analysis.recommendation && <p><strong>Suggested total:</strong> {analysis.recommendation.total ?? '—'} / {maxTotal} · {analysis.recommendation.band} ({analysis.recommendation.confidence} confidence) — {analysis.recommendation.rationale}</p>}
+              <table class="dr-table"><thead><tr><th>Component</th><th>Max</th><th>AI suggestion</th><th>Marker</th><th>Reasoning</th></tr></thead><tbody>
+                {(analysis.components ?? []).map((c) => <tr><td>{rubric[c.index]?.label}</td><td>{rubric[c.index]?.max}</td><td>{c.suggestion ?? '—'}</td><td>{session?.scores?.[c.index]?.value ?? '—'}</td><td>{c.reasoning}{c.evidence ? <span class="dr-q"> “{c.evidence}”</span> : ''}</td></tr>)}
+              </tbody></table>
+              {(analysis.followUps?.length ?? 0) > 0 && <><h3>Ask next</h3><ul>{analysis.followUps!.map((x) => <li>{x}</li>)}</ul></>}
+            </>
+          )}
+        </section>
+
+        <section id="tapes" class="dr-card">
+          <h2>Tapes analysis</h2>
+          {!tapes ? <p class="dr-empty">The recordings have not been analysed yet.</p> : (
+            <>
+              <p class="dr-small">{when(session?.tapes?.at)} · {tapes.qa.length} questions · about {Math.round(tapes.minutes)} min of recordings</p>
+              <p class="dr-lead">{tapes.summary}</p>
+              <div class="dr-cols">
+                {tapes.strengths.length > 0 && <div><h3>Strengths</h3><ul>{tapes.strengths.map((x) => <li>{x}</li>)}</ul></div>}
+                {tapes.gaps.length > 0 && <div><h3>Gaps</h3><ul>{tapes.gaps.map((x) => <li>{x}</li>)}</ul></div>}
+              </div>
+              {tapes.hotspots.length > 0 && <><h3>Key moments</h3><ul class="dr-hot">{tapes.hotspots.map((h) => <li data-kind={h.kind}><strong>{kinds[h.kind] ?? h.kind}: {h.title}</strong> {h.detail}{h.quote && <span class="dr-q"> “{h.quote}”</span>}</li>)}</ul></>}
+              <h3>Questions and answers</h3>
+              <ol class="dr-qa">
+                {tapes.qa.map((q) => (
+                  <li>
+                    <p class="dr-qq">{q.question} {q.component !== null && <span class="dr-tag">{rubric[q.component]?.label}</span>} {q.quality && <span class="dr-tag" data-q={q.quality}>{quality[q.quality]}</span>}</p>
+                    <p>{q.answer}</p>
+                    {q.assessment && <p class="dr-small">{q.assessment}</p>}
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
+        </section>
+
+        <section id="podcast" class="dr-card">
+          <h2>Podcast</h2>
+          {!podcast.length ? <p class="dr-empty">No podcast yet: it is made with the tapes analysis.</p> : (
+            <>
+              <p class="dr-small">A narrated walk-through of the discussion, read aloud by your browser. The students' own recordings are not shared.</p>
+              <p><button type="button" class="dr-play" data-play>▶ Listen</button> <button type="button" class="dr-play" data-stop hidden>■ Stop</button></p>
+              <div class="dr-script" data-script>{podcast.map((p) => <p>{p}</p>)}</div>
+            </>
+          )}
+        </section>
+
+        <section id="marks" class="dr-card">
+          <h2>Marks entered</h2>
+          <table class="dr-table"><thead><tr><th>Component</th><th>Max</th><th>Mark</th></tr></thead><tbody>
+            {marks.map((m) => <tr><td>{m.label}</td><td>{m.max}</td><td>{m.value ?? '—'}</td></tr>)}
+            <tr class="dr-total"><td>Total</td><td>{maxTotal}</td><td>{Math.round(marked * 100) / 100}</td></tr>
+          </tbody></table>
+        </section>
+        <p class="dr-foot">Private link: share it only with staff who should see this analysis. The course team can switch it off at any time.</p>
+      </>
+    )}
+  </main>
+</Base>
+<script>
+  const play = document.querySelector<HTMLButtonElement>('[data-play]');
+  const stop = document.querySelector<HTMLButtonElement>('[data-stop]');
+  const paras = [...document.querySelectorAll<HTMLElement>('[data-script] p')];
+  if (play && stop && 'speechSynthesis' in window) {
+    const end = () => { speechSynthesis.cancel(); paras.forEach((p) => p.classList.remove('on')); play.hidden = false; stop.hidden = true; };
+    play.addEventListener('click', () => {
+      end(); play.hidden = true; stop.hidden = false;
+      paras.forEach((p, i) => {
+        const u = new SpeechSynthesisUtterance(p.textContent ?? '');
+        u.lang = /[؀-ۿ]/.test(u.text) ? 'ar-EG' : 'en-GB';
+        u.onstart = () => { paras.forEach((x) => x.classList.remove('on')); p.classList.add('on'); p.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+        if (i === paras.length - 1) u.onend = end;
+        speechSynthesis.speak(u);
+      });
+    });
+    stop.addEventListener('click', end);
+  } else if (play) play.hidden = true;
+</script>
+<style>
+  .dr { max-width: 1040px; margin: 0 auto; padding: 32px 20px 64px; display: grid; gap: 20px; line-height: 1.55; }
+  .dr-head h1 { font-size: 2rem; margin: 4px 0 10px; }
+  .dr-kicker, .dr-small, .dr-meta, .dr-foot { font-size: .85rem; opacity: .75; }
+  .dr-people { list-style: none; padding: 0; margin: 0 0 6px; display: flex; flex-wrap: wrap; gap: 8px 22px; }
+  .dr-people span { opacity: .75; margin-left: 6px; }
+  .dr-pill { display: inline-block; padding: 2px 10px; border-radius: 999px; background: color-mix(in srgb, currentColor 10%, transparent); font-weight: 600; opacity: 1 !important; }
+  .dr-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .dr-nav a, .dr-nav button, .dr-play { padding: 6px 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); background: none; color: inherit; text-decoration: none; font: inherit; font-size: .9rem; cursor: pointer; }
+  .dr-card { padding: 22px 24px; border-radius: 14px; border: 1px solid color-mix(in srgb, currentColor 14%, transparent); background: color-mix(in srgb, currentColor 3%, transparent); }
+  .dr-card h2 { margin: 0 0 8px; font-size: 1.35rem; }
+  .dr-card h3 { margin: 18px 0 6px; font-size: 1.05rem; }
+  .dr-lead { font-size: 1.05rem; }
+  .dr-empty { opacity: .7; font-style: italic; }
+  .dr-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 4px 24px; }
+  .dr-item { border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); padding: 10px 0; }
+  .dr-item h4 { margin: 0 0 4px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .dr-item h4 span { opacity: .6; font-weight: 400; }
+  .dr-item h4 em { margin-left: auto; font-style: normal; font-size: .85rem; opacity: .8; }
+  .dr-item p { margin: 4px 0; }
+  .dr-model { opacity: .85; }
+  .dr-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+  .dr-table th, .dr-table td { text-align: left; vertical-align: top; padding: 7px 8px; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+  .dr-table td:nth-child(2), .dr-table td:nth-child(3), .dr-table td:nth-child(4) { white-space: nowrap; }
+  .dr-total td { font-weight: 700; }
+  .dr-q { opacity: .75; font-style: italic; }
+  .dr-hot li { margin: 4px 0; }
+  .dr-qa li { margin: 0 0 12px; }
+  .dr-qa p { margin: 2px 0; }
+  .dr-qq { font-weight: 600; }
+  .dr-tag { font-weight: 400; font-size: .78rem; padding: 1px 8px; border-radius: 999px; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); margin-left: 4px; }
+  .dr-script p { margin: 6px 0; padding: 4px 8px; border-radius: 6px; }
+  .dr-script p:global(.on) { background: color-mix(in srgb, #c6f432 30%, transparent); }
+  [dir='auto'], .dr p, .dr li { unicode-bidi: plaintext; }
+  @media print { .dr-nav, .dr-play { display: none !important; } .dr-card { break-inside: auto; border-color: #ccc; } }
+</style>
