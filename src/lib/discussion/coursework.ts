@@ -206,6 +206,24 @@ export function sheetWorkbook(sheet: Sheet, course = 'Mobile Development'): XShe
   const t = (r: { group: number }, v: string | number | null | undefined) => C(v, shade.get(r.group) ? 'zebra' : 'text');
   const n = (r: { group: number }, v: string | number | null | undefined) => C(v, shade.get(r.group) ? 'zebraNum' : 'num');
 
+  // Modules with a proposal grade (wireless) get a "Final marks" sheet where the proposal and every component are
+  // typed; every other sheet reads its numbers from it with formulas, so one change updates the whole workbook
+  const p1c = sheet.phase1Criteria;
+  const p2c = sheet.rubric.filter((c) => c.part === 'phase2');
+  const dmc = sheet.rubric.filter((c) => c.part === 'demo');
+  const notHeld = (r: StudentRow) => r.status === 'Not started';
+  const linked = p1c.length === 1 && p1c[0].id === 'proposal';
+  const MS = 'Final marks';
+  const first = 6; // banner rows 1–4, header row 5
+  const lastRow = first + Math.max(1, sheet.students.length) - 1;
+  const P = 4, PX = 5, R0 = 6, RS = R0 + p2c.length, DED = RS + 1, D0 = DED + 1, DS = D0 + dmc.length, FP = DS + 1, FR = FP + 1, FD = FR + 1, FT = FD + 1, CW = FT + 1, PC = CW + 1, GR = PC + 1, ND = GR + 1;
+  const ref = (i: number, c: number) => `'${MS}'!$${colName(c)}$${first + i}`;
+  const span = (c: number) => `'${MS}'!$${colName(c)}$${first}:$${colName(c)}$${lastRow}`;
+  const F = (f: string, v: string | number | null | undefined, s: Style): XCell => ({ v: v ?? null, f, s });
+  /** a cell that shows the Final marks value, blank when it is blank there */
+  const R = (i: number, c: number, v: string | number | null | undefined, s: Style): XCell => F(`IF(${ref(i, c)}="","",${ref(i, c)})`, v, s);
+  const compCol = (index: number) => { const a = p2c.findIndex((c) => c.index === index); return a >= 0 ? R0 + a : D0 + dmc.findIndex((c) => c.index === index); };
+
   // Brief
   const B = (label: string, value: string | number | null, s: Style = 'text'): XCell[] => [C(label, 'label'), C(value, s)];
   const brief: XCell[][] = [
@@ -233,6 +251,12 @@ export function sheetWorkbook(sheet: Sheet, course = 'Mobile Development'): XShe
     [],
     [C(`${L.absent} Group marks apply to every member of the group.`, 'note')],
   ];
+  if (linked) {
+    const row = (label: string) => brief.find((x) => x[0]?.v === label);
+    const done = row('Complete (all three parts)'); if (done) done[1] = F(`COUNTIF(${span(GR)},"?*")`, sheet.summary.complete, 'num');
+    const av = row('Average coursework (complete)'); if (av) av[1] = F(`IFERROR(ROUND(AVERAGEIF(${span(GR)},"?*",${span(CW)}),2),"")`, sheet.summary.average, 'total');
+    brief.push([], [C(`Every sheet reads its marks from "${MS}": change a mark there and the whole workbook updates.`, 'note')]);
+  }
   const briefSheet: XSheet = { name: 'Brief', rows: brief, widths: [46, 22, 80], tab: BUE.navy, noGrid: true, image: logo(), heights: { 1: 40, 2: 30, 3: 18, 4: 4 },
     merges: ['A2:C2', 'A3:C3', 'A4:C4', 'A6:C6', 'A10:C10', 'A17:C17', 'A24:C24', 'A30:C30'], print: { header: `The British University in Egypt · ${course} · Brief` } };
 
@@ -240,12 +264,13 @@ export function sheetWorkbook(sheet: Sheet, course = 'Mobile Development'): XShe
   const cwHead: XCell[] = [C('#', 'header'), C('Student ID', 'header'), C('Name', 'header'), C('Group', 'header'), C('TA', 'header'), C('Discussion', 'header'), C('Location', 'header'),
     C(`${L.phase1}\n/${d.phase1}`, 'hp1'), C(`${L.phase2}\n/${d.phase2}`, 'hp2'), C(`${L.demo}\n/${d.demo}`, 'hdemo'), C(`Coursework\n/${d.total}`, 'htotal'), C(`Of module\n/${d.coursework}`, 'htotal'), C('Grade', 'htotal'), C('Status', 'header'), C('Notes', 'header')];
   const cw = sheet.students.map((r, i) => [n(r, i + 1), t(r, r.id), t(r, r.name), n(r, r.group), t(r, r.ta), t(r, cairo(r.slot)), t(r, r.location),
-    C(r.phase1, 'p1'), C(r.phase2, 'p2'), C(r.demo, 'demo'), C(r.coursework, 'total'), C(r.module, 'module'), C(r.grade || '—', gradeStyle(r.grade)), C(r.status, statusStyle(r.status)), t(r, r.notes.join(' · '))]);
+    ...(linked
+      ? [R(i, PX, r.phase1, 'p1'), R(i, FR, r.phase2, 'p2'), R(i, FD, r.demo, 'demo'), R(i, CW, r.coursework, 'total'),
+        F(`IF(${ref(i, CW)}="","",ROUND(${ref(i, CW)}*${d.coursework}/${d.total},2))`, r.module, 'module'), F(`IF(${ref(i, GR)}="","—",${ref(i, GR)})`, r.grade || '—', gradeStyle(r.grade))]
+      : [C(r.phase1, 'p1'), C(r.phase2, 'p2'), C(r.demo, 'demo'), C(r.coursework, 'total'), C(r.module, 'module'), C(r.grade || '—', gradeStyle(r.grade))]),
+    C(r.status, statusStyle(r.status)), t(r, r.notes.join(' · '))]);
 
   // Complete export: every component of every part, per student
-  const p1c = sheet.phase1Criteria;
-  const p2c = sheet.rubric.filter((c) => c.part === 'phase2');
-  const dmc = sheet.rubric.filter((c) => c.part === 'demo');
   const idCols = 4;
   const fullHead: XCell[] = [C('Student ID', 'header'), C('Name', 'header'), C('Group', 'header'), C('Status', 'header'),
     ...p1c.map((c) => C(`${c.label}\n/${c.max}`, 'hp1')), C(`${L.phase1}\n/${d.phase1}`, 'hp1'),
@@ -260,8 +285,14 @@ export function sheetWorkbook(sheet: Sheet, course = 'Mobile Development'): XShe
     band.push(C(label, s), ...Array.from({ length: span - 1 }, () => C(null, s)));
     if (span > 1) bandMerges.push(`${colName(from)}5:${colName(from + span - 1)}5`);
   }
-  const notHeld = (r: StudentRow) => r.status === 'Not started';
-  const full = sheet.students.map((r) => [t(r, r.id), t(r, r.name), n(r, r.group), C(r.status, statusStyle(r.status)),
+  const full = sheet.students.map((r, i) => linked
+    ? [t(r, r.id), t(r, r.name), n(r, r.group), C(r.status, statusStyle(r.status)),
+      R(i, P, r.p1Items[p1c[0].id] ?? null, 'p1'), R(i, PX, r.phase1, 'total'),
+      ...p2c.map((c, k) => R(i, R0 + k, notHeld(r) ? null : r.items[c.index] ?? null, 'p2')), F(`IF(${ref(i, DED)}="","",-${ref(i, DED)})`, r.deductions ? -r.deductions : null, 'p2'), R(i, FR, r.phase2, 'total'),
+      ...dmc.map((c, k) => R(i, D0 + k, notHeld(r) ? null : r.items[c.index] ?? null, 'demo')), R(i, FD, r.demo, 'total'),
+      F(`IF(${ref(i, FP)}="","",${ref(i, FP)}-N(${ref(i, DED)}))`, r.discussion, 'num'), R(i, CW, r.coursework, 'total'),
+      F(`IF(${ref(i, CW)}="","",ROUND(${ref(i, CW)}*${d.coursework}/${d.total},2))`, r.module, 'module'), F(`IF(${ref(i, GR)}="","—",${ref(i, GR)})`, r.grade || '—', gradeStyle(r.grade)), t(r, r.notes.join(' · '))]
+    : [t(r, r.id), t(r, r.name), n(r, r.group), C(r.status, statusStyle(r.status)),
     ...p1c.map((c) => C(r.p1Items[c.id] ?? null, 'p1')), C(r.phase1, 'total'),
     ...p2c.map((c) => C(notHeld(r) ? null : r.items[c.index] ?? null, 'p2')), C(r.deductions ? -r.deductions : null, 'p2'), C(r.phase2, 'total'),
     ...dmc.map((c) => C(notHeld(r) ? null : r.items[c.index] ?? null, 'demo')), C(r.demo, 'total'),
@@ -270,59 +301,62 @@ export function sheetWorkbook(sheet: Sheet, course = 'Mobile Development'): XShe
   // Groups
   const grpHead: XCell[] = [C('Group', 'header'), C('TA', 'header'), C('Members', 'header'), C('Discussion', 'header'), C('Location', 'header'),
     C(`${L.phase1}\n/${d.phase1}`, 'hp1'), C(`${L.phase2} avg\n/${d.phase2}`, 'hp2'), C(`${L.demo} avg\n/${d.demo}`, 'hdemo'), C(`Coursework avg\n/${d.total}`, 'htotal'), C('Status', 'header')];
-  const grp = sheet.groups.map((g) => [n(g, g.group), t(g, g.ta), n(g, g.members), t(g, cairo(g.slot)), t(g, g.location), C(g.phase1, 'p1'), C(g.phase2, 'p2'), C(g.demo, 'demo'), C(g.coursework, 'total'), C(g.status, statusStyle(g.status))]);
+  const gavg = (g: number, c: number, v: number | null | undefined, st: Style) => F(`IFERROR(ROUND(AVERAGEIF(${span(2)},${g},${span(c)}),2),"")`, v, st);
+  const grp = sheet.groups.map((g) => [n(g, g.group), t(g, g.ta), linked ? F(`COUNTIF(${span(2)},${g.group})`, g.members, 'num') : n(g, g.members), t(g, cairo(g.slot)), t(g, g.location),
+    ...(linked ? [gavg(g.group, PX, g.phase1, 'p1'), gavg(g.group, FR, g.phase2, 'p2'), gavg(g.group, FD, g.demo, 'demo'), gavg(g.group, CW, g.coursework, 'total')]
+      : [C(g.phase1, 'p1'), C(g.phase2, 'p2'), C(g.demo, 'demo'), C(g.coursework, 'total')]), C(g.status, statusStyle(g.status))]);
 
   // Discussion detail: category totals in the discussion's own scheme
   const detHead: XCell[] = [C('Student ID', 'header'), C('Name', 'header'), C('Group', 'header'), ...sheet.categories.map((c) => C(`${c.name}\n/${c.max}`, c.part === 'demo' ? 'hdemo' : 'hp2')),
     C(`Raw\n/${sheet.schemeMax}`, 'header'), C('Deductions', 'header'), C(`Discussion total\n/${sheet.schemeMax}`, 'htotal'), C('Status', 'header')];
-  const det = sheet.students.map((r) => [t(r, r.id), t(r, r.name), n(r, r.group), ...sheet.categories.map((c) => C(notHeld(r) ? null : r.categories[c.name] ?? null, c.part === 'demo' ? 'demo' : 'p2')),
+  const catSum = (i: number, name: string) => { const cells = sheet.rubric.filter((c) => c.category === name).map((c) => ref(i, compCol(c.index))).join(','); return `IF(COUNT(${cells})=0,"",SUM(${cells}))`; };
+  const det = sheet.students.map((r, i) => linked
+    ? [t(r, r.id), t(r, r.name), n(r, r.group), ...sheet.categories.map((c) => F(catSum(i, c.name), notHeld(r) ? null : r.categories[c.name] ?? null, c.part === 'demo' ? 'demo' : 'p2')),
+      R(i, FP, r.raw, 'num'), R(i, DED, r.deductions || null, 'num'), F(`IF(${ref(i, FP)}="","",${ref(i, FP)}-N(${ref(i, DED)}))`, r.discussion, 'total'), C(r.status, statusStyle(r.status))]
+    : [t(r, r.id), t(r, r.name), n(r, r.group), ...sheet.categories.map((c) => C(notHeld(r) ? null : r.categories[c.name] ?? null, c.part === 'demo' ? 'demo' : 'p2')),
     n(r, r.raw), n(r, r.deductions || null), C(r.discussion, 'total'), C(r.status, statusStyle(r.status))]);
 
-  // Final marks with live formulas (modules with a proposal grade): staff type the proposal and component marks,
-  // Excel works out every total, the percentage, the grade and the final-project mark a D (40%) still needs
+  // Final marks: the one sheet to type in (proposal, every component, AI deductions); everything else follows
   const formulas: XSheet[] = [];
-  if (p1c.length === 1 && p1c[0].id === 'proposal') {
+  if (linked) {
     const pMax = p1c[0].max;
     const rMax = p2c.reduce((a, c) => a + c.max, 0);
     const dMax = dmc.reduce((a, c) => a + c.max, 0);
-    const first = 6; // banner rows 1–4, header row 5
-    const col = (i: number) => colName(i);
-    const P = 3, PX = 4, R0 = 5, RS = R0 + p2c.length, D0 = RS + 1, DS = D0 + dmc.length, FP = DS + 1, FR = FP + 1, FD = FR + 1, FT = FD + 1, CW = FT + 1, PC = CW + 1, GR = PC + 1, ND = GR + 1;
     const pass = 40; // a D: 40 module marks out of the 60 coursework marks
     const fpMax = d.phase2 + d.demo;
-    const head: XCell[] = [C('Student ID', 'header'), C('Name', 'header'), C('Status', 'header'), C(`Proposal\n/${pMax}`, 'hp1'), C(`${L.phase1}\n/${d.phase1}`, 'hp1'),
-      ...p2c.map((c) => C(`${c.label}\n/${c.max}`, 'hp2')), C(`Final report & discussion\n/${rMax}`, 'hp2'),
+    const head: XCell[] = [C('Student ID', 'header'), C('Name', 'header'), C('Group', 'header'), C('Status', 'header'), C(`Proposal\n/${pMax}`, 'hp1'), C(`${L.phase1}\n/${d.phase1}`, 'hp1'),
+      ...p2c.map((c) => C(`${c.label}\n/${c.max}`, 'hp2')), C(`Final report & discussion\n/${rMax}`, 'hp2'), C('AI deductions\n(marks off)', 'hp2'),
       ...dmc.map((c) => C(`${c.label}\n/${c.max}`, 'hdemo')), C(`Presentation & demo\n/${dMax}`, 'hdemo'),
       C(`Final project\n/${rMax + dMax}`, 'htotal'), C(`${L.phase2}\n/${d.phase2}`, 'hp2'), C(`${L.demo}\n/${d.demo}`, 'hdemo'), C(`Final project\n/${fpMax}`, 'htotal'),
       C(`Coursework\n/${d.total}`, 'htotal'), C('Coursework\n%', 'htotal'), C('Grade', 'htotal'), C(`Final project needed\nfor a D: 40/${d.total} (/${rMax + dMax})`, 'htotal')];
     const rows = sheet.students.map((r, i) => {
       const x = first + i;
-      const at = (c: number) => `${col(c)}${x}`;
-      const range = (a: number, b: number) => `${col(a)}${x}:${col(b)}${x}`;
-      const fx = (f: string) => ({ v: null, f, s: 'total' as Style });
+      const at = (c: number) => `${colName(c)}${x}`;
+      const range = (a: number, b: number) => `${colName(a)}${x}:${colName(b)}${x}`;
+      const fx = (f: string, v?: string | number | null) => ({ v: v ?? null, f, s: 'total' as Style });
       const held = !notHeld(r);
-      return [t(r, r.id), t(r, r.name), C(r.status, statusStyle(r.status)), C(r.p1Items[p1c[0].id] ?? null, 'p1'),
-        fx(`IF(${at(P)}="","",${at(P)}*${d.phase1}/${pMax})`),
+      return [t(r, r.id), t(r, r.name), n(r, r.group), C(r.status, statusStyle(r.status)), C(r.p1Items[p1c[0].id] ?? null, 'p1'),
+        fx(`IF(${at(P)}="","",${at(P)}*${d.phase1}/${pMax})`, r.phase1),
         ...p2c.map((c) => C(held ? r.items[c.index] ?? null : null, 'p2')),
         fx(`IF(COUNT(${range(R0, RS - 1)})=0,"",SUM(${range(R0, RS - 1)}))`),
+        C(r.deductions || null, 'p2'),
         ...dmc.map((c) => C(held ? r.items[c.index] ?? null : null, 'demo')),
         fx(`IF(COUNT(${range(D0, DS - 1)})=0,"",SUM(${range(D0, DS - 1)}))`),
-        fx(`IF(AND(${at(RS)}="",${at(DS)}=""),"",N(${at(RS)})+N(${at(DS)}))`),
-        fx(`IF(${at(RS)}="","",ROUND(${at(RS)}*${d.phase2}/${rMax},2))`),
-        fx(`IF(${at(DS)}="","",ROUND(${at(DS)}*${d.demo}/${dMax},2))`),
+        fx(`IF(AND(${at(RS)}="",${at(DS)}=""),"",N(${at(RS)})+N(${at(DS)}))`, r.raw),
+        fx(`IF(${at(RS)}="","",ROUND(MAX(0,${at(RS)}-N(${at(DED)}))*${d.phase2}/${rMax},2))`, r.phase2),
+        fx(`IF(${at(DS)}="","",ROUND(${at(DS)}*${d.demo}/${dMax},2))`, r.demo),
         fx(`IF(AND(${at(FR)}="",${at(FD)}=""),"",N(${at(FR)})+N(${at(FD)}))`),
-        fx(`IF(AND(${at(PX)}="",${at(FT)}=""),"",N(${at(PX)})+N(${at(FT)}))`),
+        fx(`IF(AND(${at(PX)}="",${at(FT)}=""),"",N(${at(PX)})+N(${at(FT)}))`, r.coursework),
         fx(`IF(${at(CW)}="","",ROUND(${at(CW)}/${d.total}*100,1))`),
-        fx(`IF(OR(${at(PX)}="",${at(FT)}=""),"",IF(${at(CW)}>=70,"A",IF(${at(CW)}>=60,"B",IF(${at(CW)}>=50,"C",IF(${at(CW)}>=40,"D","F")))))`),
+        fx(`IF(OR(${at(PX)}="",${at(FT)}=""),"",IF(${at(CW)}>=70,"A",IF(${at(CW)}>=60,"B",IF(${at(CW)}>=50,"C",IF(${at(CW)}>=${pass},"D","F")))))`, r.grade || null),
         fx(`IF(${at(PX)}="","",MAX(0,ROUND((${pass}-${at(PX)})/${fpMax}*${rMax + dMax},1)))`)];
     });
     const last = first + sheet.students.length - 1;
-    const avg = (c: number) => ({ v: null, f: `IFERROR(ROUND(AVERAGE(${col(c)}${first}:${col(c)}${last}),2),"")`, s: 'htotal' as Style });
-    const totals: XCell[] = [C('Class average', 'htotal'), C(null, 'htotal'), C(null, 'htotal'), ...Array.from({ length: ND - 2 }, (_, k) => avg(k + 3))];
-    void ND; void GR;
-    formulas.push(branded({ course, name: 'Final marks (formulas)', title: `${course} · Final marks — type the proposal and component marks; totals, percentage and grade are formulas (grade on module marks: D from 40)`, sub,
+    const avg = (c: number) => ({ v: null, f: `IFERROR(ROUND(AVERAGE(${colName(c)}${first}:${colName(c)}${last}),2),"")`, s: 'htotal' as Style });
+    const totals: XCell[] = [C('Class average', 'htotal'), C(null, 'htotal'), C(null, 'htotal'), C(null, 'htotal'), ...Array.from({ length: ND - 3 }, (_, k) => (k + 4 === GR ? C(null, 'htotal') : avg(k + 4)))];
+    formulas.push(branded({ course, name: MS, title: `${course} · Final marks — type the proposal, the components and any AI deductions here: every other sheet follows (D from 40/${d.total})`, sub,
       head, rows: sheet.students.length ? [...rows, totals] : rows, tab: '0B6E4F', freezeCols: 2,
-      widths: [12, 26, 11, 10, 10, ...p2c.map(() => 12), 13, ...dmc.map(() => 12), 13, 11, 11, 11, 11, 12, 11, 8, 16] }));
+      widths: [12, 26, 7, 11, 10, 10, ...p2c.map(() => 12), 13, 11, ...dmc.map(() => 12), 13, 11, 11, 11, 11, 12, 11, 8, 16] }));
   }
 
   return [
