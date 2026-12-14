@@ -46,7 +46,7 @@ const asHref = (ta: string | null) => `/admin/discussion?module=${encodeURICompo
           {courses.length > 1 ? (
             <form method="get" class="dz-course" data-course-form>
               <label class="sr-only" for="dz-course">Course</label>
-              <select id="dz-course" name="module" data-course>
+              <select id="dz-course" name="module" data-course autocomplete="off">
                 {courses.map((course) => <option value={course.slug} selected={course.slug === module}>{course.title}</option>)}
               </select>
               <noscript><button class="btn btn-ghost btn-sm">Open</button></noscript>
