@@ -1096,6 +1096,11 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
       await store.updateGroupData<Session>(sessionKey, (v) => v ? { ...(v as Session), sentimentSaved: { ...out, at: new Date().toISOString(), by: a.by }, revision: (v as Session).revision + 1 } : v as Session);
       return json(out);
     }
+    const clip = (v: unknown, n: number) => (typeof v === 'string' && v.length > n ? `${v.slice(0, n)}…` : v);
+    const lean = (e: Awaited<ReturnType<typeof submissionEvidence>>) => ({ ...e,
+      uploadedByTa: e.uploadedByTa.map((u) => ({ ...u, documents: u.documents.slice(0, 1800), fileList: u.fileList.slice(0, 30) })),
+      code: e.code.slice(0, 4).map((c) => ({ ...c, excerpt: c.excerpt.slice(0, 600) })),
+      reviewedReport: clip(e.reviewedReport, 1800), reviewedFiles: clip(e.reviewedFiles, 600), reviewedProjectCode: clip(e.reviewedProjectCode, 1200) });
     if (action === 'report') {
       needAi();
       const session = await store.getGroupData<Session>(sessionKey);
@@ -1105,10 +1110,12 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
       const result = await advise(`Write the full AI analysis report of an oral project discussion. Use the marker's saved marks and comments as the authority; your scores are an independent second opinion and never replace them. ${SENTIMENT_RULES}
 Return JSON {summary, timingNote, recommendation:{total, band, rationale}, items:[{index, asked:[string], answer, score, assessment, modelAnswer, sentiment:${SENTIMENT_SHAPE}}], sentiment:${SENTIMENT_SHAPE}, participation:[string], strengths:[string], improvements:[string], risks:[string], followUp:[string]}.
 summary: an executive summary of 3 to 5 sentences (understanding, quality of the work, how it was defended). timingNote: one sentence on punctuality and length from the timing facts (booked vs started vs ended, delay reason, overrun); do not blame students for staff or technical delays. One item per component (zero-based index). asked: the questions put to the students (from Q: lines in the answers, or inferred). answer: a faithful English summary of what the students said (they speak Egyptian Arabic mixed with English). score: your mark for that answer or null. assessment: one or two sentences. modelAnswer: a concise model answer for this group's project, 2 to 4 sentences. sentiment: the communication reading for that component. participation: up to 4 notes on who answered and how evenly (only from what the transcript shows; do not guess names). risks: concrete red flags only, e.g. could not explain their own code, answers contradict the submission, one member answered everything, signs of copied work; [] if none. followUp: up to 4 suggested follow-up actions or questions for the group. recommendation.band: Excellent, Good, Satisfactory, Weak or Insufficient evidence; rationale: two sentences that also mention where you differ from the marker.`,
-        { rubric: config.rubric, parts: Object.fromEntries(Object.entries(session.parts ?? {}).map(([i, p]) => [i, { answer: p.answer, markerComment: p.comment }])),
+        // trimmed so the whole request fits one model's minute budget on the free tier: an oversized one was condensed
+        // by another AI call first, which used up the budget and failed every time with "busy" (long discussions)
+        { rubric: config.rubric, parts: Object.fromEntries(Object.entries(session.parts ?? {}).map(([i, p]) => [i, { answer: clip(p.answer, 1100), markerComment: clip(p.comment, 300) }])),
           observations: session.evidence, markerMarks, timing,
           individualMarks: Object.fromEntries(Object.entries(session.memberScores ?? {}).map(([id, m]) => [id, Object.fromEntries(Object.entries(m).map(([i, sc]) => [i, sc.value]))])), absent: session.absent ?? [], timeline: (session.timeline ?? []).slice(-30).map(({ at, event, note }) => ({ at, event, note })),
-          communication: communication(session), submission: await submissionEvidence() }, { maxTokens: 8000, timeoutMs: 55000 });
+          communication: communication(session), submission: lean(await submissionEvidence()) }, { maxTokens: 8000, timeoutMs: 55000, deadlineMs: 170000 });
       const arr = (v: unknown, n = 8) => Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && Boolean(x.trim())).slice(0, n) : [];
       const rec = (result?.recommendation ?? {}) as Record<string, unknown>;
       const sentiments = sentimentItems(result?.items);
