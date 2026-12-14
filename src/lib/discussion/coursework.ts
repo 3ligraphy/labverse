@@ -138,7 +138,8 @@ export function buildSheet({ config, sessions, names, phase1, staff, now = new D
       students.push({
         id, name: names[id] ?? '', group: team.number, ta, slot: slot?.draft ? 'Date to be announced' : slot?.start ?? null, location: slot ? locationOf(config, slot.start) : '',
         phase1: p1, phase2, demo, coursework: cw, module: cw === null ? null : round2((cw * D.coursework) / D.total),
-        grade: complete && cw !== null ? gradeOf((cw / D.total) * 100) : '', status, complete, notes, categories, raw, deductions, discussion, items, p1Items,
+        // wireless: the grade follows the module marks (out of 100, exam 40 to come): 40/60 is a D
+        grade: complete && cw !== null ? gradeOf(module === WIRELESS_MODULE ? (cw * D.coursework) / D.total : (cw / D.total) * 100) : '', status, complete, notes, categories, raw, deductions, discussion, items, p1Items,
       });
     }
   }
@@ -287,13 +288,13 @@ export function sheetWorkbook(sheet: Sheet, course = 'Mobile Development'): XShe
     const first = 6; // banner rows 1–4, header row 5
     const col = (i: number) => colName(i);
     const P = 3, PX = 4, R0 = 5, RS = R0 + p2c.length, D0 = RS + 1, DS = D0 + dmc.length, FP = DS + 1, FR = FP + 1, FD = FR + 1, FT = FD + 1, CW = FT + 1, PC = CW + 1, GR = PC + 1, ND = GR + 1;
-    const pass = Math.round(d.total * 0.4 * 100) / 100; // a D: 40% of the coursework
+    const pass = 40; // a D: 40 module marks out of the 60 coursework marks
     const fpMax = d.phase2 + d.demo;
     const head: XCell[] = [C('Student ID', 'header'), C('Name', 'header'), C('Status', 'header'), C(`Proposal\n/${pMax}`, 'hp1'), C(`${L.phase1}\n/${d.phase1}`, 'hp1'),
       ...p2c.map((c) => C(`${c.label}\n/${c.max}`, 'hp2')), C(`Final report & discussion\n/${rMax}`, 'hp2'),
       ...dmc.map((c) => C(`${c.label}\n/${c.max}`, 'hdemo')), C(`Presentation & demo\n/${dMax}`, 'hdemo'),
       C(`Final project\n/${rMax + dMax}`, 'htotal'), C(`${L.phase2}\n/${d.phase2}`, 'hp2'), C(`${L.demo}\n/${d.demo}`, 'hdemo'), C(`Final project\n/${fpMax}`, 'htotal'),
-      C(`Coursework\n/${d.total}`, 'htotal'), C('Coursework\n%', 'htotal'), C('Grade', 'htotal'), C(`Final project needed\nfor a D (/${rMax + dMax})`, 'htotal')];
+      C(`Coursework\n/${d.total}`, 'htotal'), C('Coursework\n%', 'htotal'), C('Grade', 'htotal'), C(`Final project needed\nfor a D: 40/${d.total} (/${rMax + dMax})`, 'htotal')];
     const rows = sheet.students.map((r, i) => {
       const x = first + i;
       const at = (c: number) => `${col(c)}${x}`;
@@ -312,14 +313,14 @@ export function sheetWorkbook(sheet: Sheet, course = 'Mobile Development'): XShe
         fx(`IF(AND(${at(FR)}="",${at(FD)}=""),"",N(${at(FR)})+N(${at(FD)}))`),
         fx(`IF(AND(${at(PX)}="",${at(FT)}=""),"",N(${at(PX)})+N(${at(FT)}))`),
         fx(`IF(${at(CW)}="","",ROUND(${at(CW)}/${d.total}*100,1))`),
-        fx(`IF(OR(${at(PX)}="",${at(FT)}=""),"",IF(${at(PC)}>=70,"A",IF(${at(PC)}>=60,"B",IF(${at(PC)}>=50,"C",IF(${at(PC)}>=40,"D","F")))))`),
+        fx(`IF(OR(${at(PX)}="",${at(FT)}=""),"",IF(${at(CW)}>=70,"A",IF(${at(CW)}>=60,"B",IF(${at(CW)}>=50,"C",IF(${at(CW)}>=40,"D","F")))))`),
         fx(`IF(${at(PX)}="","",MAX(0,ROUND((${pass}-${at(PX)})/${fpMax}*${rMax + dMax},1)))`)];
     });
     const last = first + sheet.students.length - 1;
     const avg = (c: number) => ({ v: null, f: `IFERROR(ROUND(AVERAGE(${col(c)}${first}:${col(c)}${last}),2),"")`, s: 'htotal' as Style });
     const totals: XCell[] = [C('Class average', 'htotal'), C(null, 'htotal'), C(null, 'htotal'), ...Array.from({ length: ND - 2 }, (_, k) => avg(k + 3))];
     void ND; void GR;
-    formulas.push(branded({ course, name: 'Final marks (formulas)', title: `${course} · Final marks — type the proposal and component marks; totals, percentage and grade are formulas`, sub,
+    formulas.push(branded({ course, name: 'Final marks (formulas)', title: `${course} · Final marks — type the proposal and component marks; totals, percentage and grade are formulas (grade on module marks: D from 40)`, sub,
       head, rows: sheet.students.length ? [...rows, totals] : rows, tab: '0B6E4F', freezeCols: 2,
       widths: [12, 26, 11, 10, 10, ...p2c.map(() => 12), 13, ...dmc.map(() => 12), 13, 11, 11, 11, 11, 12, 11, 8, 16] }));
   }

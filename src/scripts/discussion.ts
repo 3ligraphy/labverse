@@ -1607,15 +1607,16 @@ export function initDiscussion() {
     const marked = list.some((_, i) => versionFor(i, who));
     if (marked && !window.confirm('Replace the marks already entered with the basic grade D?')) return;
     const total = list.reduce((a, c) => a + c.max, 0);
-    // a D is 40% of the coursework. Where a proposal grade counts too (wireless: proposal 20 + final project 40),
-    // the final project gets what is left: (40% of 60 − proposal) out of 40, scaled to the discussion scheme
+    // Where a proposal grade counts (wireless: proposal 20 + final project 40), a D is 40 marks of the 60:
+    // the final project gets 40 − proposal out of 40, scaled to the discussion scheme
     let share = 0.4;
     if (module === WIRELESS_MODULE) {
       const proposal = data?.config.proposals?.[String(group)];
       if (typeof proposal !== 'number') { toast('Enter this student\'s proposal grade on the coursework sheet first: the basic grade D depends on it.', 'error'); return; }
       const coursework = WEIGHTS.proposal + WEIGHTS.finalProject;
       const p = (proposal / WEIGHTS.proposalOutOf) * WEIGHTS.proposal;
-      share = Math.min(1, Math.max(0, (coursework * 0.4 - p) / WEIGHTS.finalProject));
+      share = Math.min(1, Math.max(0, (40 - p) / WEIGHTS.finalProject)); // a D is 40 module marks of the 60
+      void coursework;
     }
     let left = Math.round(total * share * 10) / 10;
     basicD.disabled = true;
@@ -1629,7 +1630,7 @@ export function initDiscussion() {
       renderMarks();
       renderAi();
       void refresh().catch(() => {});
-      toast(`Basic grade D given: ${fmtNum(Math.round(total * share * 10) / 10)} / ${fmtNum(total)}${module === WIRELESS_MODULE ? ' — with the proposal, coursework totals 40% (D)' : ''}.`, 'ok');
+      toast(`Basic grade D given: ${fmtNum(Math.round(total * share * 10) / 10)} / ${fmtNum(total)}${module === WIRELESS_MODULE ? ' — with the proposal, coursework totals 40/60 (D)' : ''}.`, 'ok');
     } finally {
       basicD.disabled = false;
     }

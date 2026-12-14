@@ -66,7 +66,7 @@ test('wireless: proposal 20 + final report 28 + presentation 12 = coursework in 
   assert.equal(a.coursework, 48.4);
   assert.equal(a.module, 48.4);
   assert.equal(a.discussion, 81);
-  assert.equal(a.grade, 'A');
+  assert.equal(a.grade, 'D'); // 48.4 module marks: a D
   assert.deepEqual(a.p1Items, { proposal: 8 });
   // absent: presentation 0, the final report still counts
   const b = s.students.find((r) => r.id === 'S1')!;
