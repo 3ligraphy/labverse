@@ -1133,24 +1133,22 @@ summary: an executive summary of 3 to 5 sentences (understanding, quality of the
       if (!session || !transcript) return fail('Add a student answer before requesting analysis.');
       if (!config.rubric.length) return fail('Ask an admin to save a marking scheme first.');
       if (!analysisAvailable()) return fail('AI analysis is unavailable. You can still record and enter marks manually.', 503);
-      const source = config.source ? await sourceGroups(store, module, config.source) : null;
-      const entryIds = new Set(source?.groups.find((g) => g.key === `G${group}`)?.entries ?? []);
-      const entries = source?.entries.filter((e) => entryIds.has(e.id)).slice(0, 8) ?? [];
-      const archives = entries.filter((e) => /\.zip$/i.test(e.pathname)).slice(0, 2);
-      const code = (await Promise.all(archives.map(submissionCode))).flat();
-      const submission = entries.map((entry) => ({
-        note: entry.note.slice(0, 1000), extractedProjectIdeas: source?.plan.scans[entry.id]?.ideas.slice(0, 8) ?? [],
-      }));
+      // the submission: the linked hand-in, or the files staff uploaded on this page (their analysis, document text, code)
+      const ev = await submissionEvidence();
+      const submission = { uploadedByTa: ev.uploadedByTa, notes: ev.notes };
+      const code = ev.code;
       // the same evidence gives the same analysis: unchanged input returns the saved one; otherwise the previous
       // marks are the anchor and change only with new evidence
       const manualMarks = Object.fromEntries(Object.entries(session.scores).map(([i, score]) => [i, score.value]));
       const hash = createHash('sha256').update(JSON.stringify([config.rubric, transcript, text(body.report, 12000), text(body.files, 3500), text(body.code, 7000), text(body.evidence, 32000), manualMarks])).digest('hex').slice(0, 32);
       if (session.analysis?.hash === hash && body.force !== true) return json({ result: session.analysis.result, at: session.analysis.at, cached: true });
       const prev = session.analysis?.result as { recommendation?: unknown; components?: { index: number; suggestion: number | null }[] } | undefined;
-      const previousAnalysis = prev ? { recommendation: prev.recommendation, suggestions: (prev.components ?? []).map((c) => ({ index: c.index, suggestion: c.suggestion })) } : null;
+      // an earlier run that could decide nothing (no submission, or too little said yet) is no anchor
+      const decided = (prev?.components ?? []).some((c) => typeof c.suggestion === 'number');
+      const previousAnalysis = prev && decided ? { recommendation: prev.recommendation, suggestions: (prev.components ?? []).map((c) => ({ index: c.index, suggestion: c.suggestion })) } : null;
       const result = await advise(
         (previousAnalysis ? 'A previous analysis of this discussion is given as previousAnalysis: keep each of its suggestions and its recommended total unless the transcript or evidence now contains something new that justifies a change, and say what changed in the reasoning. Be consistent: the same evidence must give the same marks. ' : 'Be consistent: the same evidence must give the same marks. ') +
-        'Analyze the oral answer against the rubric and evidence. Return JSON {summary, recommendation:{total, band, confidence, rationale}, followUps:[string], components:[{index, suggestion, reasoning, evidence}]} using zero-based component indexes. recommendation.total is your recommended overall mark (sum of the component suggestions you could decide, scaled sensibly when some are null), band is one of "Excellent","Good","Satisfactory","Weak","Insufficient evidence", confidence is "high","medium" or "low", rationale is two sentences. Follow-up questions should be short and may be phrased in simple English a student can answer in Arabic or English. Use null when there is too little evidence for a mark. State whether claims are supported, contradicted or unverified, and cite concrete evidence. Ask short, adaptive next questions about the claims. Flag disagreements with manual marks. Never invent evidence.',
+        'Analyze the oral answer against the rubric and evidence. The transcript is speech-to-text of a live oral discussion, often in Egyptian Arabic mixed with English technical terms, with recognition errors and fragments: judge what the student shows they understand, not the wording, and use the submission (report text, code, the staff analysis of the files) as evidence for the components the student was not asked about. Give a mark wherever the submission or the answers support one; use null only when neither does. Return JSON {summary, recommendation:{total, band, confidence, rationale}, followUps:[string], components:[{index, suggestion, reasoning, evidence}]} using zero-based component indexes. recommendation.total is your recommended overall mark (sum of the component suggestions you could decide, scaled sensibly when some are null), band is one of "Excellent","Good","Satisfactory","Weak","Insufficient evidence", confidence is "high","medium" or "low", rationale is two sentences. Follow-up questions should be short and may be phrased in simple English a student can answer in Arabic or English. Use null when there is too little evidence for a mark. State whether claims are supported, contradicted or unverified, and cite concrete evidence. Ask short, adaptive next questions about the claims. Flag disagreements with manual marks. Never invent evidence.',
         { rubric: config.rubric, transcript, submission, submittedCodeExcerpts: code,
           reviewedReport: text(body.report, 12000), reviewedFiles: text(body.files, 3500), reviewedProjectCode: text(body.code, 7000),
           reviewedCodeAndNotes: text(body.evidence, 32000), manualMarks, ...(previousAnalysis ? { previousAnalysis } : {}) },
