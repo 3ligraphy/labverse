@@ -74,7 +74,7 @@ export type Discussion = {
   /** the whole discussion in a few bullet points (the general transcript), written by the assistant */
   overview?: { bullets: string[]; at: string };
   /** the last AI analysis and communication reading, kept so they survive reloads and other laptops see them */
-  analysis?: { result: Record<string, unknown>; at: string; by: string; /** fingerprint of what it was made from */ hash?: string };
+  analysis?: { result: Record<string, unknown>; at: string; by: string; /** fingerprint of what it was made from */ hash?: string; /** made without seeing the entered marks */ blind?: boolean };
   /** the Tapes tab: every recording analysed into numbered questions and answers, and a podcast script */
   tapes?: { result: TapesResult; at: string; by: string; hash: string };
   /** auto-mark drafts and polished comments not yet applied or dismissed */
