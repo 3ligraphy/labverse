@@ -13,7 +13,8 @@ export const STYLES = ['default', 'header', 'title', 'muted', 'present', 'absent
   'banner', 'bannerSub', 'accent', 'section', 'label', 'num', 'text', 'zebra', 'zebraNum',
   'p1', 'p2', 'demo', 'total', 'module', 'hp1', 'hp2', 'hdemo', 'htotal', 'gA', 'gB', 'gC', 'gD', 'gF', 'note', 'live', 'done', 'link'] as const;
 export type StyleName = (typeof STYLES)[number];
-export type XCell = string | number | null | undefined | { v: string | number | null; s?: StyleName };
+/** f: an Excel formula without the leading "=" (Excel recalculates every formula when the file opens) */
+export type XCell = string | number | null | undefined | { v: string | number | null; s?: StyleName; f?: string };
 export type XSheet = {
   name: string; rows: XCell[][]; widths?: number[]; freezeRows?: number; freezeCols?: number;
   /** merged ranges such as 'A1:H1' */ merges?: string[];
@@ -137,8 +138,9 @@ function stylesXml() {
 }
 
 function cellXml(cell: XCell, ref: string): string {
-  const { v, s } = cell !== null && typeof cell === 'object' ? cell : { v: cell ?? null, s: undefined };
+  const { v, s, f } = cell !== null && typeof cell === 'object' ? cell : { v: cell ?? null, s: undefined, f: undefined };
   const style = STYLES.indexOf(s ?? 'default');
+  if (f) return `<c r="${ref}" s="${style}"${typeof v === 'string' ? ' t="str"' : ''}><f>${esc(f)}</f>${v === null || v === undefined || v === '' ? '' : `<v>${esc(String(v))}</v>`}</c>`;
   if (v === null || v === undefined || v === '') return style ? `<c r="${ref}" s="${style}"/>` : '';
   if (typeof v === 'number' && Number.isFinite(v)) return `<c r="${ref}" s="${style}"><v>${v}</v></c>`;
   return `<c r="${ref}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${esc(String(v))}</t></is></c>`;
@@ -202,6 +204,7 @@ ${sheets.map((s, i) => (s.image ? `<Override PartName="/xl/drawings/drawing${i +
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
 <sheets>${names.map((n, i) => `<sheet name="${esc(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>
 ${definedNames(sheets, names)}
+<calcPr calcId="191029" fullCalcOnLoad="1"/>
 </workbook>` },
     { name: 'xl/_rels/workbook.xml.rels', input: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">

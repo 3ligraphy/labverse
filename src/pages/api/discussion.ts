@@ -500,7 +500,7 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
       const actingAs = role !== realRole ? (url.searchParams.get('ta') ?? '').toLowerCase() : '';
       const me = actingAs && staff.some((s) => s.email === actingAs) ? actingAs : (a.user?.email ?? '').toLowerCase();
       return json({
-        role, me, staff, ai: analysisAvailable(), stt: transcriptionAvailable(), config: role === 'admin' ? { ...config, aiPolicy: policyOf(config) } : { source: config.source, rubric: config.rubric, aiPolicy: policyOf(config), teams: config.teams.map(({ number, ta, ta2, members }) => ({ number, ta, ta2, members })), slots: config.slots, locations: config.locations ?? {} },
+        role, me, staff, ai: analysisAvailable(), stt: transcriptionAvailable(), config: role === 'admin' ? { ...config, aiPolicy: policyOf(config) } : { source: config.source, rubric: config.rubric, aiPolicy: policyOf(config), teams: config.teams.map(({ number, ta, ta2, members }) => ({ number, ta, ta2, members })), slots: config.slots, locations: config.locations ?? {}, proposals: config.proposals ?? {} },
         files: role === 'admin' ? (await store.list()).filter((f) => f.module === module && ['submission', 'proposal'].includes(f.kind)).map(({ id, title }) => ({ id, title })) : [],
         names, board: sessions.map((s) => {
           const { group, status, by, at, scores, startedAt, endedAt, plannedMinutes, lateReason, aiShare, explainPenalty, memberScores, absent } = s;

@@ -277,8 +277,56 @@ export function sheetWorkbook(sheet: Sheet, course = 'Mobile Development'): XShe
   const det = sheet.students.map((r) => [t(r, r.id), t(r, r.name), n(r, r.group), ...sheet.categories.map((c) => C(notHeld(r) ? null : r.categories[c.name] ?? null, c.part === 'demo' ? 'demo' : 'p2')),
     n(r, r.raw), n(r, r.deductions || null), C(r.discussion, 'total'), C(r.status, statusStyle(r.status))]);
 
+  // Final marks with live formulas (modules with a proposal grade): staff type the proposal and component marks,
+  // Excel works out every total, the percentage, the grade and the final-project mark a D (40%) still needs
+  const formulas: XSheet[] = [];
+  if (p1c.length === 1 && p1c[0].id === 'proposal') {
+    const pMax = p1c[0].max;
+    const rMax = p2c.reduce((a, c) => a + c.max, 0);
+    const dMax = dmc.reduce((a, c) => a + c.max, 0);
+    const first = 6; // banner rows 1–4, header row 5
+    const col = (i: number) => colName(i);
+    const P = 3, PX = 4, R0 = 5, RS = R0 + p2c.length, D0 = RS + 1, DS = D0 + dmc.length, FP = DS + 1, FR = FP + 1, FD = FR + 1, FT = FD + 1, CW = FT + 1, PC = CW + 1, GR = PC + 1, ND = GR + 1;
+    const pass = Math.round(d.total * 0.4 * 100) / 100; // a D: 40% of the coursework
+    const fpMax = d.phase2 + d.demo;
+    const head: XCell[] = [C('Student ID', 'header'), C('Name', 'header'), C('Status', 'header'), C(`Proposal\n/${pMax}`, 'hp1'), C(`${L.phase1}\n/${d.phase1}`, 'hp1'),
+      ...p2c.map((c) => C(`${c.label}\n/${c.max}`, 'hp2')), C(`Final report & discussion\n/${rMax}`, 'hp2'),
+      ...dmc.map((c) => C(`${c.label}\n/${c.max}`, 'hdemo')), C(`Presentation & demo\n/${dMax}`, 'hdemo'),
+      C(`Final project\n/${rMax + dMax}`, 'htotal'), C(`${L.phase2}\n/${d.phase2}`, 'hp2'), C(`${L.demo}\n/${d.demo}`, 'hdemo'), C(`Final project\n/${fpMax}`, 'htotal'),
+      C(`Coursework\n/${d.total}`, 'htotal'), C('Coursework\n%', 'htotal'), C('Grade', 'htotal'), C(`Final project needed\nfor a D (/${rMax + dMax})`, 'htotal')];
+    const rows = sheet.students.map((r, i) => {
+      const x = first + i;
+      const at = (c: number) => `${col(c)}${x}`;
+      const range = (a: number, b: number) => `${col(a)}${x}:${col(b)}${x}`;
+      const fx = (f: string) => ({ v: null, f, s: 'total' as Style });
+      const held = !notHeld(r);
+      return [t(r, r.id), t(r, r.name), C(r.status, statusStyle(r.status)), C(r.p1Items[p1c[0].id] ?? null, 'p1'),
+        fx(`IF(${at(P)}="","",${at(P)}*${d.phase1}/${pMax})`),
+        ...p2c.map((c) => C(held ? r.items[c.index] ?? null : null, 'p2')),
+        fx(`IF(COUNT(${range(R0, RS - 1)})=0,"",SUM(${range(R0, RS - 1)}))`),
+        ...dmc.map((c) => C(held ? r.items[c.index] ?? null : null, 'demo')),
+        fx(`IF(COUNT(${range(D0, DS - 1)})=0,"",SUM(${range(D0, DS - 1)}))`),
+        fx(`IF(AND(${at(RS)}="",${at(DS)}=""),"",N(${at(RS)})+N(${at(DS)}))`),
+        fx(`IF(${at(RS)}="","",ROUND(${at(RS)}*${d.phase2}/${rMax},2))`),
+        fx(`IF(${at(DS)}="","",ROUND(${at(DS)}*${d.demo}/${dMax},2))`),
+        fx(`IF(AND(${at(FR)}="",${at(FD)}=""),"",N(${at(FR)})+N(${at(FD)}))`),
+        fx(`IF(AND(${at(PX)}="",${at(FT)}=""),"",N(${at(PX)})+N(${at(FT)}))`),
+        fx(`IF(${at(CW)}="","",ROUND(${at(CW)}/${d.total}*100,1))`),
+        fx(`IF(OR(${at(PX)}="",${at(FT)}=""),"",IF(${at(PC)}>=70,"A",IF(${at(PC)}>=60,"B",IF(${at(PC)}>=50,"C",IF(${at(PC)}>=40,"D","F")))))`),
+        fx(`IF(${at(PX)}="","",MAX(0,ROUND((${pass}-${at(PX)})/${fpMax}*${rMax + dMax},1)))`)];
+    });
+    const last = first + sheet.students.length - 1;
+    const avg = (c: number) => ({ v: null, f: `IFERROR(ROUND(AVERAGE(${col(c)}${first}:${col(c)}${last}),2),"")`, s: 'htotal' as Style });
+    const totals: XCell[] = [C('Class average', 'htotal'), C(null, 'htotal'), C(null, 'htotal'), ...Array.from({ length: ND - 2 }, (_, k) => avg(k + 3))];
+    void ND; void GR;
+    formulas.push(branded({ course, name: 'Final marks (formulas)', title: `${course} · Final marks — type the proposal and component marks; totals, percentage and grade are formulas`, sub,
+      head, rows: sheet.students.length ? [...rows, totals] : rows, tab: '0B6E4F', freezeCols: 2,
+      widths: [12, 26, 11, 10, 10, ...p2c.map(() => 12), 13, ...dmc.map(() => 12), 13, 11, 11, 11, 11, 12, 11, 8, 16] }));
+  }
+
   return [
     briefSheet,
+    ...formulas,
     branded({ course, name: 'Coursework', title: `${course} · Coursework marks (${L.phase1} + ${L.phase2} + ${L.demo})`, sub, head: cwHead, rows: cw, widths: [5, 12, 30, 7, 20, 20, 18, 10, 10, 10, 12, 11, 8, 12, 44], freezeCols: 3, tab: BUE.red }),
     branded({ course, name: 'Complete export', title: `${course} · Complete export — every grading component`, sub, band, head: fullHead, rows: full, merges: bandMerges, tab: '2F5597',
       widths: [12, 28, 7, 11, ...p1c.map(() => 13), 10, ...p2c.map(() => 17), 11, 10, ...dmc.map(() => 17), 10, 12, 12, 11, 8, 40], freezeCols: 2 }),

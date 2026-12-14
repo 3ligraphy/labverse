@@ -10,6 +10,7 @@ import { DiscussionRequestError, discussionRequest } from './discussion-booking'
 import { speechInput, type SpeechInput } from './voice-chain';
 import { clipMeta, sampleVoice } from './voiceprint';
 import { createTapes } from './discussion-tapes';
+import { WEIGHTS, WIRELESS_MODULE } from '@/lib/wireless/project';
 
 /** total: the final mark after AI usage deductions; raw: the sum of the component marks */
 type BoardRow = { group: number; status: Discussion['status']; by: string; at: string; count: number; total: number; raw?: number; aiShare?: number | null; aiSource?: 'ta' | 'ai' | null; aiDeduction?: number; explainDeduction?: number; scores?: Record<string, number>; members?: { id: string; name?: string; total: number; raw: number; absent: boolean; aiDeduction?: number; explainDeduction?: number }[]; memberScores?: Record<string, Record<string, number>>; absent?: string[]; startedAt?: string; endedAt?: string; plannedMinutes?: number; lateReason?: string };
@@ -1604,21 +1605,31 @@ export function initDiscussion() {
     if (!session) { toast('Start the discussion first, then give the basic grade.', 'error'); return; }
     const who = member;
     const marked = list.some((_, i) => versionFor(i, who));
-    if (marked && !window.confirm('Replace the marks already entered with the basic grade D (40% of every component)?')) return;
+    if (marked && !window.confirm('Replace the marks already entered with the basic grade D?')) return;
     const total = list.reduce((a, c) => a + c.max, 0);
-    let left = Math.round(total * 0.4 * 10) / 10;
+    // a D is 40% of the coursework. Where a proposal grade counts too (wireless: proposal 20 + final project 40),
+    // the final project gets what is left: (40% of 60 − proposal) out of 40, scaled to the discussion scheme
+    let share = 0.4;
+    if (module === WIRELESS_MODULE) {
+      const proposal = data?.config.proposals?.[String(group)];
+      if (typeof proposal !== 'number') { toast('Enter this student\'s proposal grade on the coursework sheet first: the basic grade D depends on it.', 'error'); return; }
+      const coursework = WEIGHTS.proposal + WEIGHTS.finalProject;
+      const p = (proposal / WEIGHTS.proposalOutOf) * WEIGHTS.proposal;
+      share = Math.min(1, Math.max(0, (coursework * 0.4 - p) / WEIGHTS.finalProject));
+    }
+    let left = Math.round(total * share * 10) / 10;
     basicD.disabled = true;
     try {
       for (let i = 0; i < list.length; i++) {
         const max = list[i].max;
-        const value = i === list.length - 1 ? Math.min(max, Math.max(0, Math.round(left * 10) / 10)) : Math.round(max * 0.4 * 10) / 10;
+        const value = i === list.length - 1 ? Math.min(max, Math.max(0, Math.round(left * 10) / 10)) : Math.round(max * share * 10) / 10;
         left -= value;
         await changeSession('score', { index: i, score: value, previous: versionFor(i, who) || null, ...(isIndividual(i) ? { member: who } : {}) });
       }
       renderMarks();
       renderAi();
       void refresh().catch(() => {});
-      toast(`Basic grade D given: ${fmtNum(Math.round(total * 0.4 * 10) / 10)} / ${fmtNum(total)}.`, 'ok');
+      toast(`Basic grade D given: ${fmtNum(Math.round(total * share * 10) / 10)} / ${fmtNum(total)}${module === WIRELESS_MODULE ? ' — with the proposal, coursework totals 40% (D)' : ''}.`, 'ok');
     } finally {
       basicD.disabled = false;
     }
