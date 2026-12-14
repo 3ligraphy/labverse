@@ -1110,7 +1110,7 @@ export function initDiscussion() {
   }
 
   /* ------------------------------------------- submission uploaded by staff */
-  type UploadRow = { id: string; name: string; size: number; by: string; at: string; files?: string[]; readFiles: number; hasText: boolean; error?: string;
+  type UploadRow = { id: string; name: string; url?: string; size: number; by: string; at: string; files?: string[]; readFiles: number; hasText: boolean; error?: string;
     analysis?: { summary: string; features: string[]; stack: string[]; structure: string; quality: string; aiSignals: string[]; questions: string[] } | null };
   let upFolder = '';
   const upList = get('up-list');
@@ -1134,6 +1134,7 @@ export function initDiscussion() {
       return h('li', 'dz-up',
         h('div', 'dz-up-head', h('strong', { text: u.name }), h('span', { class: 'dz-up-meta', text: `${size(u.size)} · ${u.by} · ${new Date(u.at).toLocaleString()}${u.files?.length ? ` · ${u.files.length} files` : ''}` }),
           h('span', 'dz-row',
+            u.url ? h('a', { class: 'dz-link', href: u.url, target: '_blank', rel: 'noopener', text: 'Open' }) : null,
             h('button', { class: 'dz-link', type: 'button', text: 'Analyse again', onclick: () => run(async () => { upBusy.set(u.name, 'Analysing…'); renderUploads(list); try { await send({ action: 'upload-analyze', id: u.id }, group); } finally { upBusy.delete(u.name); } await loadUploads(); }) }),
             h('button', { class: 'dz-link', type: 'button', text: 'Remove', onclick: () => run(async () => { await send({ action: 'upload-remove', id: u.id }, group); await loadUploads(); }) }))),
         u.error ? h('p', { class: 'dz-up-err', text: u.error }) : null,
@@ -2479,6 +2480,26 @@ export function initDiscussion() {
     const source = data.config.source;
     get('project-refresh').hidden = !source;
     if (!source) {
+      // no hand-in item (a module whose projects arrive outside the platform): show the files staff uploaded
+      const n = group;
+      const r = await send<{ uploads: UploadRow[] }>({ action: 'uploads' }, n).catch(() => null);
+      if (n !== group) return;
+      if (r?.uploads.length) {
+        const sec = (title: string, items: string[]) => items.length ? h('div', 'dz-up-sec', h('h4', { text: title }), h('ul', {}, ...items.map((t) => h('li', { text: t })))) : null;
+        projectHost.replaceChildren(h('ul', 'dz-up-list', ...r.uploads.map((u) => {
+          const a = u.analysis;
+          return h('li', 'dz-up',
+            h('div', 'dz-up-head', h('strong', { text: u.name }), h('span', { class: 'dz-up-meta', text: `${size(u.size)}${u.files?.length ? ` · ${u.files.length} files` : ''}` }),
+              u.url ? h('span', 'dz-row', h('a', { class: 'dz-link', href: u.url, target: '_blank', rel: 'noopener', text: 'Open' })) : null),
+            a ? h('div', 'dz-up-body', h('p', { text: a.summary }),
+              a.structure ? h('p', {}, h('b', { text: 'Structure: ' }), a.structure) : null,
+              a.quality ? h('p', {}, h('b', { text: 'Quality: ' }), a.quality) : null,
+              sec('Features', a.features), sec('Signs of AI-generated work', a.aiSignals), sec('Questions to ask', a.questions))
+              : h('p', { class: 'dz-hint', text: u.error || 'Not analysed yet: open the Submission tab and choose Analyse again.' }),
+            u.files?.length ? h('details', {}, h('summary', { text: `Files in the archive (${u.files.length})` }), h('ul', {}, ...u.files.slice(0, 200).map((f) => h('li', { text: f })))) : null);
+        })));
+        return;
+      }
       projectHost.replaceChildren(h('div', 'dz-proj-empty', h('strong', { text: 'No submission linked' }), h('span', { text: isAdmin ? 'Choose the submission to review in Setup.' : 'A discussion admin links the submission in Setup.' }),
         isAdmin ? h('button', { class: 'dz-link', text: 'Open Setup', onclick: () => setView('setup') }) : null));
       return;

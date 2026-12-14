@@ -870,7 +870,7 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
         const read = await readUpload(u.url, u.name);
         next = { ...u, ...read, error: read.error };
         if (analysisAvailable() && (read.code?.length || read.text || read.files?.length)) {
-          next.analysis = analysisFrom(await advise(ANALYSIS_TASK, { file: u.name, files: (read.files ?? []).slice(0, 300), documents: read.text ?? '', code: read.code ?? [] }, { maxTokens: 2500, timeoutMs: 45000 }));
+          next.analysis = analysisFrom(await advise(ANALYSIS_TASK, { file: u.name, files: (read.files ?? []).slice(0, 300), documents: (read.text ?? '').slice(0, 14000), code: (read.code ?? []).slice(0, 10) }, { maxTokens: 2500, timeoutMs: 45000 }));
         }
       } catch (error) {
         next = { ...u, error: error instanceof Error ? error.message.slice(0, 300) : 'Could not analyse this file.' };
