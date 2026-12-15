@@ -447,6 +447,16 @@ export async function paidKeyStatus() {
   const [k, c] = await Promise.all([get('key'), get('credits')]);
   const d = (k.body as { data?: Record<string, unknown> } | null)?.data ?? {};
   const pick = (o: Record<string, unknown>, names: string[]) => Object.fromEntries(names.filter((n) => n in o).map((n) => [n, o[n]]));
-  return { configured: true, keyEnds: key.slice(-4), key: { status: k.status, ...pick(d, ['label', 'limit', 'limit_remaining', 'limit_reset', 'usage', 'usage_daily', 'is_free_tier', 'is_provisioning_key']) },
+  // a tiny live call to each paid model: OpenRouter's own answer, error text included
+  const probe = async (model: string) => {
+    const r = await fetch('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', signal: AbortSignal.timeout(20000),
+      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'x-title': 'LabVerse discussion' },
+      body: JSON.stringify({ model, max_tokens: 5, messages: [{ role: 'user', content: 'Say OK' }] }) }).catch((e) => e as Error);
+    if (r instanceof Error) return { model, error: r.message };
+    return { model, status: r.status, reply: (await r.text().catch(() => '')).slice(0, 400) };
+  };
+  const models = [...new Set([...paidProviders().map((p) => p.model), ...STT_PAID_DEFAULT])];
+  const probes = await Promise.all(models.map(probe));
+  return { configured: true, keyEnds: key.slice(-4), probes, key: { status: k.status, ...pick(d, ['label', 'limit', 'limit_remaining', 'limit_reset', 'usage', 'usage_daily', 'is_free_tier', 'is_provisioning_key']) },
     account: { status: c.status, ...((c.body as { data?: Record<string, unknown> } | null)?.data ?? {}) }, pausedForMinutes: Math.max(0, Math.round((paidOffUntil - Date.now()) / 60000)) };
 }
