@@ -80,7 +80,7 @@ async function transcribePaid(audio: Uint8Array<ArrayBuffer>, mime: string): Pro
         headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'x-title': 'LabVerse discussion' },
         body: JSON.stringify({ model, temperature: 0, max_tokens: 2000, messages: [{ role: 'user', content: [{ type: 'text', text: STT_TASK }, { type: 'input_audio', input_audio: { data, format } }] }] }),
       });
-      if (response.status === 402 || response.status === 401) { paidOffUntil = Date.now() + 5 * 60_000; console.warn(`[discussion] paid speech: ${model} returned ${response.status} (no credit): free speech for 5 minutes`); return null; }
+      if (response.status === 402 || response.status === 401) { const why = (await response.text().catch(() => '')).slice(0, 300); paidOffUntil = Date.now() + 5 * 60_000; console.warn(`[discussion] paid speech: ${model} returned ${response.status}: ${why} — free speech for 5 minutes`); return null; }
       if (!response.ok) { console.warn(`[discussion] paid speech: ${model} returned ${response.status}`); continue; }
       const json = await response.json();
       const content = json?.choices?.[0]?.message?.content;
@@ -437,4 +437,16 @@ export async function studentNames(ids: string[]): Promise<Record<string, string
   const wanted = new Set(ids.map((id) => id.trim().toUpperCase()));
   const users = await accounts.list().catch(() => []);
   return Object.fromEntries(users.filter((u) => u.studentId && wanted.has(u.studentId.toUpperCase()) && u.name?.trim()).map((u) => [u.studentId!.toUpperCase(), u.name.trim()]));
+}
+
+/** What OpenRouter says about the paid key (no secret): its credit limit, usage, what is left, free tier or not. */
+export async function paidKeyStatus() {
+  const key = getSecret('DISCUSSION_AI_FALLBACK_KEY') ?? '';
+  if (!key.startsWith('sk-or-')) return { configured: false };
+  const get = async (path: string) => { const r = await fetch(`https://openrouter.ai/api/v1/${path}`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10000) }); return { status: r.status, body: await r.json().catch(() => null) }; };
+  const [k, c] = await Promise.all([get('key'), get('credits')]);
+  const d = (k.body as { data?: Record<string, unknown> } | null)?.data ?? {};
+  const pick = (o: Record<string, unknown>, names: string[]) => Object.fromEntries(names.filter((n) => n in o).map((n) => [n, o[n]]));
+  return { configured: true, keyEnds: key.slice(-4), key: { status: k.status, ...pick(d, ['label', 'limit', 'limit_remaining', 'limit_reset', 'usage', 'usage_daily', 'is_free_tier', 'is_provisioning_key']) },
+    account: { status: c.status, ...((c.body as { data?: Record<string, unknown> } | null)?.data ?? {}) }, pausedForMinutes: Math.max(0, Math.round((paidOffUntil - Date.now()) / 60000)) };
 }

@@ -6,7 +6,7 @@ import { getFilesStore } from '@/lib/project-files/server';
 import { canonFor, itemGroups, loadCanon } from '@/lib/project-files/course-groups';
 import { json } from '@/lib/progress/server';
 import { isBreak, locationOf, setLocation, rescaleRubric, rescaleScore, rubricChangeAllowed, aiPolicyFrom, finalTotal, memberTotal, groupAverage, scopeOf, policyOf, canBook, ensureCapacity, setDayDate, LATE_REASONS, addSeries, addSlot, assign, assignTa, distribute, CHANGE_WINDOW_MS, defaultModule, DiscussionError, fail, withDefaults, groupId, mergeTeams, moduleSlug, release, removeTeam, reportTiming, reserve, rubricFrom, sentimentFrom, studentId, voiceSummary, mergeLive, partOf, withPart, separateByStudent, routeClip, type ClipClass, type Criterion, type LiveEntry, type Part, type Draft, tapeMoments, tapesFrom, type Config, type Discussion, type Score, type Sentiment, type Team, type VoiceMetrics } from '@/lib/discussion/core';
-import { withAiMode, advise, paidAvailable, PATIENT_MS, analysisAvailable, configFor, staffRoster, discussionKey, discussionRole, transcribe, transcriptionAvailable, type Store } from '@/lib/discussion/server';
+import { paidKeyStatus, withAiMode, advise, paidAvailable, PATIENT_MS, analysisAvailable, configFor, staffRoster, discussionKey, discussionRole, transcribe, transcriptionAvailable, type Store } from '@/lib/discussion/server';
 import { submissionCode } from '@/lib/discussion/evidence';
 import { appendLog, compactDay, diffSlots, editSlot, insertSlot, moveGroup, placeGroup, setBreak, shiftFrom, undoChange, unbook, type LogEntry, type RunStates, type ScheduleLog } from '@/lib/discussion/schedule';
 import { syncSoon } from '@/lib/discussion/onedrive';
@@ -670,6 +670,10 @@ const handleRequest: APIRoute = async ({ request, url, cookies }) => {
       return json({ config: saved, sessions });
     }
 
+    if (action === 'paid-status') {
+      requireAdmin();
+      return json({ paid: await paidKeyStatus() });
+    }
     if (action === 'paid-ai') {
       requireAdmin();
       const saved = await store.updateGroupData<Config>(key, (value) => {
