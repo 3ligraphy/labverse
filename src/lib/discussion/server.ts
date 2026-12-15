@@ -88,6 +88,17 @@ export async function transcribe(audio: Uint8Array<ArrayBuffer>, mime: string, l
     body.set('model', body.get('model') === 'whisper-large-v3' ? 'whisper-large-v3-turbo' : 'whisper-large-v3');
     response = await send();
   }
+  // a paid speech provider (OpenAI-compatible, e.g. OpenAI whisper-1 or gpt-4o-transcribe): DISCUSSION_STT_PAID_URL,
+  // _KEY and _MODEL. It takes over when the free provider is at its limit or down
+  const paidUrl = getSecret('DISCUSSION_STT_PAID_URL') || (getSecret('DISCUSSION_STT_PAID_KEY') ? 'https://api.openai.com/v1/audio/transcriptions' : '');
+  if (paidUrl && (response.status === 429 || response.status >= 500)) {
+    const paid = new FormData();
+    for (const [k, v] of body.entries()) if (k !== 'model' && k !== 'timestamp_granularities[]') paid.append(k, v);
+    paid.set('model', getSecret('DISCUSSION_STT_PAID_MODEL') || 'whisper-1');
+    paid.append('timestamp_granularities[]', 'segment');
+    response = await retrying(() => fetch(paidUrl, { method: 'POST', headers: { authorization: `Bearer ${getSecret('DISCUSSION_STT_PAID_KEY')}` }, body: paid, signal: AbortSignal.timeout(30000) }));
+    if (!response.ok) console.warn('[discussion] paid speech provider returned', response.status);
+  }
   if (response.status === 429) return fail('The speech provider is at its request limit. Your clip is saved and can be transcribed later.', 429);
   if (!response.ok) throw new Error(`Discussion transcription provider returned ${response.status}`);
   const data = await response.json();
@@ -149,6 +160,8 @@ function paidProviders(): Provider[] {
   return models.map((model) => ({ url: OPENROUTER, key, model }));
 }
 export const paidAvailable = () => paidProviders().length > 0;
+/** after the paid key reports no credit, the paid models are skipped until then */
+let paidOffUntil = 0;
 
 async function aiProviders(): Promise<{ primary: Provider[]; fallback: Provider[] }> {
   const url = getSecret('DISCUSSION_AI_URL') || 'https://api.groq.com/openai/v1/chat/completions';
@@ -299,14 +312,17 @@ export async function advise(task: string, input: unknown, opts: { maxTokens?: n
   // staff wait on these: up to 110 s (the function may run 300 s); background tasks stay short
   const deadline = Date.now() + (opts.deadlineMs ?? (opts.small ? 52000 : 110000));
   const maxTokens = opts.maxTokens ?? 4500;
-  // staff-facing work: the paid models first (same model every run, no minute limits, the whole input fits)
-  if (!opts.small) {
+  // the paid models first for everything, small jobs too (same model every run, no minute limits, the whole input
+  // fits); after "no credit" (402) they are skipped for a few minutes so the free chain is not delayed every call
+  if (Date.now() > paidOffUntil) {
     const user = JSON.stringify(input);
     for (const p of paidProviders()) {
-      const left = deadline - Date.now() - 15000; // keep time for the free chain
-      if (left < 5000) break;
-      try { return await ask(p, system, user, maxTokens, Math.min(Math.max(opts.timeoutMs ?? 25000, 45000), left)); } catch (error) {
-        console.warn(`[discussion] paid ${p.model} failed; trying the next model`, error instanceof Error ? error.message : error);
+      const left = deadline - Date.now() - (opts.small ? 4000 : 15000); // keep time for the free chain
+      if (left < 3000) break;
+      try { return await ask(p, system, user, maxTokens, Math.min(opts.small ? Math.max(opts.timeoutMs ?? 9000, 15000) : Math.max(opts.timeoutMs ?? 25000, 45000), left)); } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
+        console.warn(`[discussion] paid ${p.model} failed; trying the next model`, msg);
+        if (/ returned 40[12]\b/.test(msg)) { paidOffUntil = Date.now() + 5 * 60_000; console.warn('[discussion] the paid key has no credit (402): free models for 5 minutes'); break; }
       }
     }
   }
