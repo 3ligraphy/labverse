@@ -62,45 +62,42 @@ export function cleanTranscript(segments: { text?: string; no_speech_prob?: numb
     .join(' ').trim();
 }
 
-/** audio formats OpenRouter's audio input takes (the browser converts its clips to WAV when paid speech is on) */
-const OR_AUDIO: Record<string, string> = { 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/ogg': 'ogg', 'audio/flac': 'flac', 'audio/aac': 'aac', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a' };
-const STT_PAID_DEFAULT = ['google/gemini-3.8-flash', 'google/gemini-3.7-flash'];
-const STT_TASK = 'Transcribe this recording of an oral university project discussion, word for word. The speakers use Egyptian colloquial Arabic (عامية مصرية) mixed with English technical terms. Write the Arabic in Arabic script exactly as spoken (do not convert it to formal Arabic, do not translate), and every English word in Latin letters (e.g. "احنا عملنا الـ simulation بـ Python والـ PDR نزل"). If two people speak, start each turn on a new line. Return only the transcript text: no notes, no labels you are unsure of, nothing else. If nothing is said, return an empty string.';
-/** paid speech: an audio-capable OpenRouter model (DISCUSSION_STT_PAID_MODELS overrides, "none" turns it off) */
-async function transcribePaid(audio: Uint8Array<ArrayBuffer>, mime: string): Promise<{ text: string; voice: VoiceMetrics | null } | null> {
+/** audio formats OpenRouter's transcription endpoint takes */
+const OR_AUDIO: Record<string, string> = { 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/ogg': 'ogg', 'audio/flac': 'flac', 'audio/aac': 'aac', 'audio/mp4': 'm4a', 'audio/m4a': 'm4a', 'audio/x-m4a': 'm4a', 'audio/webm': 'webm' };
+type SttParams = { model: string; language: string; prompt: string };
+/**
+ * Paid speech: the SAME Whisper model as the free path (large-v3), bought through OpenRouter's dedicated
+ * transcription endpoint and routed to Groq first, so the transcript matches the free one, without Groq's
+ * free-tier limit. Priced per second of audio (cents per hour), not by a chat model's tokens.
+ */
+async function transcribePaid(audio: Uint8Array<ArrayBuffer>, mime: string, params: SttParams): Promise<Record<string, unknown> | null> {
   const format = OR_AUDIO[mime.split(';')[0]];
   const key = getSecret('DISCUSSION_AI_FALLBACK_KEY') ?? '';
-  const set = getSecret('DISCUSSION_STT_PAID_MODELS')?.trim();
-  if (!format || !key.startsWith('sk-or-') || set === 'none' || !usePaid() || Date.now() <= paidOffUntil) return null;
+  if (!format || !key.startsWith('sk-or-') || getSecret('DISCUSSION_STT_PAID_MODELS')?.trim() === 'none' || !usePaid() || Date.now() <= paidOffUntil) return null;
   const data = Buffer.from(audio).toString('base64');
-  for (const model of set ? set.split(',').map((m) => m.trim()).filter(Boolean) : STT_PAID_DEFAULT) {
+  const models = [`openai/${params.model}`, `openai/${params.model === 'whisper-large-v3' ? 'whisper-large-v3-turbo' : 'whisper-large-v3'}`];
+  for (const model of models) {
     try {
-      // a 20 s clip is ~100 words: 1000 tokens is plenty, and a small limit keeps OpenRouter's affordability check happy
-      const send = (tokens: number) => fetch('https://openrouter.ai/api/v1/chat/completions', {
+      const response = await fetch('https://openrouter.ai/api/v1/audio/transcriptions', {
         method: 'POST', signal: AbortSignal.timeout(30000),
         headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'x-title': 'LabVerse discussion' },
-        body: JSON.stringify({ model, temperature: 0, max_tokens: tokens, messages: [{ role: 'user', content: [{ type: 'text', text: STT_TASK }, { type: 'input_audio', input_audio: { data, format } }] }] }),
+        body: JSON.stringify({
+          model, input_audio: { data, format }, language: params.language, prompt: params.prompt, temperature: 0,
+          response_format: 'verbose_json', timestamp_granularities: ['segment'],
+          // Groq and Together pass the style prompt on; Groq is the same service the free path uses
+          provider: { order: ['groq', 'together', 'deepinfra'], allow_fallbacks: true },
+        }),
       });
-      let response = await send(1000);
-      if (response.status === 402) {
-        const afford = Number(/afford\D{0,20}(\d+)/i.exec(await response.clone().text().catch(() => ''))?.[1]);
-        if (afford >= 200 && afford < 1000) response = await send(Math.floor(afford * 0.9));
-      }
       if (response.status === 402 || response.status === 401) { const why = (await response.text().catch(() => '')).slice(0, 300); paidOffUntil = Date.now() + 2 * 60_000; console.warn(`[discussion] paid speech: ${model} returned ${response.status}: ${why} — free speech for 2 minutes`); return null; }
-      if (!response.ok) { console.warn(`[discussion] paid speech: ${model} returned ${response.status}`); continue; }
+      if (!response.ok) { console.warn(`[discussion] paid speech: ${model} returned ${response.status}: ${(await response.text().catch(() => '')).slice(0, 200)}`); continue; }
       const json = await response.json();
-      const content = json?.choices?.[0]?.message?.content;
-      const text = (typeof content === 'string' ? content : Array.isArray(content) ? content.map((c: { text?: string }) => c?.text ?? '').join('') : '').trim().replace(/^```\w*\n?|```$/g, '').trim();
-      return { text: text.slice(0, 8000), voice: null };
+      if (typeof json?.text === 'string') return json;
     } catch (error) { console.warn(`[discussion] paid speech: ${model} failed`, error instanceof Error ? error.message : error); }
   }
   return null;
 }
 
 export async function transcribe(audio: Uint8Array<ArrayBuffer>, mime: string, language: string) {
-  // paid first (OpenRouter, when the toggle is on and the key has credit); the free Groq Whisper otherwise or on failure
-  const paid = await transcribePaid(audio, mime);
-  if (paid) return paid;
   const body = new FormData();
   body.set('file', new Blob([audio], { type: mime }), `discussion.${(mime.split('/')[1] ?? 'webm').split(';')[0]}`);
   // large-v3 (not turbo) is clearly better on Egyptian Arabic; English-only discussions can use the faster turbo
@@ -119,6 +116,9 @@ export async function transcribe(audio: Uint8Array<ArrayBuffer>, mime: string, l
   // segments carry timing, avg_logprob and no_speech_prob: the basis of the (approximate) voice metrics
   body.set('response_format', 'verbose_json');
   body.append('timestamp_granularities[]', 'segment');
+  // paid first (the same Whisper through OpenRouter, when the toggle is on and the key has credit); free Groq otherwise
+  const paid = await transcribePaid(audio, mime, { model: String(body.get('model')), language: String(body.get('language')), prompt: String(body.get('prompt')) });
+  if (paid) return finishTranscript(paid);
   const sttUrl = getSecret('DISCUSSION_STT_URL') || 'https://api.groq.com/openai/v1/audio/transcriptions';
   const send = () => retrying(() => fetch(sttUrl, { method: 'POST', headers: { authorization: `Bearer ${getSecret('DISCUSSION_STT_KEY')}` }, body, signal: AbortSignal.timeout(25000) }));
   let response = await send();
@@ -129,9 +129,13 @@ export async function transcribe(audio: Uint8Array<ArrayBuffer>, mime: string, l
   }
   if (response.status === 429) return fail('The speech provider is at its request limit. Your clip is saved and can be transcribed later.', 429);
   if (!response.ok) throw new Error(`Discussion transcription provider returned ${response.status}`);
-  const data = await response.json();
+  return finishTranscript(await response.json());
+}
+
+/** Whisper's verbose_json (free Groq or paid OpenRouter alike) → cleaned text and voice metrics */
+function finishTranscript(data: Record<string, unknown> & { text?: unknown; segments?: unknown; duration?: unknown }) {
   const raw = typeof data?.text === 'string' ? data.text.trim() : '';
-  const segments: Segment[] = Array.isArray(data?.segments) ? data.segments.filter((s: Segment) => s && typeof s.start === 'number' && typeof s.end === 'number') : [];
+  const segments: Segment[] = Array.isArray(data?.segments) ? (data.segments as Segment[]).filter((s: Segment) => s && typeof s.start === 'number' && typeof s.end === 'number') : [];
   const text = cleanTranscript(segments, raw).slice(0, 8000);
   const voice: VoiceMetrics | null = segments.length || typeof data?.duration === 'number' ? voiceMetrics(segments, text, typeof data?.duration === 'number' ? data.duration : undefined) : null;
   return { text, voice };
@@ -470,8 +474,15 @@ export async function paidKeyStatus() {
     if (r instanceof Error) return { model, tokens, error: r.message };
     return { model, tokens, status: r.status, reply: (await r.text().catch(() => '')).slice(0, 400) };
   };
-  const models = [...new Set([...paidProviders().map((p) => p.model), ...STT_PAID_DEFAULT])];
-  const probes = await Promise.all([...models.map((m) => probe(m)), probe(STT_PAID_DEFAULT[0], 1000), probe(models[0], 8000)]);
+  const models = [...new Set([...paidProviders().map((p) => p.model), ])];
+  const probes = await Promise.all([...models.map((m) => probe(m)), probe(models[0], 8000)]);
+  // speech: one second of silence (16 kHz mono WAV) through the same route the discussion uses
+  const wav = Buffer.alloc(44 + 32000); wav.write('RIFF', 0); wav.writeUInt32LE(36 + 32000, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(16000, 24); wav.writeUInt32LE(32000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(32000, 40);
+  const sr = await fetch('https://openrouter.ai/api/v1/audio/transcriptions', { method: 'POST', signal: AbortSignal.timeout(30000),
+    headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ model: 'openai/whisper-large-v3', input_audio: { data: wav.toString('base64'), format: 'wav' }, language: 'ar', response_format: 'verbose_json', provider: { order: ['groq', 'together', 'deepinfra'] } }) }).catch((e) => e as Error);
+  probes.push(sr instanceof Error ? { model: 'speech openai/whisper-large-v3', tokens: 0, error: sr.message } : { model: 'speech openai/whisper-large-v3', tokens: 0, status: sr.status, reply: (await sr.text().catch(() => '')).slice(0, 400) });
   return { configured: true, keyEnds: key.slice(-4), probes, key: { status: k.status, ...pick(d, ['label', 'limit', 'limit_remaining', 'limit_reset', 'usage', 'usage_daily', 'is_free_tier', 'is_provisioning_key']) },
     account: { status: c.status, ...((c.body as { data?: Record<string, unknown> } | null)?.data ?? {}) }, pausedForMinutes: Math.max(0, Math.round((paidOffUntil - Date.now()) / 60000)) };
 }
