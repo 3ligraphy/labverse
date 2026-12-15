@@ -75,12 +75,18 @@ async function transcribePaid(audio: Uint8Array<ArrayBuffer>, mime: string): Pro
   const data = Buffer.from(audio).toString('base64');
   for (const model of set ? set.split(',').map((m) => m.trim()).filter(Boolean) : STT_PAID_DEFAULT) {
     try {
-      const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      // a 20 s clip is ~100 words: 1000 tokens is plenty, and a small limit keeps OpenRouter's affordability check happy
+      const send = (tokens: number) => fetch('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST', signal: AbortSignal.timeout(30000),
         headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'x-title': 'LabVerse discussion' },
-        body: JSON.stringify({ model, temperature: 0, max_tokens: 2000, messages: [{ role: 'user', content: [{ type: 'text', text: STT_TASK }, { type: 'input_audio', input_audio: { data, format } }] }] }),
+        body: JSON.stringify({ model, temperature: 0, max_tokens: tokens, messages: [{ role: 'user', content: [{ type: 'text', text: STT_TASK }, { type: 'input_audio', input_audio: { data, format } }] }] }),
       });
-      if (response.status === 402 || response.status === 401) { const why = (await response.text().catch(() => '')).slice(0, 300); paidOffUntil = Date.now() + 5 * 60_000; console.warn(`[discussion] paid speech: ${model} returned ${response.status}: ${why} — free speech for 5 minutes`); return null; }
+      let response = await send(1000);
+      if (response.status === 402) {
+        const afford = Number(/afford\D{0,20}(\d+)/i.exec(await response.clone().text().catch(() => ''))?.[1]);
+        if (afford >= 200 && afford < 1000) response = await send(Math.floor(afford * 0.9));
+      }
+      if (response.status === 402 || response.status === 401) { const why = (await response.text().catch(() => '')).slice(0, 300); paidOffUntil = Date.now() + 2 * 60_000; console.warn(`[discussion] paid speech: ${model} returned ${response.status}: ${why} — free speech for 2 minutes`); return null; }
       if (!response.ok) { console.warn(`[discussion] paid speech: ${model} returned ${response.status}`); continue; }
       const json = await response.json();
       const content = json?.choices?.[0]?.message?.content;
@@ -221,7 +227,7 @@ async function ask(p: Provider, system: string, user: string, maxTokens: number,
   const groq = p.url.includes('api.groq.com');
   const openrouter = p.url.includes('openrouter.ai');
   const timeout = AbortSignal.timeout(Math.max(1000, timeoutMs));
-  const response = await retrying(() => fetch(p.url, {
+  const call = (maxTokens: number) => retrying(() => fetch(p.url, {
     method: 'POST',
     headers: { authorization: `Bearer ${p.key}`, 'content-type': 'application/json', ...(openrouter ? { 'x-title': 'LabVerse discussion' } : {}) },
     body: JSON.stringify({
@@ -238,8 +244,17 @@ async function ask(p: Provider, system: string, user: string, maxTokens: number,
     }),
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   }));
+  let response = await call(maxTokens);
+  let reason = '';
+  // OpenRouter refuses (402) a request whose largest possible reply costs more than it will cover right now,
+  // even when small requests go through: it says how many tokens it can afford, so ask again with fewer
+  if (openrouter && response.status === 402) {
+    reason = (await response.text().catch(() => '')).slice(0, 300);
+    const afford = Number(/afford\D{0,20}(\d+)/i.exec(reason)?.[1]);
+    if (afford >= 300 && afford < maxTokens) { response = await call(Math.floor(afford * 0.9)); reason = response.status === 402 ? (await response.text().catch(() => '')).slice(0, 300) : ''; }
+  }
   if ([400, 402, 403, 404, 408, 413, 429].includes(response.status) || response.status >= 500) {
-    const busy = new Busy(`${p.model} returned ${response.status}`);
+    const busy = new Busy(`${p.model} returned ${response.status}${reason ? `: ${reason}` : ''}`);
     const after = Number(response.headers.get('retry-after'));
     busy.wait = response.status === 429 ? (Number.isFinite(after) && after > 0 ? Math.min(after, 60) : 15) : 0;
     throw busy;
@@ -352,7 +367,7 @@ export async function advise(task: string, input: unknown, opts: { maxTokens?: n
       try { return await ask(p, system, user, maxTokens, Math.min(opts.small ? Math.max(opts.timeoutMs ?? 9000, 15000) : Math.max(opts.timeoutMs ?? 25000, 45000), left)); } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
         console.warn(`[discussion] paid ${p.model} failed; trying the next model`, msg);
-        if (/ returned 40[12]\b/.test(msg)) { paidOffUntil = Date.now() + 5 * 60_000; console.warn('[discussion] the paid key has no credit (402): free models for 5 minutes'); break; }
+        if (/ returned 40[12]\b/.test(msg)) { paidOffUntil = Date.now() + 2 * 60_000; console.warn('[discussion] the paid key was refused (402) even after asking for fewer tokens: free models for 2 minutes'); break; }
       }
     }
   }
@@ -448,15 +463,15 @@ export async function paidKeyStatus() {
   const d = (k.body as { data?: Record<string, unknown> } | null)?.data ?? {};
   const pick = (o: Record<string, unknown>, names: string[]) => Object.fromEntries(names.filter((n) => n in o).map((n) => [n, o[n]]));
   // a tiny live call to each paid model: OpenRouter's own answer, error text included
-  const probe = async (model: string) => {
+  const probe = async (model: string, tokens = 5) => {
     const r = await fetch('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', signal: AbortSignal.timeout(20000),
       headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'x-title': 'LabVerse discussion' },
-      body: JSON.stringify({ model, max_tokens: 5, messages: [{ role: 'user', content: 'Say OK' }] }) }).catch((e) => e as Error);
-    if (r instanceof Error) return { model, error: r.message };
-    return { model, status: r.status, reply: (await r.text().catch(() => '')).slice(0, 400) };
+      body: JSON.stringify({ model, max_tokens: tokens, messages: [{ role: 'user', content: 'Say OK' }] }) }).catch((e) => e as Error);
+    if (r instanceof Error) return { model, tokens, error: r.message };
+    return { model, tokens, status: r.status, reply: (await r.text().catch(() => '')).slice(0, 400) };
   };
   const models = [...new Set([...paidProviders().map((p) => p.model), ...STT_PAID_DEFAULT])];
-  const probes = await Promise.all(models.map(probe));
+  const probes = await Promise.all([...models.map((m) => probe(m)), probe(STT_PAID_DEFAULT[0], 1000), probe(models[0], 8000)]);
   return { configured: true, keyEnds: key.slice(-4), probes, key: { status: k.status, ...pick(d, ['label', 'limit', 'limit_remaining', 'limit_reset', 'usage', 'usage_daily', 'is_free_tier', 'is_provisioning_key']) },
     account: { status: c.status, ...((c.body as { data?: Record<string, unknown> } | null)?.data ?? {}) }, pausedForMinutes: Math.max(0, Math.round((paidOffUntil - Date.now()) / 60000)) };
 }
