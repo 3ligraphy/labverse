@@ -183,6 +183,18 @@ export function initDiscussion() {
   const language = get<HTMLSelectElement>('language');
   const recordButton = get<HTMLButtonElement>('record');
   const auto = get<HTMLInputElement>('auto');
+  // paid AI toggle (admins): the module setting, on unless switched off
+  const paidAi = get<HTMLInputElement>('paid-ai');
+  const paidOn = () => data?.config.paidAi !== false;
+  paidAi.addEventListener('change', () => run(async () => {
+    const on = paidAi.checked;
+    paidAi.disabled = true;
+    try {
+      await send({ action: 'paid-ai', on }, group || 0);
+      if (data) data.config.paidAi = on;
+      toast(on ? 'Paid AI on: OpenRouter does the analysis and the speech first.' : 'Paid AI off: free models only.', 'ok');
+    } catch (error) { paidAi.checked = !on; throw error; } finally { paidAi.disabled = false; }
+  }));
   const analyzeButton = get<HTMLButtonElement>('analyze');
   const search = get<HTMLInputElement>('group-search');
   const projectHost = get('project-panel');
@@ -690,6 +702,8 @@ export function initDiscussion() {
       notesRevision = session.notesRevision;
     }
     auto.disabled = !data!.ai;
+    get('paid-wrap').hidden = !isAdmin;
+    if (!paidAi.disabled) paidAi.checked = paidOn();
     const hint = get('ai-hint');
     hint.textContent = data!.ai ? '' : 'The AI assistant is not configured on this server. Manual marking, comments, timing and the marker report all work without it.';
     hint.hidden = Boolean(data!.ai);
@@ -2320,7 +2334,9 @@ export function initDiscussion() {
       let speaker: string | null = null;
       try {
         const meta = await clipMeta(draft.blob);
-        ({ id, speaker = null } = await discussionRequest<{ id: string; speaker?: string | null }>(`${groupURL(draft.group)}&audio=${draft.id}${meta.query}`, draft.blob, meta.headers));
+        // paid speech (OpenRouter) takes WAV, not the browser's webm: 16 kHz mono, about 640 KB for a 20 s clip
+        const blob = data?.stt && paidOn() ? await toWav(draft.blob).catch(() => draft.blob) : draft.blob;
+        ({ id, speaker = null } = await discussionRequest<{ id: string; speaker?: string | null }>(`${groupURL(draft.group)}&audio=${draft.id}${meta.query}`, blob, meta.headers));
       } catch (error) {
         retries.push(draft);
         get('retry-audio').hidden = false;
@@ -3445,4 +3461,25 @@ export function initDiscussion() {
     window.removeEventListener('beforeunload', onUnload);
     stopRecording();
   }, { once: true });
+}
+
+/** A recording as 16 kHz mono 16-bit WAV (what the paid speech model takes); throws when the browser cannot decode it. */
+async function toWav(blob: Blob): Promise<Blob> {
+  const ctx = new OfflineAudioContext(1, 1, 16000);
+  const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
+  const rate = 16000;
+  const length = Math.max(1, Math.ceil(decoded.duration * rate));
+  const off = new OfflineAudioContext(1, length, rate);
+  const src = off.createBufferSource();
+  src.buffer = decoded;
+  src.connect(off.destination);
+  src.start();
+  const pcm = (await off.startRendering()).getChannelData(0);
+  const out = new DataView(new ArrayBuffer(44 + pcm.length * 2));
+  const str = (o: number, t: string) => { for (let i = 0; i < t.length; i++) out.setUint8(o + i, t.charCodeAt(i)); };
+  str(0, 'RIFF'); out.setUint32(4, 36 + pcm.length * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+  out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true); out.setUint32(24, rate, true);
+  out.setUint32(28, rate * 2, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true); str(36, 'data'); out.setUint32(40, pcm.length * 2, true);
+  for (let i = 0; i < pcm.length; i++) out.setInt16(44 + i * 2, Math.max(-1, Math.min(1, pcm[i])) * 0x7fff, true);
+  return new Blob([out.buffer], { type: 'audio/wav' });
 }

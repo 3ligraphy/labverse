@@ -309,6 +309,7 @@ const asHref = (ta: string | null) => `/admin/discussion?module=${encodeURICompo
                   <button type="button" class="dz-tool" data-open-report><Icon name="file" size={15} /><span><strong>Reports</strong><small>Marker report and AI report with model answers</small></span></button>
                 </div>
                 <label class="dz-switch dz-auto"><input type="checkbox" data-auto /><span>Re-analyze automatically as answers come in</span></label>
+                <label class="dz-switch dz-auto" data-paid-wrap hidden title="On: the paid OpenRouter models do the analysis and the speech-to-text first (no minute limits). Off: the free models only (Groq Whisper and free models, which hit their limits in busy sessions)."><input type="checkbox" data-paid-ai checked /><span>Use the paid AI (OpenRouter) for analysis and speech</span></label>
                 <div class="dz-aiest" data-aiest aria-live="polite" hidden></div>
                 <div class="dz-advice" data-advice aria-live="polite"></div>
                 <div class="dz-sub dz-ai-here-h"><h3 data-ai-here>Per component</h3><button type="button" class="dz-link" data-ai-all>All components ↗</button></div>

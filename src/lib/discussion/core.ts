@@ -62,7 +62,7 @@ export const DEFAULT_AI_POLICY: AiPolicy = { threshold: 40, step: 10, perStep: 1
 export const EXPLAIN_PENALTY = 2;
 /** locations: the room of each discussion day, by Cairo date (YYYY-MM-DD) */
 /** proposals: modules with a marked proposal (wireless): group number → proposal grade, out of the module's proposal scale */
-export type Config = { rubric: Criterion[]; teams: Team[]; slots: Slot[]; source: string; revision: number; rubricRevision: number; aiPolicy?: AiPolicy; locations?: Record<string, string>; proposals?: Record<string, number> };
+export type Config = { /** paid AI first (OpenRouter, for analysis and speech); on unless switched off */ paidAi?: boolean; rubric: Criterion[]; teams: Team[]; slots: Slot[]; source: string; revision: number; rubricRevision: number; aiPolicy?: AiPolicy; locations?: Record<string, string>; proposals?: Record<string, number> };
 export type Score = { value: number; by: string; at: string; version: string };
 export type Discussion = {
   status: 'live' | 'finished'; by: string; at: string; transcript: string; evidence: string;

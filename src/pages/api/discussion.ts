@@ -6,7 +6,7 @@ import { getFilesStore } from '@/lib/project-files/server';
 import { canonFor, itemGroups, loadCanon } from '@/lib/project-files/course-groups';
 import { json } from '@/lib/progress/server';
 import { isBreak, locationOf, setLocation, rescaleRubric, rescaleScore, rubricChangeAllowed, aiPolicyFrom, finalTotal, memberTotal, groupAverage, scopeOf, policyOf, canBook, ensureCapacity, setDayDate, LATE_REASONS, addSeries, addSlot, assign, assignTa, distribute, CHANGE_WINDOW_MS, defaultModule, DiscussionError, fail, withDefaults, groupId, mergeTeams, moduleSlug, release, removeTeam, reportTiming, reserve, rubricFrom, sentimentFrom, studentId, voiceSummary, mergeLive, partOf, withPart, separateByStudent, routeClip, type ClipClass, type Criterion, type LiveEntry, type Part, type Draft, tapeMoments, tapesFrom, type Config, type Discussion, type Score, type Sentiment, type Team, type VoiceMetrics } from '@/lib/discussion/core';
-import { advise, paidAvailable, PATIENT_MS, analysisAvailable, configFor, staffRoster, discussionKey, discussionRole, transcribe, transcriptionAvailable, type Store } from '@/lib/discussion/server';
+import { withAiMode, advise, paidAvailable, PATIENT_MS, analysisAvailable, configFor, staffRoster, discussionKey, discussionRole, transcribe, transcriptionAvailable, type Store } from '@/lib/discussion/server';
 import { submissionCode } from '@/lib/discussion/evidence';
 import { appendLog, compactDay, diffSlots, editSlot, insertSlot, moveGroup, placeGroup, setBreak, shiftFrom, undoChange, unbook, type LogEntry, type RunStates, type ScheduleLog } from '@/lib/discussion/schedule';
 import { syncSoon } from '@/lib/discussion/onedrive';
@@ -22,7 +22,7 @@ import { waitUntil } from '@vercel/functions';
 import { identify, learn, studentWindows, cleanPrints, cleanPrint, type Speaker, type Voices } from '../../lib/discussion/voices';
 
 export const prerender = false;
-const audioTypes = ['audio/webm', 'audio/ogg', 'audio/mp4'];
+const audioTypes = ['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/wav'];
 const maxAudio = 3 * 1024 * 1024;
 /** what the students' stage screen shows: the component being asked, who is asked, the question; and who joined */
 type Stage = { index: number; member: string; question: string; askedAt: string; rec: '' | 'q' | 'a'; /** the TA pinned the microphone to this component */ pinned?: boolean };
@@ -326,7 +326,7 @@ async function transcribeInto(store: Store, sessionKey: string, id: string, lang
 /** recognition certainty of one clip, 0–100 (from Whisper's mean log-probability) */
 const clarityOfVoice = (v: VoiceMetrics) => v.logprob === null ? null : Math.round(Math.min(100, Math.max(0, (1 + v.logprob / 1.2) * 100)));
 
-const handle: APIRoute = async ({ request, url, cookies }) => {
+const handleRequest: APIRoute = async ({ request, url, cookies }) => {
   try {
     const module = url.searchParams.get('module') ?? defaultModule;
     if (!moduleSlug(module)) return fail('Invalid module.');
@@ -670,6 +670,14 @@ const handle: APIRoute = async ({ request, url, cookies }) => {
       return json({ config: saved, sessions });
     }
 
+    if (action === 'paid-ai') {
+      requireAdmin();
+      const saved = await store.updateGroupData<Config>(key, (value) => {
+        const current = withDefaults(module, value);
+        return { ...current, paidAi: body.on !== false, revision: current.revision + 1 };
+      });
+      return json({ config: saved });
+    }
     if (action === 'ai-policy') {
       requireAdmin();
       const aiPolicy = aiPolicyFrom(body.policy);
@@ -1300,6 +1308,12 @@ summary: an executive summary of 3 to 5 sentences (understanding, quality of the
   }
 };
 
+// every AI and speech call of the request follows the module's paid/free toggle
+const handle: APIRoute = (context) => {
+  const module = context.url.searchParams.get('module') ?? defaultModule;
+  const store = moduleSlug(module) ? getFilesStore() : null;
+  return store ? withAiMode(store, module, async () => handleRequest(context)) : handleRequest(context);
+};
 export const GET = handle;
 /** after a saved change (marks, bookings, absences…) the OneDrive copy of the coursework sheet follows */
 export const POST: APIRoute = async (context) => {

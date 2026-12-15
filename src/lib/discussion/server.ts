@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Access } from '@/lib/accounts/access';
 import { parseJson } from './json';
 import { getSecret } from 'astro:env/server';
@@ -61,7 +62,39 @@ export function cleanTranscript(segments: { text?: string; no_speech_prob?: numb
     .join(' ').trim();
 }
 
+/** audio formats OpenRouter's audio input takes (the browser converts its clips to WAV when paid speech is on) */
+const OR_AUDIO: Record<string, string> = { 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/ogg': 'ogg', 'audio/flac': 'flac', 'audio/aac': 'aac', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a' };
+const STT_PAID_DEFAULT = ['google/gemini-3.8-flash', 'google/gemini-3.7-flash'];
+const STT_TASK = 'Transcribe this recording of an oral university project discussion, word for word. The speakers use Egyptian colloquial Arabic (عامية مصرية) mixed with English technical terms. Write the Arabic in Arabic script exactly as spoken (do not convert it to formal Arabic, do not translate), and every English word in Latin letters (e.g. "احنا عملنا الـ simulation بـ Python والـ PDR نزل"). If two people speak, start each turn on a new line. Return only the transcript text: no notes, no labels you are unsure of, nothing else. If nothing is said, return an empty string.';
+/** paid speech: an audio-capable OpenRouter model (DISCUSSION_STT_PAID_MODELS overrides, "none" turns it off) */
+async function transcribePaid(audio: Uint8Array<ArrayBuffer>, mime: string): Promise<{ text: string; voice: VoiceMetrics | null } | null> {
+  const format = OR_AUDIO[mime.split(';')[0]];
+  const key = getSecret('DISCUSSION_AI_FALLBACK_KEY') ?? '';
+  const set = getSecret('DISCUSSION_STT_PAID_MODELS')?.trim();
+  if (!format || !key.startsWith('sk-or-') || set === 'none' || !usePaid() || Date.now() <= paidOffUntil) return null;
+  const data = Buffer.from(audio).toString('base64');
+  for (const model of set ? set.split(',').map((m) => m.trim()).filter(Boolean) : STT_PAID_DEFAULT) {
+    try {
+      const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST', signal: AbortSignal.timeout(30000),
+        headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'x-title': 'LabVerse discussion' },
+        body: JSON.stringify({ model, temperature: 0, max_tokens: 2000, messages: [{ role: 'user', content: [{ type: 'text', text: STT_TASK }, { type: 'input_audio', input_audio: { data, format } }] }] }),
+      });
+      if (response.status === 402 || response.status === 401) { paidOffUntil = Date.now() + 5 * 60_000; console.warn(`[discussion] paid speech: ${model} returned ${response.status} (no credit): free speech for 5 minutes`); return null; }
+      if (!response.ok) { console.warn(`[discussion] paid speech: ${model} returned ${response.status}`); continue; }
+      const json = await response.json();
+      const content = json?.choices?.[0]?.message?.content;
+      const text = (typeof content === 'string' ? content : Array.isArray(content) ? content.map((c: { text?: string }) => c?.text ?? '').join('') : '').trim().replace(/^```\w*\n?|```$/g, '').trim();
+      return { text: text.slice(0, 8000), voice: null };
+    } catch (error) { console.warn(`[discussion] paid speech: ${model} failed`, error instanceof Error ? error.message : error); }
+  }
+  return null;
+}
+
 export async function transcribe(audio: Uint8Array<ArrayBuffer>, mime: string, language: string) {
+  // paid first (OpenRouter, when the toggle is on and the key has credit); the free Groq Whisper otherwise or on failure
+  const paid = await transcribePaid(audio, mime);
+  if (paid) return paid;
   const body = new FormData();
   body.set('file', new Blob([audio], { type: mime }), `discussion.${(mime.split('/')[1] ?? 'webm').split(';')[0]}`);
   // large-v3 (not turbo) is clearly better on Egyptian Arabic; English-only discussions can use the faster turbo
@@ -87,17 +120,6 @@ export async function transcribe(audio: Uint8Array<ArrayBuffer>, mime: string, l
   if ((response.status === 429 || response.status >= 500) && !getSecret('DISCUSSION_STT_MODEL')) {
     body.set('model', body.get('model') === 'whisper-large-v3' ? 'whisper-large-v3-turbo' : 'whisper-large-v3');
     response = await send();
-  }
-  // a paid speech provider (OpenAI-compatible, e.g. OpenAI whisper-1 or gpt-4o-transcribe): DISCUSSION_STT_PAID_URL,
-  // _KEY and _MODEL. It takes over when the free provider is at its limit or down
-  const paidUrl = getSecret('DISCUSSION_STT_PAID_URL') || (getSecret('DISCUSSION_STT_PAID_KEY') ? 'https://api.openai.com/v1/audio/transcriptions' : '');
-  if (paidUrl && (response.status === 429 || response.status >= 500)) {
-    const paid = new FormData();
-    for (const [k, v] of body.entries()) if (k !== 'model' && k !== 'timestamp_granularities[]') paid.append(k, v);
-    paid.set('model', getSecret('DISCUSSION_STT_PAID_MODEL') || 'whisper-1');
-    paid.append('timestamp_granularities[]', 'segment');
-    response = await retrying(() => fetch(paidUrl, { method: 'POST', headers: { authorization: `Bearer ${getSecret('DISCUSSION_STT_PAID_KEY')}` }, body: paid, signal: AbortSignal.timeout(30000) }));
-    if (!response.ok) console.warn('[discussion] paid speech provider returned', response.status);
   }
   if (response.status === 429) return fail('The speech provider is at its request limit. Your clip is saved and can be transcribed later.', 429);
   if (!response.ok) throw new Error(`Discussion transcription provider returned ${response.status}`);
@@ -152,6 +174,7 @@ async function freeModels(): Promise<string[]> {
  *  limits, long context; DISCUSSION_AI_PAID_MODELS overrides, "none" turns them off */
 const PAID_DEFAULT = ['deepseek/deepseek-v4.1-flash', 'openai/gpt-oss-120b', 'qwen/qwen3.7-flash'];
 function paidProviders(): Provider[] {
+  if (!usePaid()) return [];
   const key = getSecret('DISCUSSION_AI_FALLBACK_KEY') ?? '';
   if (!key.startsWith('sk-or-')) return [];
   const set = getSecret('DISCUSSION_AI_PAID_MODELS')?.trim();
@@ -162,6 +185,13 @@ function paidProviders(): Provider[] {
 export const paidAvailable = () => paidProviders().length > 0;
 /** after the paid key reports no credit, the paid models are skipped until then */
 let paidOffUntil = 0;
+/** the module's "use paid AI" toggle (Config.paidAi, on unless switched off) for everything one request does */
+const aiMode = new AsyncLocalStorage<{ paid: boolean }>();
+export const usePaid = () => aiMode.getStore()?.paid !== false;
+export async function withAiMode<T>(store: Store, module: string, run: () => Promise<T>): Promise<T> {
+  const config = await store.getGroupData<{ paidAi?: boolean }>(discussionKey(module)).catch(() => null);
+  return aiMode.run({ paid: config?.paidAi !== false }, run);
+}
 
 async function aiProviders(): Promise<{ primary: Provider[]; fallback: Provider[] }> {
   const url = getSecret('DISCUSSION_AI_URL') || 'https://api.groq.com/openai/v1/chat/completions';
