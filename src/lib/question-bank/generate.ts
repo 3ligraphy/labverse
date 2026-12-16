@@ -111,6 +111,7 @@ const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x ===
  */
 export async function generateBank(store: Store, module: string, config: Config, group: number): Promise<Bank> {
   if (!config.rubric.length) throw new DiscussionError('Save a marking scheme first.', 400);
+  const started = Date.now();
   const ev = await gatherEvidence(store, module, config, group);
   if (!ev) throw new DiscussionError(`Group ${group} has no submission the assistant can read (a .zip, .pdf or GitHub link).`, 400);
   const shots = await examples(store, module, config, group, ev.members.length);
@@ -130,14 +131,25 @@ export async function generateBank(store: Store, module: string, config: Config,
   const half = Math.ceil(rubric.length / 2);
   const halves = [rubric.slice(0, half), rubric.slice(half)];
   const project = { title: overview.title, summary: overview.summary, features: overview.features, architecture: overview.architecture, members: overview.members };
-  const answers = await Promise.all(halves.map(async (part) => {
+  const ask = async (part: typeof rubric, extra = '', deadlineMs = 170_000) => {
     const wanted = new Set(part.map((c) => c.index));
     const sample = shots.map((b) => ({ members: (b.members ?? []).map((m) => m.name), questions: b.questions.filter((q) => wanted.has(q.component)) }));
-    const out = (await advise(QUESTIONS(part, memberNames), { examples: sample, project, evidence }, { maxTokens: 12_000, timeoutMs: 150_000, deadlineMs: 170_000 })) as Record<string, unknown> | null;
+    const out = (await advise(QUESTIONS(part, memberNames) + extra, { examples: sample, project, evidence }, { maxTokens: 12_000, timeoutMs: Math.min(150_000, deadlineMs), deadlineMs })) as Record<string, unknown> | null;
     const list = Array.isArray(out?.questions) ? (out!.questions as Record<string, unknown>[]) : [];
-    // only components of this half: a model that wanders into the other half is ignored there
+    // only components of this part: a model that wanders into another part is ignored there
     return list.filter((q) => wanted.has(Number(q?.component)));
-  }));
+  };
+  const answers = await Promise.all(halves.map((part) => ask(part)));
+  // 3. a component the model skipped (or the examples had no questions for) is asked for once more on its own,
+  // so every part of the marking scheme has questions
+  const covered = new Set(answers.flat().map((q) => Number(q.component)));
+  const missing = rubric.filter((c) => !covered.has(c.index));
+  // the request may run 300 s (astro.config.mjs): this pass gets only the time left, and is skipped when too little is
+  const left = 300_000 - (Date.now() - started) - 20_000;
+  if (missing.length && left >= 45_000) {
+    const rule = ` Write at least one question for EACH of these components; none may be left without questions. For a component about a member's own work (own screens, own code, AI-generated code), write one question per member (for = that member's name)${memberNames.length ? '' : ', or one for the group when no members are given'}.`;
+    answers.push(await ask(missing, rule, left).catch(() => []));
+  }
   const questions = answers.flat().map((q) => ({ ...q, for: typeof q.for === 'string' && q.for.trim() ? q.for : 'group', label: '' })) as unknown as BankQuestion[];
   if (questions.length < Math.min(10, rubric.length)) throw new DiscussionError('The assistant returned too few questions. Try again in a minute.', 502);
 
