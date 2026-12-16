@@ -7,6 +7,7 @@
 import type { APIRoute } from 'astro';
 import { timingSafeEqual } from 'node:crypto';
 import { blobToken, getFilesStore } from '@/lib/project-files/server';
+import { del } from '@vercel/blob';
 import { storeAudio } from '@/lib/discussion/audio';
 
 export const prerender = false;
@@ -26,7 +27,7 @@ export const POST: APIRoute = async ({ request }) => {
   if (!blobToken()) return json({ error: 'No Blob token.' }, 503);
   const store = getFilesStore();
   if (!store) return json({ error: 'No database.' }, 503);
-  const body = (await request.json().catch(() => null)) as { key?: string; row?: Record<string, unknown> } | null;
+  const body = (await request.json().catch(() => null)) as { key?: string; row?: Record<string, unknown>; deleteOld?: string } | null;
   const m = KEY.exec(String(body?.key ?? ''));
   const row = body?.row;
   if (!m || !row || typeof row.base64 !== 'string' || typeof row.mime !== 'string') return json({ error: 'Bad clip.' }, 400);
@@ -36,6 +37,13 @@ export const POST: APIRoute = async ({ request }) => {
   const saved = await storeAudio(module, Number(group), clipId, row.mime, bytes);
   if (!saved.url) return json({ error: 'Blob upload did not return a url.' }, 502);
   const { base64: _drop, ...meta } = row;
-  await store.setGroupData(body!.key!, { ...meta, url: saved.url, pathname: saved.pathname });
-  return json({ ok: true, url: saved.url, bytes: bytes.length });
+  const { url: _oldUrl, pathname: _oldPath, ...clean } = meta as Record<string, unknown>;
+  await store.setGroupData(body!.key!, { ...clean, url: saved.url, pathname: saved.pathname });
+  // the copy that went to the site's (full, Hobby) store: delete it there to free space for submissions
+  let deleted: boolean | string = false;
+  const old = String(body?.deleteOld ?? '');
+  if (/^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//.test(old) && old !== saved.url) {
+    deleted = await del(old, { token: blobToken() }).then(() => true, (e: Error) => e.message.slice(0, 160));
+  }
+  return json({ ok: true, url: saved.url, bytes: bytes.length, deleted });
 };
