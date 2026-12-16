@@ -7,10 +7,13 @@ import { del, put } from '@vercel/blob';
 import { blobFolder, blobToken } from '@/lib/project-files/server';
 import { audioBlobs, audioPath, type AudioRow } from './core';
 
+/** The token for recordings: their own store on the Pro team (no 1 GB cap), else the site's store. */
+const audioToken = () => process.env.AUDIO_BLOB_READ_WRITE_TOKEN || blobToken();
+
 /** Saves a new clip's bytes: Blob when connected (url, pathname), else inline base64. */
 export async function storeAudio(module: string, group: number, clipId: string, mime: string, bytes: Uint8Array): Promise<Pick<AudioRow, 'url' | 'pathname' | 'base64'>> {
-  // recordings may have a Blob store of their own (AUDIO_BLOB_TOKEN); else the site's store
-  const token = process.env.AUDIO_BLOB_TOKEN || blobToken();
+  // recordings have a Blob store of their own on the Pro team (AUDIO_BLOB_READ_WRITE_TOKEN); else the site's store
+  const token = audioToken();
   if (!token) return { base64: Buffer.from(bytes).toString('base64') };
   try {
     // the store is public: the random suffix keeps the address unguessable (playback still goes through the API)
@@ -34,7 +37,7 @@ export async function audioBytes(row: Pick<AudioRow, 'base64' | 'url'>): Promise
 /** Deletes the Blob files of recording rows; failures are logged, not thrown. */
 export async function deleteAudio(rows: readonly (Partial<AudioRow> | null | undefined)[]) {
   const urls = audioBlobs(rows).map((b) => b.url);
-  const token = blobToken();
+  const token = audioToken();
   if (!urls.length || !token) return;
   for (let i = 0; i < urls.length; i += 500) {
     await del(urls.slice(i, i + 500), { token }).catch((e) => console.error('[discussion] could not delete recordings', e));
