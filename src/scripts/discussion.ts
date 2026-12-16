@@ -3285,7 +3285,7 @@ export function initDiscussion() {
     } catch { /* no access or offline: try later */ }
   }
   void pollSheetChanges(true);
-  window.setInterval(() => { if (!document.hidden) void pollSheetChanges(); }, 30000);
+  window.setInterval(() => { if (!document.hidden) void pollSheetChanges(); }, 120000);
   async function openSheetChanges() {
     await pollSheetChanges();
     const dlg = h('dialog', { class: 'dz-dialog dz-sheet-dialog' }) as HTMLDialogElement;
@@ -3450,7 +3450,7 @@ export function initDiscussion() {
     else if (m && data?.config.teams.some((t) => t.number === Number(m[1]))) await selectGroup(Number(m[1]));
     else if (isAdmin && data && !readiness().filter((r) => r.key !== 'slots').some((r) => r.ok)) setView('setup');
   });
-  const ticker = window.setInterval(() => { if (!document.hidden) void refresh().catch(() => {}); }, 4000);
+  const ticker = window.setInterval(() => { if (!document.hidden) void refresh().catch(() => {}); }, 15000);
   document.addEventListener('astro:before-swap', () => {
     clearInterval(ticker);
     clearInterval(clockTimer);

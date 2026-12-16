@@ -16,7 +16,8 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string,
   return e;
 }
 
-const POLL_MS = 15000;
+const POLL_MS = 60000;
+const POLL_HIDDEN_MS = 300000;
 const fmt = (v: number | null | undefined) => (typeof v === 'number' ? String(Number(v.toFixed(2))) : '—');
 const when = (iso: string | null) => (!iso ? '—' : !/^\d{4}-/.test(iso) ? iso : new Intl.DateTimeFormat([], { timeZone: 'Africa/Cairo', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)));
 
@@ -85,7 +86,7 @@ export function initSheet() {
       $('cs-error').hidden = false;
       $('cs-live').dataset.state = 'off';
     }
-    timer = window.setTimeout(load, document.hidden ? POLL_MS * 4 : POLL_MS);
+    timer = window.setTimeout(load, document.hidden ? POLL_HIDDEN_MS : POLL_MS);
   }
 
   /** the OneDrive badge: shown when the sheet is synced to OneDrive, linking to its view-only copy */

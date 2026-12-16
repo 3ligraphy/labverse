@@ -248,6 +248,16 @@ class FilesStore {
     return rows.map((row) => typeof row.data === 'string' ? JSON.parse(row.data) : row.data);
   }
 
+  /** Like listGroupData, by key: only the named fields leave the database (rows may hold large values). */
+  async groupDataFields<T>(keys: string[], fields: string[]): Promise<Map<string, T>> {
+    if (!keys.length || !fields.length) return new Map();
+    const rows = await this.q(
+      `select g.key, (select jsonb_object_agg(field, g.data -> field) from unnest($2::text[]) as field) as data
+       from ${this.groups} g where g.key = any($1::text[])`, [keys, fields],
+    );
+    return new Map(rows.map((row) => [row.key as string, (typeof row.data === 'string' ? JSON.parse(row.data) : row.data) as T]));
+  }
+
   async setGroupData(key: string, data: unknown): Promise<void> {
     await this.q(
       `insert into ${this.groups} (key, data) values ($1, $2::jsonb)

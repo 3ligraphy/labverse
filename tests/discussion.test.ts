@@ -487,3 +487,17 @@ test('tapes: the answer starts after the question inside a recording', () => {
   assert.deepEqual(old.qa[0].answerClips, ['q']);
   assert.equal(old.qa[0].answerAt, 0);
 });
+
+test('recordings are filed in Blob by module, group and clip, and only Blob rows have files to delete', async () => {
+  const { audioExt, audioPath, audioBlobs } = await import('../src/lib/discussion/core.ts');
+  assert.equal(audioExt('audio/webm'), 'webm');
+  assert.equal(audioExt('audio/mp4'), 'm4a');
+  assert.equal(audioExt('video/x'), 'bin');
+  assert.equal(audioPath('project-files', 'wireless', 10, 'abc', 'audio/ogg'), 'project-files/discussion-audio/wireless/10/abc.ogg');
+  assert.deepEqual(audioBlobs([
+    { mime: 'audio/webm', base64: 'AAAA' },
+    { mime: 'audio/webm', url: 'https://x/a.webm', pathname: 'p/a.webm', transcript: 'hi' },
+    { url: null as unknown as string, pathname: null as unknown as string },
+    null,
+  ]), [{ url: 'https://x/a.webm', pathname: 'p/a.webm' }]);
+});

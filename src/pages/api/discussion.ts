@@ -5,7 +5,7 @@ import { defaultSource, loadMarking, markGroups, prepared, staffList } from '@/l
 import { getFilesStore } from '@/lib/project-files/server';
 import { canonFor, itemGroups, loadCanon } from '@/lib/project-files/course-groups';
 import { json } from '@/lib/progress/server';
-import { isBreak, locationOf, setLocation, rescaleRubric, rescaleScore, rubricChangeAllowed, aiPolicyFrom, finalTotal, memberTotal, groupAverage, scopeOf, policyOf, canBook, ensureCapacity, setDayDate, LATE_REASONS, addSeries, addSlot, assign, assignTa, distribute, CHANGE_WINDOW_MS, defaultModule, DiscussionError, fail, withDefaults, groupId, mergeTeams, moduleSlug, release, removeTeam, reportTiming, reserve, rubricFrom, sentimentFrom, studentId, voiceSummary, mergeLive, partOf, withPart, separateByStudent, routeClip, type ClipClass, type Criterion, type LiveEntry, type Part, type Draft, tapeMoments, tapesFrom, type Config, type Discussion, type Score, type Sentiment, type Team, type VoiceMetrics } from '@/lib/discussion/core';
+import { isBreak, locationOf, setLocation, rescaleRubric, rescaleScore, rubricChangeAllowed, aiPolicyFrom, finalTotal, memberTotal, groupAverage, scopeOf, policyOf, canBook, ensureCapacity, setDayDate, LATE_REASONS, addSeries, addSlot, assign, assignTa, distribute, CHANGE_WINDOW_MS, defaultModule, DiscussionError, fail, withDefaults, groupId, mergeTeams, moduleSlug, release, removeTeam, reportTiming, reserve, rubricFrom, sentimentFrom, studentId, voiceSummary, mergeLive, partOf, withPart, separateByStudent, routeClip, type ClipClass, type Criterion, type LiveEntry, type Part, type Draft, tapeMoments, tapesFrom, type AudioRow, type Config, type Discussion, type Score, type Sentiment, type Team, type VoiceMetrics } from '@/lib/discussion/core';
 import { paidKeyStatus, withAiMode, advise, paidAvailable, PATIENT_MS, analysisAvailable, configFor, staffRoster, discussionKey, discussionRole, transcribe, transcriptionAvailable, type Store } from '@/lib/discussion/server';
 import { submissionCode } from '@/lib/discussion/evidence';
 import { appendLog, compactDay, diffSlots, editSlot, insertSlot, moveGroup, placeGroup, setBreak, shiftFrom, undoChange, unbook, type LogEntry, type RunStates, type ScheduleLog } from '@/lib/discussion/schedule';
@@ -14,6 +14,7 @@ import { pulse } from '@/lib/discussion/live';
 import { ANALYSIS_TASK, analysisFrom, readUpload, uploadFolder, type Upload } from '@/lib/discussion/uploads';
 import { del, head } from '@vercel/blob';
 import { blobToken } from '@/lib/project-files/server';
+import { audioBytes, deleteAudio, storeAudio } from '@/lib/discussion/audio';
 
 /** where each TA on a group stands (component, student, question), shown to the other TAs; stale after 45 s */
 type Presence = Record<string, { name: string; page: number; member: string; question: string; at: string }>;
@@ -33,7 +34,8 @@ const lastQuestion = (answer: string) => answer.split('\n').reverse().find((l) =
 const afterQuestion = (answer: string) => { const lines = answer.split('\n'); let i = lines.length; while (i > 0 && !/^Q:/i.test(lines[i - 1].trim())) i--; return lines.slice(i).join('\n').trim().slice(-1500); };
 const text = (value: unknown, max: number) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 type Session = Discussion & { group: number };
-type Audio = { mime: string; base64: string; /** speech-to-noise ratio (dB) measured in the browser */ snr?: number; /** voiceprints of its 2-second windows */ prints?: number[][]; speaker?: Speaker | null };
+/** a recording's row: metadata, with the bytes in Blob (url) or, in older rows, inline (base64); see audio.ts */
+type Audio = AudioRow & { speaker?: Speaker | null };
 /** what the browser measured about a clip: mic level (query snr) and voiceprints (header x-voiceprints) */
 function clipMeta(request: Request, url: URL) {
   const n = Number(url.searchParams.get('snr'));
@@ -240,12 +242,15 @@ async function classifyClip(text: string, route: Route, target: number, question
   } catch { return null; }
 }
 
-async function transcribeInto(store: Store, sessionKey: string, id: string, language: string, source: 'ta' | 'student', index?: number, kind?: 'q' | 'a', member?: string, route?: Route) {
-  const audio = await store.getGroupData<Audio & { transcript?: string; voice?: VoiceMetrics | null }>(`${sessionKey}:audio:${id}`);
+/** fresh: the row and bytes just saved by the upload, so they are not read back from the database and Blob */
+async function transcribeInto(store: Store, sessionKey: string, id: string, language: string, source: 'ta' | 'student', index?: number, kind?: 'q' | 'a', member?: string, route?: Route, fresh?: { row: Audio; bytes: Uint8Array }) {
+  const audio = fresh?.row ?? await store.getGroupData<Audio>(`${sessionKey}:audio:${id}`);
   const heard = audio?.speaker?.member;
   if (!audio) return fail('Recording not found.', 404);
   if (audio.transcript !== undefined) return { transcript: audio.transcript, voice: audio.voice ?? null, merged: false, offTopic: false, routed: index ?? null };
-  const { text: transcript, voice } = await transcribe(Uint8Array.from(Buffer.from(audio.base64, 'base64')), audio.mime, language);
+  const bytes = fresh ? new Uint8Array(fresh.bytes) : await audioBytes(audio);
+  if (!bytes) return fail('Recording not found.', 404);
+  const { text: transcript, voice } = await transcribe(bytes, audio.mime, language);
   await store.setGroupData(`${sessionKey}:audio:${id}`, { ...audio, transcript, voice });
   // which question it answers: the open one unless the assistant is clearly sure; side talk goes nowhere.
   // Both laptops record the same moment, so a clip overlapping one already decided reuses that decision.
@@ -341,7 +346,9 @@ const handleRequest: APIRoute = async ({ request, url, cookies }) => {
     const store = getFilesStore();
     if (!store) return fail('Project discussion requires a connected database.', 503);
     const key = discussionKey(module);
-    let config = await syncTeams(store, module, key, await configFor(store, module));
+    // the config was read once already for the AI mode (handle below); reuse it
+    const preread = preloaded.get(request);
+    let config = await syncTeams(store, module, key, preread !== undefined ? withDefaults(module, preread) : await configFor(store, module));
     const group = Number(url.searchParams.get('group'));
     const sessionKey = `${key}:group:${group}`;
     const known = config.teams.some((t) => t.number === group);
@@ -377,17 +384,18 @@ const handleRequest: APIRoute = async ({ request, url, cookies }) => {
         const at = new Date().toISOString();
         const meta = clipMeta(request, url);
         const speaker = before.autoSpeaker !== false && meta.prints.length ? identify(meta.prints, await voicesOf(store, key, team.number), [team.leader, ...(team.members ?? [])].filter(Boolean)) : null;
+        const row: Audio = { mime, ...(await storeAudio(module, team.number, clipId, mime, bytes)), snr: meta.snr, prints: meta.prints, speaker };
         await store.updateGroupData<Session>(gKey, (value) => {
           const session = value as Session;
           if (session.clips.some((clip) => clip.id === clipId)) return session;
           if (session.clips.length >= 1200) return fail('This discussion has reached its recording limit.', 409);
           return { ...session, clips: [...session.clips, { id: clipId, at, index: st.index, kind: 'a', source: 'student', ...(meta.snr !== undefined ? { snr: meta.snr } : {}), ...(speaker ? { speaker: speaker.member } : {}) }], revision: session.revision + 1 };
-        }, 8, { key: `${gKey}:audio:${clipId}`, data: { mime, base64: bytes.toString('base64'), snr: meta.snr, prints: meta.prints, speaker } satisfies Audio });
+        }, 8, { key: `${gKey}:audio:${clipId}`, data: row }).catch(async (e) => { await deleteAudio([row]); throw e; });
         await pulse(store, module, team.number);
         if (!transcriptionAvailable()) return json({ id: clipId });
         const asked = scopeOf(config.rubric[st.index]) === 'individual' && st.member ? st.member : undefined;
         const { merged } = await transcribeInto(store, gKey, clipId, (url.searchParams.get('language') ?? 'ar').slice(0, 2), 'student', st.index, 'a', asked,
-          { rubric: config.rubric, pinned: st.pinned === true, asked: st.member || undefined });
+          { rubric: config.rubric, pinned: st.pinned === true, asked: st.member || undefined }, { row, bytes });
         await pulse(store, module, team.number);
         return json({ id: clipId, merged });
       }
@@ -477,9 +485,12 @@ const handleRequest: APIRoute = async ({ request, url, cookies }) => {
           if (!session?.clips.some((c) => c.id === clip)) return fail('Recording not found.', 404);
           const audio = await store.getGroupData<Audio>(`${sessionKey}:audio:${clip}`);
           if (!audio) return fail('Recording not found.', 404);
-          return new Response(Uint8Array.from(Buffer.from(audio.base64, 'base64')), {
-            headers: { 'content-type': audio.mime, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' },
-          });
+          const headers = { 'content-type': audio.mime, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' };
+          // older rows hold the bytes inline; newer ones are streamed from Blob (same origin, so fetch() keeps working)
+          if (audio.base64) return new Response(Uint8Array.from(Buffer.from(audio.base64, 'base64')), { headers });
+          const res = audio.url ? await fetch(audio.url).catch(() => null) : null;
+          if (!res?.ok || !res.body) return fail('Recording not found.', 404);
+          return new Response(res.body, { headers: { ...headers, ...(res.headers.get('content-length') ? { 'content-length': res.headers.get('content-length')! } : {}) } });
         }
         const [stageData, presence] = await Promise.all([store.getGroupData<StageData>(`${key}:stage:${group}`), store.getGroupData<Presence>(`${key}:presence:${group}`)]);
         const joined = Object.keys(stageData?.joined ?? {});
@@ -539,12 +550,13 @@ const handleRequest: APIRoute = async ({ request, url, cookies }) => {
       const meta = clipMeta(request, url);
       const team = config.teams.find((t) => t.number === group);
       const speaker = before.autoSpeaker !== false && meta.prints.length && team ? identify(meta.prints, await voicesOf(store, key, group), [team.leader, ...(team.members ?? [])].filter(Boolean)) : null;
+      const row: Audio = { mime, ...(await storeAudio(module, group, id, mime, bytes)), snr: meta.snr, prints: meta.prints, speaker };
       await store.updateGroupData<Session>(sessionKey, (value) => {
         const session = value as Session;
         if (session.clips.some((clip) => clip.id === id)) return session;
         if (session.clips.length >= 1200) return fail('This discussion has reached its recording limit (about 3 hours).', 409);
         return { ...session, clips: [...session.clips, { id, at, ...(meta.snr !== undefined ? { snr: meta.snr } : {}), ...(speaker ? { speaker: speaker.member } : {}) }], revision: session.revision + 1 };
-      }, 8, { key: `${sessionKey}:audio:${id}`, data: { mime, base64: bytes.toString('base64'), snr: meta.snr, prints: meta.prints, speaker } satisfies Audio });
+      }, 8, { key: `${sessionKey}:audio:${id}`, data: row }).catch(async (e) => { await deleteAudio([row]); throw e; });
       return json({ id, speaker: speaker?.member ?? null });
     }
 
@@ -629,7 +641,9 @@ const handleRequest: APIRoute = async ({ request, url, cookies }) => {
       if (!known) return fail('Unknown group.', 404);
       const current = await store.getGroupData<Session>(sessionKey);
       if (current?.status === 'live' && body.confirm !== 'live') return fail('This discussion is live. Finish it first, or confirm resetting a live discussion.', 409);
+      const files = current?.clips.length ? await store.listGroupData<Partial<AudioRow>>(current.clips.map((c) => `${sessionKey}:audio:${c.id}`), ['url', 'pathname']).catch(() => []) : [];
       const removed = await store.deleteGroupData([sessionKey, `${key}:stage:${group}`], [`${sessionKey}:audio:`]);
+      waitUntil(deleteAudio(files));
       console.info('[discussion] reset', module, group, 'by', a.by, `(${removed} records)`);
       return json({ session: null, removed });
     }
@@ -866,6 +880,8 @@ const handleRequest: APIRoute = async ({ request, url, cookies }) => {
       const email = (a.user?.email ?? '').toLowerCase();
       if (!email) return json({ ok: true });
       const entry = { name: a.by.split(' ')[0] || email.split('@')[0], page: Number.isInteger(body.page) ? body.page : 0, member: text(body.member, 21).toUpperCase(), question: text(body.question, 300), at: new Date().toISOString() };
+      // a heartbeat, not a change: open pages are not told to reload, and the sheet does not sync
+      quiet.add(request);
       await store.updateGroupData<Presence>(`${key}:presence:${group}`, (v) => {
         const cur = { ...((v as Presence | null) ?? {}) };
         for (const [k, p] of Object.entries(cur)) if (Date.now() - Date.parse(p.at) > PRESENCE_MS) delete cur[k];
@@ -975,8 +991,9 @@ const handleRequest: APIRoute = async ({ request, url, cookies }) => {
         const s = await store.getGroupData<Session>(gKey);
         if (!s?.clips.some((c) => c.index !== undefined && individual.includes(c.index) && !c.member)) continue;
         const ids = s.clips.filter((c) => c.index !== undefined && individual.includes(c.index) && !c.member).map((c) => c.id);
-        const audio = new Map<string, string>();
-        for (const id of ids) audio.set(id, (await store.getGroupData<{ transcript?: string }>(`${gKey}:audio:${id}`))?.transcript ?? '');
+        // only the transcripts: the rows may still hold the bytes (older recordings)
+        const rows = await store.groupDataFields<{ transcript?: string | null }>(ids.map((id) => `${gKey}:audio:${id}`), ['transcript']);
+        const audio = new Map(ids.map((id) => [id, rows.get(`${gKey}:audio:${id}`)?.transcript ?? '']));
         await store.updateGroupData<Session>(gKey, (v) => {
           const cur = v as Session;
           const r = separateByStudent(cur, individual, (id) => audio.get(id) ?? cur.live?.find((e) => e.clip === id && e.used)?.text ?? '');
@@ -1312,18 +1329,25 @@ summary: an executive summary of 3 to 5 sentences (understanding, quality of the
   }
 };
 
+/** the module's config as read by handle (one database read per request instead of two) */
+const preloaded = new WeakMap<Request, Config | null>();
+/** requests that changed nothing others need to see (presence heartbeats): no live pulse, no sheet sync */
+const quiet = new WeakSet<Request>();
 // every AI and speech call of the request follows the module's paid/free toggle
-const handle: APIRoute = (context) => {
+const handle: APIRoute = async (context) => {
   const module = context.url.searchParams.get('module') ?? defaultModule;
   const store = moduleSlug(module) ? getFilesStore() : null;
-  return store ? withAiMode(store, module, async () => handleRequest(context)) : handleRequest(context);
+  if (!store) return handleRequest(context);
+  const config = await store.getGroupData<Config>(discussionKey(module)).catch(() => undefined);
+  if (config !== undefined) preloaded.set(context.request, config);
+  return withAiMode(store, module, async () => handleRequest(context), config);
 };
 export const GET = handle;
 /** after a saved change (marks, bookings, absences…) the OneDrive copy of the coursework sheet follows */
 export const POST: APIRoute = async (context) => {
   const response = await handle(context);
   const module = context.url.searchParams.get('module') ?? defaultModule;
-  const store = response.ok && !context.url.searchParams.has('stage') && moduleSlug(module) ? getFilesStore() : null;
+  const store = response.ok && !quiet.has(context.request) && !context.url.searchParams.has('stage') && moduleSlug(module) ? getFilesStore() : null;
   if (store) waitUntil(syncSoon(store, module).catch((e) => console.error('[onedrive] could not queue a sync', e)));
   // open pages of this group (TA laptops, the students' screen) reload at once
   const group = Number(context.url.searchParams.get('group'));

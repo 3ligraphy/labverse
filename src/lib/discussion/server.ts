@@ -198,8 +198,9 @@ let paidOffUntil = 0;
 /** the module's "use paid AI" toggle (Config.paidAi, on unless switched off) for everything one request does */
 const aiMode = new AsyncLocalStorage<{ paid: boolean }>();
 export const usePaid = () => aiMode.getStore()?.paid !== false;
-export async function withAiMode<T>(store: Store, module: string, run: () => Promise<T>): Promise<T> {
-  const config = await store.getGroupData<{ paidAi?: boolean }>(discussionKey(module)).catch(() => null);
+/** preread: the module's config when the caller has read it already (undefined: read it here) */
+export async function withAiMode<T>(store: Store, module: string, run: () => Promise<T>, preread?: { paidAi?: boolean } | null): Promise<T> {
+  const config = preread !== undefined ? preread : await store.getGroupData<{ paidAi?: boolean }>(discussionKey(module)).catch(() => null);
   return aiMode.run({ paid: config?.paidAi !== false }, run);
 }
 

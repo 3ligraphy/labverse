@@ -784,3 +784,20 @@ export function tapesFrom(raw: Record<string, unknown> | null, moments: LiveEntr
   const minutes = moments.length ? Math.round((moments[moments.length - 1].end - t0) / 60000) : 0;
   return { summary: str(raw.summary, 2000), strengths: list(raw.strengths), gaps: list(raw.gaps), qa, hotspots, intro: str(raw.intro, 600), outro: str(raw.outro, 600), minutes };
 }
+
+/* ------------------------------------------------------------ recordings */
+
+/** File extension of a discussion recording's MIME type. */
+export const audioExt = (mime: string) => ({ 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/wav': 'wav' } as Record<string, string>)[mime] ?? 'bin';
+/** Where a recording's bytes live in Blob: <folder>/discussion-audio/<module>/<group>/<clip id>.<ext> */
+export const audioPath = (folder: string, module: string, group: number, clipId: string, mime: string) =>
+  `${folder}/discussion-audio/${module}/${group}/${clipId}.${audioExt(mime)}`;
+/**
+ * A recording's group-data row. New rows keep the bytes in Blob (url, pathname) and only metadata here; older rows
+ * (and laptops without Blob) hold the bytes inline as base64.
+ */
+export type AudioRow = { mime: string; base64?: string; url?: string; pathname?: string; snr?: number; prints?: number[][]; speaker?: unknown; transcript?: string; voice?: VoiceMetrics | null };
+/** The Blob files of recording rows (inline base64 rows have none). */
+export const audioBlobs = (rows: readonly (Partial<AudioRow> | null | undefined)[]) =>
+  rows.filter((r): r is AudioRow & { url: string; pathname: string } => typeof r?.url === 'string' && typeof r?.pathname === 'string' && Boolean(r.url) && Boolean(r.pathname))
+    .map(({ url, pathname }) => ({ url, pathname }));

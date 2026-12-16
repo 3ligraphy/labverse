@@ -30,7 +30,7 @@ type BookingState = {
   reservations: (Slot & { group: number })[];
 };
 
-const POLL_MS = 15000;
+const POLL_MS = 60000;
 const time = (d: Date) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const endOf = (s: Slot) => new Date(Date.parse(s.start) + s.minutes * 60000);
 const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;

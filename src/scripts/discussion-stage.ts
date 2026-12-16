@@ -13,9 +13,9 @@ type StageState = {
   };
 };
 
-const POLL_MS = 2000;
+const POLL_MS = 5000;
 /** with the WebSocket open the server says when something changed; the poll is only a safety net */
-const POLL_LIVE_MS = 10000;
+const POLL_LIVE_MS = 30000;
 const ID_KEY = 'discussion-stage-id';
 const MODE_KEY = 'discussion-stage-mode';
 /** the students' microphone: clips of this length while the TA records the answer */
