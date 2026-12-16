@@ -9,11 +9,18 @@ import { audioBlobs, audioPath, type AudioRow } from './core';
 
 /** Saves a new clip's bytes: Blob when connected (url, pathname), else inline base64. */
 export async function storeAudio(module: string, group: number, clipId: string, mime: string, bytes: Uint8Array): Promise<Pick<AudioRow, 'url' | 'pathname' | 'base64'>> {
-  const token = blobToken();
+  // recordings may have a Blob store of their own (AUDIO_BLOB_TOKEN); else the site's store
+  const token = process.env.AUDIO_BLOB_TOKEN || blobToken();
   if (!token) return { base64: Buffer.from(bytes).toString('base64') };
-  // the store is public: the random suffix keeps the address unguessable (playback still goes through the API)
-  const blob = await put(audioPath(blobFolder(), module, group, clipId, mime), Buffer.from(bytes), { access: 'public', contentType: mime, token, addRandomSuffix: true });
-  return { url: blob.url, pathname: blob.pathname };
+  try {
+    // the store is public: the random suffix keeps the address unguessable (playback still goes through the API)
+    const blob = await put(audioPath(blobFolder(), module, group, clipId, mime), Buffer.from(bytes), { access: 'public', contentType: mime, token, addRandomSuffix: true });
+    return { url: blob.url, pathname: blob.pathname };
+  } catch (error) {
+    // a full or unreachable store must never lose a live recording: keep the bytes inline, as before Blob
+    console.error('[discussion] Blob upload failed, keeping the recording inline', error);
+    return { base64: Buffer.from(bytes).toString('base64') };
+  }
 }
 
 /** The clip's bytes, from the row (old rows) or Blob; null when they cannot be read. */
