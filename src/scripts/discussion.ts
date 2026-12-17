@@ -302,7 +302,13 @@ export function initDiscussion() {
     if (next === 'upload') void loadUploads().catch(report);
     if (next === 'tapes') { tapesShown = session?.tapes?.at ?? ''; tapes.render(); }
   }
-  root.querySelectorAll<HTMLElement>('[data-ws-tab]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.wsTab as Tab)));
+  // phones: the tabs sit in a bar at the bottom of the screen, so a new tab opens at its top, not where the last one was scrolled
+  const phone = window.matchMedia('(max-width: 720px)');
+  root.querySelectorAll<HTMLElement>('[data-ws-tab]').forEach((b) => b.addEventListener('click', () => {
+    const changed = tab !== b.dataset.wsTab;
+    setTab(b.dataset.wsTab as Tab);
+    if (changed && phone.matches && body.getBoundingClientRect().top < 0) body.scrollIntoView({ block: 'start' });
+  }));
   body.dataset.tab = 'talk';
 
   /* -------------------------------------------------------------- polling */
@@ -3419,6 +3425,20 @@ export function initDiscussion() {
   actAs?.addEventListener('change', () => location.assign(actAs.value));
   const course = $<HTMLSelectElement>('[data-course]');
   course?.addEventListener('change', () => { location.assign(`${location.pathname}?module=${encodeURIComponent(course.value)}`); });
+  // phones: the header's tools (view as, question bank, booking page, theme) fold into one menu
+  const more = get<HTMLButtonElement>('more');
+  const setMore = (open: boolean) => { more.setAttribute('aria-expanded', String(open)); if (open) root.dataset.menuOpen = 'true'; else delete root.dataset.menuOpen; };
+  more.addEventListener('click', () => setMore(more.getAttribute('aria-expanded') !== 'true'));
+  // the tap that closes the menu only closes it: it does not also press whatever was under it
+  const swallow = (e: Event) => { e.stopPropagation(); e.preventDefault(); };
+  const onOutside = (e: Event) => {
+    if (!root.dataset.menuOpen || (e.target as HTMLElement).closest('[data-more], [data-topmenu]')) return;
+    setMore(false);
+    document.addEventListener('click', swallow, { capture: true, once: true });
+    window.setTimeout(() => document.removeEventListener('click', swallow, { capture: true }), 600);
+  };
+  document.addEventListener('pointerdown', onOutside);
+  get('topmenu').addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('a, button')) setMore(false); });
   const fullscreen = get<HTMLButtonElement>('fullscreen');
   const fsChanged = () => fullscreen.setAttribute('aria-pressed', String(document.fullscreenElement === root));
   if (document.fullscreenEnabled && root.requestFullscreen) {
@@ -3430,6 +3450,7 @@ export function initDiscussion() {
     const t = e.target as HTMLElement;
     const typing = t.closest('input, textarea, select, [contenteditable]');
     if (dialog.open) return;
+    if (e.key === 'Escape' && root.dataset.menuOpen) { setMore(false); more.focus(); return; }
     if (e.key === '/' && !typing) { e.preventDefault(); setView('sessions'); search.focus(); return; }
     if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
     if (view === 'sessions' && group && (e.key === 'j' || e.key === 'k')) step(e.key === 'j' ? 1 : -1);
@@ -3458,6 +3479,7 @@ export function initDiscussion() {
     clearTimeout(notesTimer);
     document.removeEventListener('fullscreenchange', fsChanged);
     document.removeEventListener('keydown', onKey);
+    document.removeEventListener('pointerdown', onOutside);
     window.removeEventListener('beforeunload', onUnload);
     stopRecording();
   }, { once: true });

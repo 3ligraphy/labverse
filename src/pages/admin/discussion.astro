@@ -12,6 +12,7 @@ import { defaultModule, discussionTitle, moduleSlug, OPEN_DISCUSSION_COURSES } f
 import { discussionRole, staffRoster } from '@/lib/discussion/server';
 import '@/styles/discussion.css';
 import '@/styles/project-panel.css';
+import '@/styles/discussion-mobile.css';
 
 export const prerender = false;
 Astro.response.headers.set('cache-control', 'private, no-store');
@@ -60,6 +61,9 @@ const asHref = (ta: string | null) => `/admin/discussion?module=${encodeURICompo
         {isAdmin && <button type="button" role="tab" data-view-tab="setup" aria-selected="false"><Icon name="wrench" size={15} />Setup<span class="dz-dot" data-setup-dot hidden></span></button>}
       </nav>
       <div class="dz-top-r">
+        <span class="dz-sync" data-sync data-state="wait"><i aria-hidden="true"></i><span>Connecting…</span></span>
+        <button type="button" class="dz-icon dz-more" data-more aria-expanded="false" aria-controls="dz-topmenu" aria-label="More options"><Icon name="menu" size={18} /></button>
+        <div class="dz-topmenu" id="dz-topmenu" data-topmenu>
         {realRole === 'admin' && (
           <label class="dz-as" title="Preview the workspace as a specific TA">
             <span>View as</span>
@@ -69,11 +73,11 @@ const asHref = (ta: string | null) => `/admin/discussion?module=${encodeURICompo
             </select>
           </label>
         )}
-        <span class="dz-sync" data-sync data-state="wait"><i aria-hidden="true"></i><span>Connecting…</span></span>
-        <a class="dz-icon" href={`/admin/question-bank?module=${encodeURIComponent(module)}`} target="_blank" rel="noopener" title="Question bank (TAs only)" aria-label="Open the question bank (TAs only)"><Icon name="book" size={17} /></a>
-        <a class="dz-icon" href={bookingHref} target="_blank" rel="noopener" title="Open the student booking page" aria-label="Open the student booking page"><Icon name="external" size={17} /></a>
-        <button type="button" class="dz-icon" data-theme-toggle aria-label="Switch between light and dark"><Icon name="sun" class="i-sun" size={17} /><Icon name="moon" class="i-moon" size={17} /></button>
+        <a class="dz-icon" href={`/admin/question-bank?module=${encodeURIComponent(module)}`} target="_blank" rel="noopener" title="Question bank (TAs only)" aria-label="Open the question bank (TAs only)"><Icon name="book" size={17} /><span class="dz-tool-l">Question bank</span></a>
+        <a class="dz-icon" href={bookingHref} target="_blank" rel="noopener" title="Open the student booking page" aria-label="Open the student booking page"><Icon name="external" size={17} /><span class="dz-tool-l">Student booking page</span></a>
+        <button type="button" class="dz-icon" data-theme-toggle aria-label="Switch between light and dark"><Icon name="sun" class="i-sun" size={17} /><Icon name="moon" class="i-moon" size={17} /><span class="dz-tool-l">Light / dark</span></button>
         <button type="button" class="dz-icon" data-fullscreen hidden aria-pressed="false" aria-label="Full screen"><Icon name="grid" size={17} /></button>
+        </div>
       </div>
     </header>
 
@@ -143,13 +147,13 @@ const asHref = (ta: string | null) => `/admin/discussion?module=${encodeURICompo
 
           <div class="dz-ws-body" data-ws-body>
             <section class="dz-col dz-col-work" aria-label="Discussion and project">
-              <div class="dz-seg" role="tablist" aria-label="Workspace">
-                <button type="button" role="tab" data-ws-tab="talk" aria-selected="true" aria-controls="dz-talk">Discussion</button>
-                <button type="button" role="tab" data-ws-tab="project" aria-selected="false" aria-controls="dz-project">Project</button>
-                <button type="button" role="tab" data-ws-tab="upload" aria-selected="false" aria-controls="dz-upload">Submission</button>
-                <button type="button" role="tab" data-ws-tab="tapes" aria-selected="false" aria-controls="dz-tapes">Tapes</button>
-                <button type="button" role="tab" data-ws-tab="report" aria-selected="false" aria-controls="dz-report">Report</button>
-                <button type="button" role="tab" data-ws-tab="marks" aria-selected="false" aria-controls="dz-marks" class="dz-seg-marks">Summary</button>
+              <div class="dz-seg dz-ws-tabs" role="tablist" aria-label="Workspace">
+                <button type="button" role="tab" data-ws-tab="talk" aria-selected="true" aria-controls="dz-talk"><Icon name="users" size={16} class="dz-seg-ic" /><span>Discussion</span></button>
+                <button type="button" role="tab" data-ws-tab="project" aria-selected="false" aria-controls="dz-project"><Icon name="phone" size={16} class="dz-seg-ic" /><span>Project</span></button>
+                <button type="button" role="tab" data-ws-tab="upload" aria-selected="false" aria-controls="dz-upload"><Icon name="folder" size={16} class="dz-seg-ic" /><span>Submission</span></button>
+                <button type="button" role="tab" data-ws-tab="tapes" aria-selected="false" aria-controls="dz-tapes"><Icon name="play" size={16} class="dz-seg-ic" /><span>Tapes</span></button>
+                <button type="button" role="tab" data-ws-tab="report" aria-selected="false" aria-controls="dz-report"><Icon name="file" size={16} class="dz-seg-ic" /><span>Report</span></button>
+                <button type="button" role="tab" data-ws-tab="marks" aria-selected="false" aria-controls="dz-marks" class="dz-seg-marks"><Icon name="target" size={16} class="dz-seg-ic" /><span>Summary</span></button>
               </div>
 
               <div class="dz-pane" id="dz-talk" data-ws-pane="talk" role="tabpanel">

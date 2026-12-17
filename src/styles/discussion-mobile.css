@@ -1,0 +1,293 @@
+/* Project discussion on a phone (src/pages/admin/discussion.astro).
+   Loaded after discussion.css. Above 720px only the small hooks at the top apply, so the desktop layout is unchanged.
+   On a phone the workspace works like an app: the views and the group's tabs are a bar at the bottom of the screen,
+   the header's tools fold into one menu, the discussion timer floats above the bar, and every control is finger sized. */
+
+/* ---------- desktop: the phone-only pieces stay out of the way ---------- */
+.dz-more, .dz-tool-l, .dz-seg-ic { display: none; }
+.dz-topmenu { display: contents; }
+.dz-topmenu .dz-as { order: -1; }
+.dz-ws-tabs > button > span { display: contents; }
+
+/* tablets and narrow windows: nothing may push the page wider than the screen */
+@media (max-width: 1100px) {
+  .dz { overflow-x: clip; }
+  .dz-ws-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .dz-ws-tabs::-webkit-scrollbar { display: none; }
+  .dz-ws-tabs button { flex: 1 0 auto; }
+  /* setup cards are grids: a wide file picker or table scrolls inside its card instead of widening the page */
+  .dz-steps, .dz-step, .dz-step form, .dz-import { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+  .dz-step input[type='file'] { max-width: 100%; }
+  .dz-step > header > div { min-width: 0; }
+}
+
+@media (max-width: 720px) {
+  .dz {
+    --bar: calc(62px + env(safe-area-inset-bottom));
+    padding-bottom: calc(var(--bar) + 12px);
+    align-content: start;
+    font-size: 15px;
+  }
+  /* iOS zooms into any field under 16px when it is focused */
+  .dz :is(input:not([type='checkbox']):not([type='range']), select, textarea):not(.dz-mark-num) { font-size: 16px; }
+  .kbd-hint, .dz-mem-keys { display: none !important; }
+
+  /* ---------- top bar: back, course, sync, one menu ---------- */
+  .dz-top { position: relative; top: auto; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'l r'; min-height: 56px; padding: 6px 8px 6px 6px; backdrop-filter: none; background: var(--bg); z-index: 30; }
+  .dz-top-l { gap: 2px; }
+  .dz-title { padding-left: 2px; }
+  .dz-course select, .dz-course-name { font-size: 16px; max-width: 100%; }
+  .dz[data-open][data-view='sessions'] .dz-back { display: none; }
+  .dz[data-open][data-view='sessions'] .dz-title { padding-left: 8px; }
+  .dz-top-r { gap: 4px; }
+  .dz-sync { height: 30px; width: 30px; padding: 0; margin: 0; justify-content: center; }
+  .dz-more { display: inline-grid; width: 40px; height: 40px; }
+  .dz-more[aria-expanded='true'] { background: var(--surface-3); color: var(--text); }
+  .dz-topmenu { position: absolute; top: calc(100% + 6px); right: 8px; z-index: 60; display: none; flex-direction: column; gap: 2px; width: min(300px, calc(100vw - 16px)); padding: 6px; border-radius: 16px; border: 1px solid var(--line-2); background: var(--surface); box-shadow: var(--shadow-lg); animation: dz-in var(--t-med) var(--ease-out); }
+  .dz[data-menu-open] .dz-topmenu { display: flex; }
+  .dz-topmenu .dz-icon { display: flex; align-items: center; gap: 12px; width: 100%; height: 46px; padding: 0 12px; border-radius: 11px; color: var(--text); font-size: 15px; font-weight: 550; text-decoration: none; }
+  .dz-topmenu .dz-icon svg { color: var(--text-2); flex: none; }
+  .dz-topmenu .dz-tool-l { display: inline; }
+  .dz-topmenu [data-fullscreen] { display: none; }
+  .dz-topmenu .dz-as { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 46px; margin: 0 0 4px; padding: 0 6px 0 12px; border-radius: 11px; border: 0; background: var(--surface-2); }
+  .dz-topmenu .dz-as > span { display: inline; font-size: 11px; }
+  .dz-topmenu .dz-as select { max-width: 170px; height: 34px; font-size: 16px; }
+
+  /* ---------- bottom bars: views, or the open group's tabs ---------- */
+  .dz-views, .dz-ws-tabs {
+    position: fixed; z-index: 40; left: 0; right: 0; bottom: 0;
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px;
+    height: var(--bar); margin: 0; padding: 5px 6px env(safe-area-inset-bottom);
+    border: 0; border-top: 1px solid var(--hair); border-radius: 0;
+    background: color-mix(in oklab, var(--bg) 90%, transparent); backdrop-filter: blur(16px) saturate(1.3);
+    box-shadow: 0 -8px 24px -18px rgb(0 0 0 / .5);
+  }
+  .dz-ws-tabs { padding-inline: 2px; gap: 0; }
+  .dz[data-open][data-view='sessions'] .dz-views { display: none; }
+  .dz-views button, .dz-ws-tabs button {
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    height: 52px; min-width: 0; padding: 0 2px; border-radius: 12px; box-shadow: none !important; background: none !important;
+    color: var(--text-3); font-size: 10.5px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap;
+  }
+  .dz-views button svg, .dz-seg-ic { display: block; width: 22px; height: 22px; padding: 3px 12px; box-sizing: content-box; border-radius: 99px; opacity: 1; transition: background var(--t-fast), color var(--t-fast); }
+  .dz-ws-tabs > button > span { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .dz-views button[aria-selected='true'], .dz-ws-tabs button[aria-selected='true'] { color: var(--text); }
+  .dz-views button[aria-selected='true'] svg, .dz-ws-tabs button[aria-selected='true'] .dz-seg-ic { background: var(--accent-soft); color: var(--accent-text); }
+  .dz-views .dz-dot { top: 4px; right: calc(50% - 22px); }
+  .dz-seg-marks { display: flex !important; }
+
+  /* ---------- group list ---------- */
+  .dz-rail { min-height: 0; padding: 12px 12px 8px; gap: 10px; }
+  .dz-stats dd { font-size: 20px; }
+  .dz-search input { height: 44px; border-radius: 12px; }
+  .dz-chips button { height: 36px; }
+  .dz-marker select { height: 36px; max-width: none; }
+  .dz-item { min-height: 58px; padding: 10px 10px 10px 8px; }
+  .dz-item-s { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .dz-export { height: 44px; }
+
+  /* ---------- the open group: header ---------- */
+  .dz-ws-head {
+    position: static; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'back id' 'act act';
+    align-items: center; gap: 10px 8px; padding: 10px 12px 12px; background: none; backdrop-filter: none;
+  }
+  .dz-ws-back { grid-area: back; width: 40px; height: 40px; align-self: start; }
+  .dz-ws-id { grid-area: id; gap: 6px; }
+  .dz-ws-id h1 { font-size: 22px; }
+  .dz-ws-meta { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: -12px; padding-right: 12px; mask-image: linear-gradient(90deg, #000 85%, transparent); }
+  .dz-ws-meta::-webkit-scrollbar { display: none; }
+  .dz-ws-meta > * { flex: none; }
+  .dz-ws-actions { grid-area: act; display: flex; gap: 6px; width: 100%; margin: 0 !important; }
+  .dz-ws-actions .dz-icon { width: 44px; height: 44px; flex: none; border: 1px solid var(--hair); border-radius: 12px; }
+  .dz-ws-actions .btn { flex: 1 1 0; min-width: 0; height: 44px; margin: 0; padding: 0 8px; font-size: 14px; }
+  .dz-banner { margin: 0 12px 4px; }
+  /* the timer floats above the tab bar, always in reach while the group talks */
+  .dz-clock {
+    position: fixed; z-index: 41; right: 10px; bottom: calc(var(--bar) + 10px); margin: 0 !important;
+    grid-template-columns: auto auto; column-gap: 5px; row-gap: 4px; padding: 6px 10px 7px; border-radius: 12px; border-color: var(--line-2);
+    background: color-mix(in oklab, var(--surface) 94%, transparent); backdrop-filter: blur(10px); box-shadow: var(--shadow-lg);
+  }
+  .dz-clock-t { font-size: 16px; }
+  .dz-clock-of { font-size: 10px; }
+  .dz-clock-bar { width: 100%; }
+
+  /* ---------- the open group: body ---------- */
+  .dz-col-work { padding: 4px 12px 0; gap: 12px; }
+  .dz-col-marks { padding: 12px 12px 24px; }
+  .dz-pane { gap: 12px; }
+  .dz-start { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 18px 16px; }
+  .dz-start-ic { display: none; }
+  .dz-start-f { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .dz-start-f label { display: grid; gap: 6px; }
+  .dz-start-f .input { height: 44px; }
+  .dz-num-unit .input { width: 100%; }
+  .dz-start-f select.input { width: 100%; }
+  .dz-start [data-start-big] { width: 100%; height: 50px; font-size: 16px; }
+
+  /* recorder: the button and the clock on top, the waveform and hints below */
+  .dz-rec { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'btn time' 'mid mid' 'lang lang'; gap: 10px 12px; padding: 12px; }
+  .dz-rec-btn { grid-area: btn; height: 50px; justify-content: center; font-size: 15px; }
+  .dz-rec-r { display: contents; }
+  .dz-rec-r time { grid-area: time; font-size: 20px; }
+  .dz-rec-r select { grid-area: lang; width: 100%; height: 40px; }
+  .dz-rec-mid { grid-area: mid; }
+  .dz-rec-hint { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+  .dz-clip { grid-template-columns: auto minmax(0, 1fr); }
+  .dz-clip audio { grid-column: 1 / -1; height: 40px; }
+
+  .dz-parts-h { flex-wrap: wrap; }
+  .dz-parts-h .dz-hint { margin-left: 0; flex-basis: 100%; }
+  .dz-ask { gap: 8px; }
+  .dz-ask-in { flex: 1 1 100%; height: 44px; }
+  .dz-ask .dz-link { margin-left: auto; }
+  .dz-presence { gap: 6px; }
+  .dz-mic-here { height: 40px; margin-left: 0; padding: 0 14px; }
+  .dz-members { top: 0; padding: 8px; margin-left: -4px; margin-right: -4px; }
+  .dz-mem { min-height: 40px; padding: 6px 12px; }
+
+  /* the book of components: one page at a time, big targets */
+  .dz-book-nav { padding: 10px; }
+  .dz-book-toc { gap: 10px 14px; }
+  .dz-toc-dot { width: 38px; height: 38px; border-radius: 11px; font-size: 13px; }
+  .dz-book > .dz-part { min-height: 0; padding: 16px 14px; border-radius: 16px; }
+  .dz-book .dz-mark-top { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'i l l' 'v v m'; gap: 12px 10px; align-items: center; }
+  .dz-book .dz-mark-i { grid-area: i; align-self: start; width: 30px; height: 30px; }
+  .dz-book .dz-mark-l { grid-area: l; min-width: 0; }
+  .dz-book .dz-mark-l strong { font-size: 17px; }
+  .dz-book .dz-mark-g { font-size: 14px; }
+  .dz-book .dz-mark-v { grid-area: v; }
+  .dz-book .dz-mic-here { grid-area: m; }
+  .dz-book .dz-mark-num { width: 96px; height: 52px; }
+  .dz-mark-bottom { gap: 12px; }
+  .dz-range { height: 36px; }
+  .dz-range::-webkit-slider-runnable-track { height: 6px; }
+  .dz-range::-webkit-slider-thumb { width: 26px; height: 26px; margin-top: -10px; }
+  .dz-range::-moz-range-thumb { width: 22px; height: 22px; }
+  .dz-quick { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .dz-quick-b { min-width: 0; height: 44px; padding: 0 2px; font-size: 13px; }
+  .dz-book .dz-part-body { padding-top: 14px; margin-top: 14px; gap: 14px; }
+  .dz-part-l { flex-wrap: wrap; }
+  .dz-rec-part, .dz-book .dz-rec-part { height: 38px; padding: 0 14px; }
+  .dz-book .dz-part-f textarea.dz-page-answer { height: 230px; max-height: 55dvh; padding: 12px; }
+  .dz-book .dz-part-f textarea.dz-page-comment { height: 120px; padding: 12px; }
+  .dz-page-foot { gap: 8px; margin-top: 14px; padding-top: 14px; }
+  .dz-page-turn { padding: 12px; min-height: 56px; }
+  .dz-general > summary { min-height: 48px; }
+  .dz-field textarea.input { font-size: 16px; }
+  .dz-conflict div { width: 100%; }
+  .dz-conflict .btn { flex: 1; height: 44px; }
+
+  /* project, submission, tapes */
+  .dz-pane-project .mk-phone { height: min(640px, calc(100dvh - 200px)); }
+  .dz-drop { padding: 22px 16px; }
+  .dz-up-head .dz-row { margin-left: 0; }
+  .tp h3 { font-size: 18px; }
+  .tp-hero { padding: 14px; }
+  .tp-tools { gap: 10px; padding: 10px 12px; }
+  .tp-tool { width: 100%; justify-content: space-between; }
+  .tp-seg-ctl button { padding: 8px 12px; }
+  .tp-dl, .tp-chip { min-height: 36px; }
+  .tp-icon { width: 40px; height: 40px; }
+  .tp-now { top: 8px; }
+  .tp-qa-h { grid-template-columns: 30px minmax(0, 1fr); }
+  .tp-qa-h > :nth-child(n+3) { grid-column: 2; justify-self: start; }
+  .tp-prog[data-busy] { min-width: 0; }
+
+  /* summary: AI assistant, score, AI use & time */
+  .dz-side-tabs { top: 0; max-width: none; margin: -12px -12px 0; padding: 8px 10px; }
+  .dz-side-tabs button { height: 40px; font-size: 13px; }
+  .dz-ai-zone:not([data-modal='true']) .dz-tools { grid-template-columns: minmax(0, 1fr); }
+  .dz-ai-zone:not([data-modal='true']) .dz-tool { grid-template-columns: 32px minmax(0, 1fr); min-height: 56px; padding: 8px 10px; }
+  .dz-ai-zone:not([data-modal='true']) .dz-tool > svg { width: 32px; height: 32px; padding: 7px; }
+  .dz-ai-zone:not([data-modal='true']) .dz-tool small { display: block; }
+  .dz-ai-zone:not([data-modal='true']) .dz-tool strong { font-size: 14px; white-space: normal; }
+  .dz-ai-zone:not([data-modal='true']) .dz-advice { max-height: 50dvh; }
+  .dz-ai-ctl-btn { width: 40px; height: 40px; }
+  .dz-auto { min-height: 40px; align-items: center; font-size: 13.5px !important; }
+  .dz-switch input { width: 40px; height: 24px; }
+  .dz-switch input::after { width: 20px; height: 20px; }
+  .dz-switch input:checked::after { transform: translateX(16px); }
+  .dz-chipbtn { height: 36px; padding: 0 14px; }
+  .dz-ai-val { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .dz-score { gap: 12px; }
+  .dz-basic-d { height: 44px; }
+  .dz-aiuse-in input { width: 96px; height: 44px; }
+  /* the large AI window becomes a full screen sheet */
+  .dz-ai-dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border-radius: 0; }
+  .dz-ai-zone[data-modal='true'] { border-radius: 0; padding: 0 14px calc(28px + env(safe-area-inset-bottom)); font-size: 15px; }
+  .dz-ai-zone[data-modal='true'] > .dz-ai-zone-h { margin: 0 -14px; padding: calc(12px + env(safe-area-inset-top)) 14px 12px; }
+  .dz-ai-zone[data-modal='true'] .dz-ai-zone-h p { display: none; }
+  .dz-ai-zone[data-modal='true'] [data-ai-collapse] { width: 44px; height: 44px; }
+  .dz-ai-zone[data-modal='true'] .dz-ai-navdot { width: 36px; height: 36px; }
+  .dz-ai-zone[data-modal='true'] .dz-ai-cat { top: 70px; }
+
+  /* report */
+  .dz-report-col { padding: 0 12px 24px; }
+  .dz-report-bar { margin: 0 -12px 12px; padding: 10px 12px; }
+  .dz-report-bar .dz-seg button { height: 36px; padding: 0 6px; }
+  .dz-report-bar .btn { height: 42px; }
+  .dz-report { padding: 18px 14px; font-size: 15px; border-radius: 14px; }
+  .dz-rp-meta { grid-template-columns: 1fr 1fr; }
+
+  /* ---------- schedule ---------- */
+  .dz-page { padding: 16px 12px 24px; }
+  .dz-page-head { margin-bottom: 14px; align-items: stretch; }
+  .dz-page-head > .dz-row, .dz-page-head > .dz-row .btn { width: 100%; }
+  .dz-page-head .btn { height: 44px; }
+  .dz-series-wrap > summary { width: 100%; justify-content: center; height: 44px; }
+  .dz-series { padding: 14px; }
+  .dz-series-grid .btn, .dz-page .input { height: 44px; }
+  .dz-sched-tip { margin-bottom: 12px; }
+  .dz-day-h { gap: 6px 10px; }
+  .dz-day-tools { width: 100%; }
+  .dz-day-tools > * { flex: 1; }
+  .dz-slot { grid-template-columns: 66px 10px minmax(0, 1fr); gap: 4px 10px; padding: 12px 8px; }
+  .dz-slot-t strong { font-size: 13px; white-space: nowrap; }
+  .dz-slot-a { grid-column: 1 / -1; justify-content: flex-end; flex-wrap: wrap; }
+  .dz-slot-a > * { min-height: 36px; }
+  .dz-slot-menu { flex: 1; max-width: none; height: 40px; }
+  .dz-slot[data-drop]::after { display: none; }
+  .dz-room { flex-wrap: wrap; }
+  .dz-room-in { flex-basis: 100%; max-width: none; height: 44px; }
+  .dz-tray-chip { height: 36px; }
+  .dz-free-i, .dz-free-day { min-height: 48px; }
+
+  /* ---------- setup ---------- */
+  .dz-step { padding: 16px 14px; }
+  .dz-step > header { align-items: flex-start; }
+  .dz-step .btn { height: 44px; }
+  .dz-step .dz-row > .btn { flex: 1; }
+  .dz-source { display: grid; grid-template-columns: 1fr; }
+  .dz-rubric-row { padding: 10px; border: 1px solid var(--hair); border-radius: 12px; background: var(--surface); }
+  .dz-rubric-row .dz-icon-sm { width: 36px; height: 36px; margin-top: 4px; }
+  .dz-rubric-row textarea.input { min-height: 44px; }
+  .dz-policy { grid-template-columns: 1fr 1fr; }
+  .dz-policy .btn { grid-column: 1 / -1; }
+  .dz-table td, .dz-table th { white-space: nowrap; }
+  .dz-cell-input { height: 38px; }
+  .dz-separate .btn { width: 100%; }
+
+  /* ---------- dialogs become bottom sheets; toasts sit above the bar ---------- */
+  .dz-dialog:not(.dz-ai-dialog) {
+    width: 100%; max-width: none; max-height: 88dvh; margin: auto 0 0; overflow: auto;
+    padding: 22px 16px calc(16px + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; border-bottom: 0;
+  }
+  .dz-dialog-actions { flex-wrap: nowrap; }
+  .dz-dialog-actions .btn { flex: 1; height: 48px; font-size: 15px; }
+  .dz-sheet-acts .btn { flex: 1 1 100%; height: 44px; }
+  .dz-sheet-url { flex-wrap: wrap; }
+  .dz-sheet-url .btn { flex: 1; height: 44px; }
+  .dz-toasts { bottom: calc(var(--bar) + 12px); }
+  .dz-toast { max-width: none; }
+  /* the timer steps aside while a toast is showing */
+  .dz:has(.dz-toast) .dz-clock { opacity: 0; pointer-events: none; }
+}
+
+/* very narrow phones */
+@media (max-width: 360px) {
+  .dz-views button, .dz-ws-tabs button { font-size: 9.5px; }
+  .dz-seg-ic, .dz-views button svg { padding: 3px 8px; }
+  .dz-quick-b { font-size: 12px; }
+}
+
+@media print { .dz-more, .dz-topmenu { display: none !important; } }
