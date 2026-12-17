@@ -49,10 +49,44 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string,
 let ctx: AudioContext | null = null;
 const audioCtx = () => (ctx ??= new AudioContext());
 const decoded = new Map<string, Promise<AudioBuffer | null>>();
+/** why the last recording could not be played, for the message the marker sees */
+let failure: 'fetch' | 'decode' | '' = '';
+
+/**
+ * Call synchronously inside the tap/click that starts playback. Phones (iOS Safari above all) only let sound start
+ * during a user gesture: preparing the audio takes seconds, so the engine is woken here, before that work begins.
+ * On iPhone, Web Audio also follows the silent switch unless the page asks for "playback", like a music app.
+ */
+export function unlockAudio(speech = false) {
+  try { (navigator as Navigator & { audioSession?: { type: string } }).audioSession!.type = 'playback'; } catch { /* not supported */ }
+  const c = audioCtx();
+  void c.resume().catch(() => {});
+  try {
+    const src = c.createBufferSource();
+    src.buffer = c.createBuffer(1, 1, 22050);
+    src.connect(c.destination);
+    src.start(0);
+  } catch { /* nothing to unlock */ }
+  // iOS only speaks later utterances if one was started during the tap
+  if (speech && 'speechSynthesis' in window) {
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch { /* no speech */ }
+  }
+}
 
 function fetchClip(url: string, id: string) {
   if (!decoded.has(id)) {
-    decoded.set(id, fetch(url, { cache: 'force-cache' }).then(async (r) => (r.ok ? audioCtx().decodeAudioData(await r.arrayBuffer()) : null)).catch(() => null));
+    decoded.set(id, fetch(url, { cache: 'force-cache' })
+      .then(async (r) => {
+        if (!r.ok) { failure = 'fetch'; return null; }
+        const bytes = await r.arrayBuffer();
+        // Safari still has the old callback form; some versions never settle the promise form on a format they cannot read
+        return await new Promise<AudioBuffer>((resolve, reject) => {
+          const p = audioCtx().decodeAudioData(bytes, resolve, reject) as Promise<AudioBuffer> | undefined;
+          p?.then(resolve, reject);
+        }).catch(() => { failure = 'decode'; return null; });
+      })
+      .catch(() => { failure = 'fetch'; return null; })
+      .then((b) => { if (!b) decoded.delete(id); return b; }));
   }
   return decoded.get(id)!;
 }
@@ -249,6 +283,18 @@ function wav(b: AudioBuffer): Blob {
   return new Blob([data], { type: 'audio/wav' });
 }
 
+/** phones (iOS above all) only save or share a file from a tap: work that takes seconds ends outside it */
+const touch = () => window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+
+/** Save a file the browser made. Inside a tap on a phone: the share sheet (Save to Files), else a normal download. */
+async function saveFile(blob: Blob, name: string) {
+  const file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
+  if (touch() && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; } catch (e) { if ((e as Error).name === 'AbortError') return; }
+  }
+  download(blob, name);
+}
+
 function download(blob: Blob, name: string) {
   const a = el('a', { href: URL.createObjectURL(blob), download: name });
   document.body.append(a);
@@ -266,7 +312,13 @@ function say(text: string, signal: { stop: boolean }) {
     u.rate = 1.02;
     const voice = speechSynthesis.getVoices().find((v) => /en[-_]/i.test(v.lang) && /natural|neural|google|online/i.test(v.name)) ?? speechSynthesis.getVoices().find((v) => /^en/i.test(v.lang));
     if (voice) u.voice = voice;
-    u.onend = u.onerror = () => resolve();
+    // iOS can drop an utterance without ever calling onend: give up when it has not started, or has run far too long
+    let started = false;
+    const done = () => { window.clearTimeout(guard); window.clearTimeout(limit); resolve(); };
+    const guard = window.setTimeout(() => { if (!started) { speechSynthesis.cancel(); done(); } }, 4000);
+    const limit = window.setTimeout(() => { speechSynthesis.cancel(); done(); }, 8000 + text.length * 120);
+    u.onstart = () => { started = true; };
+    u.onend = u.onerror = done;
     speechSynthesis.speak(u);
   });
 }
@@ -324,11 +376,12 @@ export function createTapes(d: Deps) {
     render();
   }
 
-  function playBuffer(b: AudioBuffer, p: { stop: boolean; node?: AudioBufferSourceNode }) {
+  async function playBuffer(b: AudioBuffer, p: { stop: boolean; node?: AudioBufferSourceNode }) {
+    const c = audioCtx();
+    if (c.state !== 'running') await c.resume().catch(() => {});
+    if (c.state !== 'running' && !p.stop) d.toast('The browser held the sound back. Tap play again.', 'error');
     return new Promise<void>((resolve) => {
       if (p.stop) return resolve();
-      const c = audioCtx();
-      void c.resume();
       const src = c.createBufferSource();
       src.buffer = b;
       src.connect(c.destination);
@@ -343,6 +396,7 @@ export function createTapes(d: Deps) {
     const r = result();
     if (!r) return;
     stop();
+    unlockAudio(true);
     const p: { stop: boolean; node?: AudioBufferSourceNode } = { stop: false };
     playing = p;
     render();
@@ -366,6 +420,8 @@ export function createTapes(d: Deps) {
 
   async function playOne(ids: string[], n = 0, trimFirst = 0, kind = `answer-${n}`) {
     stop();
+    unlockAudio();
+    failure = '';
     const p: { stop: boolean; node?: AudioBufferSourceNode } = { stop: false };
     playing = p;
     current = n;
@@ -374,7 +430,13 @@ export function createTapes(d: Deps) {
     const audio = await enhanced(ids, step(kind), trimFirst);
     prog = null;
     render();
-    if (!audio) { d.toast('These recordings could not be loaded.', 'error'); stop(); return; }
+    if (!audio) {
+      d.toast(failure === 'decode'
+        ? 'This browser cannot read these recordings (they were made in another format). Download the enhanced WAV on a computer, or play them from a laptop.'
+        : 'These recordings could not be loaded. Check the connection and try again.', 'error');
+      stop();
+      return;
+    }
     await playBuffer(audio, p);
     if (playing === p) { playing = null; current = 0; render(); }
   }
@@ -417,7 +479,10 @@ export function createTapes(d: Deps) {
     } finally { window.clearInterval(timer); busy = ''; prog = null; render(); }
   }
 
+  /** a file made on a phone, waiting for the tap that saves it */
+  let ready: { blob: Blob; name: string; group: number } | null = null;
   async function downloadAudio(ids: string[], name: string) {
+    ready = null;
     busy = 'audio';
     prog = null;
     render();
@@ -425,7 +490,8 @@ export function createTapes(d: Deps) {
       const b = await enhanced(ids, step('audio'));
       if (!b) throw new Error('No recording could be loaded.');
       setProg('audio', 1, 'Saving');
-      download(wav(b), name);
+      if (touch()) { ready = { blob: wav(b), name, group: d.group() }; d.toast('The WAV is ready. Tap “Save WAV” to keep it.', 'ok'); }
+      else download(wav(b), name);
     } finally { busy = ''; prog = null; render(); }
   }
 
@@ -529,6 +595,7 @@ export function createTapes(d: Deps) {
       el('div', { class: 'tp-tool' }, el('span', { class: 'tp-tool-k', text: 'Download' }),
         d.isAdmin ? progButton('audio', { class: 'tp-dl tp-prog', type: 'button', disabled: Boolean(busy), text: '♪ Enhanced audio · WAV', title: 'Only the questions and answers, in order: noise removed, silences cut, voices evened',
           onclick: () => d.run(() => downloadAudio(allIds, `group-${d.group()}-discussion.wav`)) }) : null,
+        d.isAdmin && ready && ready.group === d.group() ? el('button', { class: 'tp-dl tp-save', type: 'button', text: '⬇ Save WAV', onclick: () => { const f = ready!; void saveFile(f.blob, f.name); } }) : null,
         el('button', { class: 'tp-dl', type: 'button', text: '≡ Q&A · Markdown', onclick: () => download(markdown(r), `group-${d.group()}-tapes.md`) })));
 
     const kinds = [...new Set(r.hotspots.map((h) => h.kind))];

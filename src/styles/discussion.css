@@ -1473,3 +1473,4 @@
   background: linear-gradient(90deg, transparent, rgb(255 255 255 / .12), transparent); background-size: 200% 100%; animation: tp-shine 1.4s linear infinite; }
 @keyframes tp-shine { from { background-position: 150% 0; } to { background-position: -50% 0; } }
 .tp-link.tp-prog[data-busy] { min-width: 200px; padding: 3px 8px; }
+.tp-save { border-color: color-mix(in oklab, var(--accent-text) 55%, var(--hair)); background: var(--accent-soft); font-weight: 650; }
