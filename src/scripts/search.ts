@@ -1,11 +1,19 @@
 /**
- * Command-palette search. The layout selects the current workspace's index;
- * switching modules resets results and ignores stale in-flight responses.
+ * Command-palette search over the whole site. Inside a module its own index loads first and its results come first;
+ * everything else follows under "In other modules". Outside a module (home, All modules, admin) every module is searched
+ * together. Switching modules resets the results and ignores answers that arrive late.
  */
-type Item = { k: string; t: string; d: string; u: string; s?: string; m?: string };
+import { getMe } from './me';
+import type { SearchItem as Item } from '@/lib/platform/search';
 
-const KIND_ORDER = ['Page', 'Lab', 'Coursework', 'Project', 'Command', 'Tool', 'Setup', 'Troubleshooting', 'Resource', 'Extra'];
+/** the index of the whole site; any other index belongs to one module */
+const SITE = '/api/search';
+const KIND_ORDER = ['Module', 'Page', 'Staff', 'Lab', 'Lecture', 'Coursework', 'Project', 'Command', 'Tool', 'Setup', 'Rubric', 'Troubleshooting', 'Resource', 'Extra'];
 const ICONS: Record<string, string> = {
+  Module: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+  Staff: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  Lecture: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 21h8"/>',
+  Rubric: '<path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
   Page: '<path d="M4 5h16M4 12h16M4 19h10"/>',
   Lab: '<path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><path d="M7.5 15h9"/>',
   Coursework: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
@@ -17,14 +25,18 @@ const ICONS: Record<string, string> = {
   Resource: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14Z"/>',
   Extra: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"/>',
 };
-const LABEL: Record<string, string> = { Page: 'Pages', Lab: 'Labs', Coursework: 'Coursework', Project: 'Project', Command: 'Commands', Tool: 'Tools', Setup: 'Setup guides', Troubleshooting: 'Troubleshooting', Resource: 'Resources', Extra: 'Extra learning' };
+const LABEL: Record<string, string> = { Module: 'Modules', Staff: 'Staff pages', Lecture: 'Lectures', Rubric: 'Rubric', Page: 'Pages', Lab: 'Labs', Coursework: 'Coursework', Project: 'Project', Command: 'Commands', Tool: 'Tools', Setup: 'Setup guides', Troubleshooting: 'Troubleshooting', Resource: 'Resources', Extra: 'Extra learning' };
 
+/** this module's items (outside a module: everything) */
 let index: Item[] | null = null;
+/** inside a module: the items of every other module */
+let others: Item[] = [];
 let loading: Promise<Item[]> | null = null;
 let indexUrl = '';
+/** the indexes of the rest of the site, loaded once each when search first opens */
+const extra = new Map<string, Promise<Item[]>>();
 let loadError = false;
 let active = 0;
-let current: Item[] = [];
 let filter = 'All';
 let returnFocus: HTMLElement | null = null;
 
@@ -32,12 +44,12 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
 
 function syncContext() {
-  const next = document.querySelector<HTMLElement>('[data-search]')?.dataset.searchIndex ?? '/api/search';
+  const next = document.querySelector<HTMLElement>('[data-search]')?.dataset.searchIndex ?? SITE;
   if (next !== indexUrl) {
     indexUrl = next;
     index = null;
+    others = [];
     loading = null;
-    current = [];
     active = 0;
     filter = 'All';
     loadError = false;
@@ -61,6 +73,30 @@ function load() {
     throw error;
   });
   return loading;
+}
+
+const fetchItems = (url: string) => {
+  let items = extra.get(url);
+  if (!items) {
+    items = fetch(url).then((r) => { if (!r.ok) throw new Error('Search unavailable'); return r.json() as Promise<Item[]>; });
+    extra.set(url, items);
+    items.catch(() => extra.delete(url)); // asked again the next time search opens
+  }
+  return items;
+};
+/** The rest of the site, and the admin pages for staff. A part that cannot load is left out; `done` runs after each one. */
+function loadRest(done: () => void) {
+  const requested = indexUrl;
+  const urls = (document.querySelector<HTMLElement>('[data-search]')?.dataset.searchMore ?? '').split(' ').filter(Boolean);
+  const staff = getMe<{ staff?: boolean }>().then((me) => (me?.staff ? import('./search-staff').then((m) => m.STAFF_PAGES) : []));
+  for (const part of [...urls.map(fetchItems), staff]) void part.then((items) => {
+    if (indexUrl !== requested || !index || !Array.isArray(items)) return;
+    const known = new Set([...index, ...others].map((i) => i.u));
+    const fresh = items.filter((i) => !known.has(i.u));
+    if (requested === SITE) index = [...index, ...fresh];
+    else others = [...others, ...fresh];
+    done();
+  }).catch(() => { /* this part of the site stays out of the results */ });
 }
 
 function highlight(text: string, terms: string[]) {
@@ -87,25 +123,28 @@ function score(item: Item, terms: string[]) {
     if (!best) return 0;
     total += best;
   }
-  return total + (item.k === 'Page' ? 4 : 0);
+  return total + (item.k === 'Module' ? 6 : item.k === 'Page' ? 4 : 0);
 }
 
 function run(q: string) {
   const terms = norm(q).split(/\s+/).filter(Boolean);
-  const pool = (index || []).filter((i) => filter === 'All' || i.k === filter);
+  const wanted = (i: Item) => filter === 'All' || i.k === filter;
+  const pool = (index || []).filter(wanted);
   if (!terms.length) {
-    current = filter === 'All' ? pool.filter((i) => i.k === 'Page') : pool.slice(0, 40);
-    return { results: current, terms };
+    // before typing: this module's sections, or (outside a module) the modules and the site's own pages
+    const start = (i: Item) => i.k === 'Module' || (i.k === 'Page' && (indexUrl !== SITE || !i.g));
+    return { results: filter === 'All' ? pool.filter(start) : pool.slice(0, 40), elsewhere: [], terms };
   }
-  current = pool
+  const best = (items: Item[], max: number) => items
     .map((i) => ({ i, s: score(i, terms) }))
     .filter((x) => x.s > 0)
     .sort((a, b) => b.s - a.s || KIND_ORDER.indexOf(a.i.k) - KIND_ORDER.indexOf(b.i.k))
-    .slice(0, 40)
+    .slice(0, max)
     .map((x) => x.i);
-  return { results: current, terms };
+  return { results: best(pool, 40), elsewhere: best(others.filter(wanted), 8), terms };
 }
 
+const ELSEWHERE = 'In other modules';
 function render(q: string) {
   const box = document.querySelector<HTMLElement>('[data-search-results]');
   if (!box) return;
@@ -118,10 +157,10 @@ function render(q: string) {
     box.innerHTML = '<div class="sp-loading" aria-label="Loading"><div></div><div></div><div></div></div>';
     return;
   }
-  const { results, terms } = run(q);
+  const { results, elsewhere, terms } = run(q);
   active = 0;
-  if (!results.length) {
-    box.innerHTML = `<div class="sp-empty"><strong>No results found in this workspace.</strong><span class="faint">Try a section title or a shorter search term.</span></div>`;
+  if (!results.length && !elsewhere.length) {
+    box.innerHTML = `<div class="sp-empty"><strong>Nothing found${q.trim() ? ` for “${esc(q.trim())}”` : ''}.</strong><span class="faint">Try one shorter word, or <a class="sp-all" href="/modules">open All modules</a>.</span></div>`;
     return;
   }
   // group preserving rank order of first appearance when searching; kind order when browsing
@@ -133,17 +172,17 @@ function render(q: string) {
     const g = groups.get(r.k)!;
     if (g.length < cap) g.push(r);
   });
-  current = [...groups.values()].flat();
+  if (elsewhere.length) groups.set(ELSEWHERE, elsewhere);
   let n = 0;
   box.innerHTML = [...groups.entries()]
     .map(([k, items]) =>
-      `<div class="sp-group" role="presentation">${terms.length ? LABEL[k] : 'Jump to'}</div>` +
+      `<div class="sp-group" role="presentation">${k === ELSEWHERE ? k : terms.length || indexUrl === SITE ? LABEL[k] ?? k : 'Jump to'}</div>` +
       items
         .map((it) => {
           const id = `sp-opt-${n}`;
           const html = `<a href="${esc(it.u)}" class="sp-item" role="option" id="${id}" data-i="${n}" aria-selected="${n === 0}">
             <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${ICONS[it.k] || ICONS.Page}</svg></span>
-            <span style="min-width:0"><div class="t">${k === 'Command' ? `<code>${highlight(it.t, terms)}</code>` : highlight(it.t, terms)}</div><div class="d">${highlight(it.d, terms)}</div></span>
+            <span style="min-width:0"><div class="t">${it.k === 'Command' ? `<code>${highlight(it.t, terms)}</code>` : highlight(it.t, terms)}</div><div class="d">${it.g && (k === ELSEWHERE || indexUrl === SITE) ? `<b>${esc(it.g)}</b>${it.d ? ' · ' : ''}` : ''}${highlight(it.d, terms)}</div></span>
             <span class="meta">${esc(it.m || '')}</span></a>`;
           n++;
           return html;
@@ -157,7 +196,7 @@ function render(q: string) {
 function renderFilters() {
   const bar = document.querySelector<HTMLElement>('[data-search-filters]');
   if (!bar || !index) return;
-  const kinds = KIND_ORDER.filter((k) => k !== 'Page' && index!.some((i) => i.k === k));
+  const kinds = KIND_ORDER.filter((k) => k !== 'Page' && (index!.some((i) => i.k === k) || others.some((i) => i.k === k)));
   bar.innerHTML = ['All', ...kinds]
     .map((k) => `<button type="button" class="chip" data-filter="${k}" aria-pressed="${k === filter}">${k === 'All' ? 'All' : LABEL[k]}</button>`)
     .join('');
@@ -184,7 +223,8 @@ export function openSearch(prefill = '') {
   input.value = prefill;
   input.focus();
   render(prefill);
-  load().then(() => { if (root === document.querySelector('[data-search]')) { renderFilters(); render(input.value); } })
+  const show = () => { if (root === document.querySelector('[data-search]') && !root.hidden) { renderFilters(); render(input.value); } };
+  load().then(() => { show(); loadRest(show); })
     .catch(() => { if (root === document.querySelector('[data-search]')) render(input.value); });
 }
 function closeSearch() {

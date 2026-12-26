@@ -8,6 +8,7 @@ import { createMarkdownProcessor } from '@astrojs/markdown-remark';
 import { transformerMetaHighlight, transformerNotationDiff, transformerNotationFocus, transformerNotationHighlight } from '@shikijs/transformers';
 import rehypeCallouts from '../../plugins/rehype-callouts.mjs';
 import remarkSafeBuilder from '../../plugins/remark-safe-builder.mjs';
+import { codeThemes } from '../../plugins/code-theme.mjs';
 import type { Block } from './core';
 
 let renderer: ReturnType<typeof createMarkdownProcessor> | null = null;
@@ -16,7 +17,7 @@ export async function markdown(source: string): Promise<string> {
   if (!source.trim()) return '';
   renderer ??= createMarkdownProcessor({
     shikiConfig: {
-      themes: { light: 'github-light', dark: 'github-dark-default' }, defaultColor: false, wrap: false,
+      themes: codeThemes, defaultColor: false, wrap: false,
       transformers: [
         {
           // ```tsx title="App.tsx" → filename in the code header (same as astro.config.mjs)

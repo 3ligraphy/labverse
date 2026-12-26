@@ -32,7 +32,7 @@ const STEPS = [
 ---
 <Stepper label="One component test, line by line" steps={STEPS} class="to">
   <div class="to-grid">
-    <pre class="stp-code" aria-label="A component test">{LINES.map(([, at], i) => <span class="stp-ln" data-at={at} set:html={HL[i] || ' '} />)}</pre>
+    <pre class="stp-code" role="group" aria-label="A component test">{LINES.map(([, at], i) => <span class="stp-ln" data-at={at} set:html={HL[i] || ' '} />)}</pre>
     <div class="to-side">
       <div class="to-phases mono" aria-hidden="true">
         <span data-at="1-2:on">arrange</span><span data-at="3:on">act</span><span data-at="4-5:on">assert</span>
@@ -58,7 +58,7 @@ const STEPS = [
   .to-phases span[data-now='on'] { border-color: var(--accent); color: var(--text); background: color-mix(in oklab, var(--accent) 16%, transparent); font-weight: 700; }
   .to-phone { height: 330px; }
   .to-fake { gap: 10px; }
-  .to-k { color: #64748b !important; text-transform: uppercase; letter-spacing: 0.05em; }
+  .to-k { color: #94a3b8 !important; text-transform: uppercase; letter-spacing: 0.05em; }
   .to-btn { font-style: normal; padding: 8px 12px; border-radius: 10px; background: #1e293b; color: #fff; font-size: 12px; font-weight: 600; }
   .to-btn[data-now='press'] { box-shadow: 0 0 0 3px #38bdf8; animation: to-press 0.6s var(--ease-out); }
   @keyframes to-press { 40% { transform: scale(0.94); } }

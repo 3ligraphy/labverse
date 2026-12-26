@@ -76,8 +76,8 @@ const uid = `ws-${id.replace(/[^\w-]/g, '-')}`;
     border: 1px solid color-mix(in oklab, var(--rule) 30%, var(--line)); border-radius: var(--r-lg); background: var(--surface); overflow: hidden;
   }
   :global(:root[data-theme='light']) .ws {
-    --ws-tag: #116329; --ws-attr: #0550ae; --ws-str: #0a3069; --ws-com: #6e7781; --ws-prop: #0550ae; --ws-num: #953800;
-    --ws-kw: #cf222e; --ws-sel: #8250df; --ws-val: #24292f; --ws-fn: #8250df; --ws-punc: #57606a;
+    --ws-tag: #116329; --ws-attr: #0550ae; --ws-str: #0a3069; --ws-com: #4f5862; --ws-prop: #0550ae; --ws-num: #953800;
+    --ws-kw: #b5202b; --ws-sel: #6a39c9; --ws-val: #24292f; --ws-fn: #6a39c9; --ws-punc: #4f5862;
     --rule: #a35400;
   }
   .ws-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 14px 18px 0; }
@@ -118,9 +118,8 @@ const uid = `ws-${id.replace(/[^\w-]/g, '-')}`;
   .ws-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 12px 4px; border-top: 1px solid var(--line); }
   .ws-run { --h: 40px; padding: 0 18px; }
   .ws-run svg { width: 13px; height: 13px; }
-  .ws-run::before { content: ''; position: absolute; inset: 0; border-radius: inherit; opacity: 0; }
-  .ws.is-dirty:not(:has([data-ws-auto]:checked)) .ws-run::before { animation: ws-nudge 1.6s var(--ease-out) infinite; }
-  @keyframes ws-nudge { 0% { opacity: 1; box-shadow: 0 0 0 0 var(--accent-glow); } 100% { opacity: 0; box-shadow: 0 0 0 10px var(--accent-glow); } }
+  /* the code changed and was not run yet */
+  .ws.is-dirty:not(:has([data-ws-auto]:checked)) .ws-run { box-shadow: 0 0 0 4px var(--accent-glow); }
   .ws-auto { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 8px; font-size: 13px; color: var(--text-2); cursor: pointer; user-select: none; border-radius: 8px; }
   .ws-auto input { position: absolute; opacity: 0; width: 1px; height: 1px; }
   .ws-switch { position: relative; width: 30px; height: 18px; border-radius: 999px; background: var(--surface-3); border: 1px solid var(--line-2); transition: background var(--t-med); }

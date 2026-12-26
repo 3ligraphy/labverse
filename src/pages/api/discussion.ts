@@ -11,6 +11,7 @@ import { submissionCode } from '@/lib/discussion/evidence';
 import { appendLog, compactDay, diffSlots, editSlot, insertSlot, moveGroup, placeGroup, setBreak, shiftFrom, undoChange, unbook, type LogEntry, type RunStates, type ScheduleLog } from '@/lib/discussion/schedule';
 import { syncSoon } from '@/lib/discussion/onedrive';
 import { pulse } from '@/lib/discussion/live';
+import { groupStudents, withStudents } from '@/lib/discussion/members';
 import { ANALYSIS_TASK, analysisFrom, readUpload, uploadFolder, type Upload } from '@/lib/discussion/uploads';
 import { del, head } from '@vercel/blob';
 import { blobToken } from '@/lib/project-files/server';
@@ -173,32 +174,6 @@ async function memberNames(store: Store, module: string): Promise<Record<string,
   return names;
 }
 
-/**
- * Placeholder IDs (hex codes like 0FD7090 from hand-ins with no real student ID) are not students: a member is
- * listed when the course knows their name or their ID is a real (all-digit) student ID.
- */
-const realId = (id: string) => /^\d{4,}$/.test(id);
-/**
- * One entry per student: real (all-digit) IDs first; a placeholder ID is kept only when it has a name that no member
- * listed before it shares (same full name or same first name), so "Yahia Waleed 0FD7090" goes when "Yahia 242805" is there.
- */
-function realMembers(ids: string[], names: Record<string, string>): string[] {
-  const key = (name: string) => name.trim().toLowerCase().replace(/\s+/g, ' ');
-  const kept: string[] = [];
-  const full = new Set<string>();
-  const first = new Set<string>();
-  for (const id of [...ids.filter(realId), ...ids.filter((i) => !realId(i))]) {
-    const name = key(names[id] ?? '');
-    if (!realId(id) && (!name || full.has(name) || first.has(name.split(' ')[0]))) continue;
-    if (kept.includes(id)) continue;
-    kept.push(id);
-    if (name) { full.add(name); first.add(name.split(' ')[0]); }
-  }
-  return ids.filter((id) => kept.includes(id));
-}
-const withRealMembers = (config: Config, names: Record<string, string>): Config =>
-  ({ ...config, teams: config.teams.map((t) => t.members ? { ...t, members: realMembers(t.members, names) } : t) });
-
 const CLEAN_TASK = 'Clean a raw speech-to-text transcript of ONE part of an oral project discussion between a TA and students (Egyptian Arabic mixed with English technical terms). Keep ONLY the exchange between the TA and the students about the project and the question asked: the TA\'s questions and the students\' answers. Remove background talk, other people\'s conversations, off-topic chatter, greetings, filler words, false starts, repeated phrases and recognition garbage. Fix obvious recognition errors of technical terms (write them in Latin letters). Do not translate: keep the students\' own words and language. Do not invent anything. Return JSON {clean, summary, removed}. clean: the cleaned exchange, one turn per line, each line starting with "TA: " or "Student: " (use "Q: " lines in the input as TA turns). summary: 2 or 3 sentences in English on what the students explained and how well. removed: how many off-topic or background passages you dropped (integer).';
 /** background cleaning: at most every 2 minutes per answer, and only with enough new speech */
 const CLEAN_EVERY_MS = 120_000;
@@ -359,7 +334,7 @@ const handleRequest: APIRoute = async ({ request, url, cookies }) => {
         if (!realRole) return json({ staff: false, groups: [] });
         const names = await memberNames(store, module);
         return json({ staff: true, role: realRole, groups: config.teams.map((t) => {
-          const ids = realMembers([...new Set([t.leader, ...(t.members ?? [])].filter(Boolean))], names);
+          const { ids } = groupStudents([t.leader, ...(t.members ?? [])].filter(Boolean), names);
           return { number: t.number, id: ids[0] ?? t.leader, members: ids.map((m) => names[m] || m) };
         }).filter((g) => g.id) });
       }
@@ -423,7 +398,7 @@ const handleRequest: APIRoute = async ({ request, url, cookies }) => {
       }
       const [session, stageData, names] = await Promise.all([store.getGroupData<Session>(gKey), store.getGroupData<StageData>(stageKey), memberNames(store, module)]);
       const ids = [...new Set([team.leader, ...(team.members ?? [])].filter(Boolean))];
-      const shown = realMembers(ids, names);
+      const shown = groupStudents(ids, names, session).ids;
       const slot = config.slots.find((s) => s.group === team.number);
       const st = stageData?.stage;
       const c = st && session?.status === 'live' ? config.rubric[st.index] : undefined;
@@ -504,7 +479,8 @@ const handleRequest: APIRoute = async ({ request, url, cookies }) => {
         config.teams.map((t) => `${key}:group:${t.number}`), ['group', 'status', 'by', 'at', 'scores', 'startedAt', 'endedAt', 'plannedMinutes', 'lateReason', 'aiShare', 'explainPenalty', 'memberScores', 'memberAi', 'absent'],
       );
       const names = await memberNames(store, module);
-      config = withRealMembers(config, names);
+      const clean = withStudents(config, names, sessions);
+      config = clean.config;
       const policy = policyOf(config);
       const staff = await staffRoster(module);
       // acting as a TA: "me" is the chosen TA, so their assigned groups show as "My groups"
@@ -513,7 +489,7 @@ const handleRequest: APIRoute = async ({ request, url, cookies }) => {
       return json({
         role, me, staff, ai: analysisAvailable(), stt: transcriptionAvailable(), config: role === 'admin' ? { ...config, aiPolicy: policyOf(config) } : { source: config.source, rubric: config.rubric, aiPolicy: policyOf(config), teams: config.teams.map(({ number, ta, ta2, members }) => ({ number, ta, ta2, members })), slots: config.slots, locations: config.locations ?? {}, proposals: config.proposals ?? {} },
         files: role === 'admin' ? (await store.list()).filter((f) => f.module === module && ['submission', 'proposal'].includes(f.kind)).map(({ id, title }) => ({ id, title })) : [],
-        names, board: sessions.map((s) => {
+        names, leftOut: clean.leftOut, board: sessions.map((s) => {
           const { group, status, by, at, scores, startedAt, endedAt, plannedMinutes, lateReason, aiShare, explainPenalty, memberScores, absent } = s;
           // raw/total without members: the group's sum and final mark after the AI usage deductions.
           // With members (individual marking): each member's own total (group-scope marks + their individual marks −

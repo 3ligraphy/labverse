@@ -4,6 +4,7 @@
  * state is lost, saved data stays), the Wi-Fi switch (NetInfo, fetch and Supabase follow it) and Erase phone.
  */
 import type { DeviceSection, DeviceSnapshot } from '../runtime/protocol.ts';
+import { watchScroll } from '../../scripts/scroll-focus.ts';
 import { h } from './dom.ts';
 
 const ICON = {
@@ -88,6 +89,7 @@ export class DevicePanel {
     this.setWifi(snap.online);
     const sections = snap.sections;
     this.body.replaceChildren(...(sections.length ? sections.map((s) => this.section(s)) : [h('p', { class: 'dp-empty' }, 'Nothing is saved on this phone yet.')]));
+    watchScroll(this.body); // a wide table also scrolls with the arrow keys
     this.first = false;
   }
 

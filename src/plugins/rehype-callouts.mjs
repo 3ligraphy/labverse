@@ -5,6 +5,8 @@
  *   > Run the emulator before `npx expo start`.
  *
  * Supported: NOTE, TIP, IMPORTANT, WARNING, CAUTION
+ *
+ * Also: "- [ ] text" becomes a box with its own label (src/scripts/ticks.ts makes it tickable).
  */
 const TYPES = {
   NOTE: 'Note',
@@ -17,6 +19,20 @@ const TYPES = {
 function walk(node, fn) {
   fn(node);
   if (node.children) node.children.forEach((c) => walk(c, fn));
+}
+
+/** <li><input> words</li> → <li><label><input><span>words</span></label></li>; a list inside the item stays outside the label. */
+function labelBox(li) {
+  const host = li.children[0]?.tagName === 'p' ? li.children[0] : li; // a list with empty lines between its items puts the words in a <p>
+  const at = host.children.findIndex((c) => c.tagName === 'input');
+  if (at < 0) return;
+  const isList = (c) => c.tagName === 'ul' || c.tagName === 'ol';
+  const words = host.children.slice(at + 1).filter((c) => !isList(c));
+  if (words[0]?.type === 'text') words[0].value = words[0].value.trimStart();
+  const last = words.at(-1);
+  if (last?.type === 'text') last.value = last.value.trimEnd();
+  const el = (tagName, children) => ({ type: 'element', tagName, properties: {}, children });
+  host.children = [el('label', [host.children[at], el('span', words)]), ...host.children.slice(at + 1).filter(isList)];
 }
 
 export default function rehypeCallouts() {
@@ -34,6 +50,7 @@ export default function rehypeCallouts() {
         }
         return;
       }
+      if (node.type === 'element' && node.tagName === 'li' && node.properties?.className?.includes?.('task-list-item')) return labelBox(node);
       if (node.type !== 'element' || node.tagName !== 'blockquote') return;
       const p = node.children.find((c) => c.type === 'element' && c.tagName === 'p');
       if (!p) return;

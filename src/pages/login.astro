@@ -102,7 +102,7 @@ const json = JSON.stringify({ next: safeNext }).replace(/</g, '\\u003c');
             <form class="auth-form" data-form="forgot" hidden novalidate>
               <div><h2>Reset your password</h2><p class="auth-fine">Type your account’s email and student ID. Your TA gets a notification, and once they approve you choose a new password right here.</p></div>
               <label><span>University email</span><input class="input" type="email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="name.surname@bue.edu.eg" required /></label>
-              <label><span>Student ID</span><input class="input mono" name="studentId" inputmode="numeric" autocomplete="off" maxlength="11" placeholder="e.g. 241995" required /></label>
+              <label><span>Student ID</span><input class="input mono" name="studentId" inputmode="numeric" autocomplete="off" maxlength="11" placeholder="e.g. 123456" required /></label>
               <p class="auth-msg" id="fg-msg" data-msg role="alert"></p>
               <button class="btn btn-primary btn-lg" type="submit">Send to my TA →</button>
               <button type="button" class="auth-link" data-back-in>← Back to sign in</button>
@@ -189,9 +189,10 @@ const json = JSON.stringify({ next: safeNext }).replace(/</g, '\\u003c');
   .auth-steps li.done { color: var(--hero-text); }
   .auth-steps li.done span { background: var(--hero-accent); color: var(--hero-bg); }
   .auth-steps li.now { color: var(--hero-text); border-color: var(--hero-accent); }
-  .auth-steps li.now span { animation: auth-pulse 1.6s ease-in-out infinite; }
-  @keyframes auth-pulse { 50% { box-shadow: 0 0 0 6px color-mix(in oklab, var(--hero-accent) 25%, transparent); } }
-  @media (prefers-reduced-motion: reduce) { .auth-steps li.now span { animation: none; } }
+  .auth-steps li.now span { position: relative; isolation: isolate; }
+  .auth-steps li.now span::after { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: color-mix(in oklab, var(--hero-accent) 25%, transparent); opacity: 0; animation: auth-pulse 1.6s ease-in-out infinite; }
+  @keyframes auth-pulse { 50% { transform: scale(1.5); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .auth-steps li.now span::after { animation: none; } }
 </style>
 
 <script>

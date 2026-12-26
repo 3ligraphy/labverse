@@ -1,0 +1,65 @@
+/**
+ * Who the students of a group are.
+ *
+ * A team's member IDs are collected from the hand-ins, and a report sometimes carries something that only looks like
+ * a student ID: a commit code from a table of commits (such as 0A1B2C3), a phone number, or a name glued to an ID that is
+ * already in the group (OMAR900002). Those are left out, with the reason, so nobody is marked or graded twice.
+ *
+ * Anyone who has a mark of their own or was marked absent is always kept, and so is every ID that does not look like
+ * one of the cases above: a real student must never disappear from a list because their ID has an unusual shape.
+ * Pure: unit-tested (tests/discussion-missing.test.ts).
+ */
+import type { Config, Discussion } from './core.ts';
+
+export type LeftOut = { id: string; name: string; why: string };
+type Evidence = Partial<Pick<Discussion, 'status' | 'memberScores' | 'absent'>> | null | undefined;
+
+const COMMIT = /^(?=.*\d)(?=.*[A-F])[0-9A-F]{7,40}$/;
+const PHONE = /^01[0125]\d{8}$/;
+const digits = (id: string) => /^\d{4,}$/.test(id);
+const plain = (name: string | undefined) => (name ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+const looksLike = (id: string) => (COMMIT.test(id) ? 'a commit code, not a student ID' : PHONE.test(id) ? 'a phone number, not a student ID' : '');
+
+/** The students among a group's collected IDs, in the given order, and what was left out. Never returns an empty group. */
+export function groupStudents(ids: string[], names: Record<string, string>, session?: Evidence): { ids: string[]; out: LeftOut[] } {
+  const marked = (id: string) => Object.keys(session?.memberScores?.[id] ?? {}).length > 0;
+  const present = ids.filter((id, i) => ids.indexOf(id) === i);
+  /** IDs another entry can repeat with something glued in front (OMAR900002) */
+  const real = present.filter((id) => /\d{4}$/.test(id) && !looksLike(id));
+  /** a finished discussion where the TA gave members their own marks: an entry without one was not a person there */
+  const settled = session?.status === 'finished' && present.some(marked);
+
+  const full = new Set<string>();
+  const first = new Set<string>();
+  const remember = (id: string) => { const n = plain(names[id]); if (n) { full.add(n); first.add(n.split(' ')[0]); } };
+  for (const id of present) if (!looksLike(id)) remember(id);
+
+  const why = new Map<string, string>();
+  for (const id of present) {
+    if (marked(id) || session?.absent?.includes(id)) { remember(id); continue; }
+    const twin = digits(id) ? undefined : real.find((other) => other !== id && id.endsWith(other));
+    if (twin) { why.set(id, `the same student as ${twin}`); continue; }
+    const what = looksLike(id);
+    if (!what) continue;
+    const name = plain(names[id]);
+    if (!name || full.has(name) || first.has(name.split(' ')[0])) why.set(id, what);
+    else if (settled) why.set(id, `${what}: nobody marked it in the discussion`);
+    else remember(id);
+  }
+  const kept = present.filter((id) => !why.has(id));
+  if (!kept.length) return { ids: present, out: [] };
+  return { ids: kept, out: present.filter((id) => why.has(id)).map((id) => ({ id, name: names[id] ?? '', why: why.get(id)! })) };
+}
+
+/** The config with every team's members reduced to its students, and what was left out of which group. */
+export function withStudents(config: Config, names: Record<string, string>, sessions: ({ group: number } & NonNullable<Evidence>)[] = []): { config: Config; leftOut: (LeftOut & { group: number })[] } {
+  const bySession = new Map(sessions.map((s) => [s.group, s]));
+  const leftOut: (LeftOut & { group: number })[] = [];
+  const teams = config.teams.map((t) => {
+    if (!t.members) return t;
+    const { ids, out } = groupStudents(t.members, names, bySession.get(t.number));
+    leftOut.push(...out.map((x) => ({ ...x, group: t.number })));
+    return { ...t, members: ids };
+  });
+  return { config: { ...config, teams }, leftOut };
+}

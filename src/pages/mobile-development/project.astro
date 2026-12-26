@@ -1,4 +1,5 @@
 ---
+import Crumbs from '@/components/Crumbs.astro';
 import { render } from 'astro:content';
 import Base from '@/layouts/Base.astro';
 import Icon from '@/components/Icon.astro';
@@ -35,9 +36,9 @@ const nav = d ? [
       <header class="pjh">
         <div class="pjh-bg" aria-hidden="true"><div class="pjh-orb"></div></div>
         <div class="container pjh-inner">
-          <nav class="crumbs" aria-label="Breadcrumb"><a href="/">~</a><span aria-hidden="true">/</span><span aria-current="page">project</span></nav>
+          <Crumbs items={[{ label: 'Mobile Development', href: '/mobile-development' }, { label: 'Project' }]} />
           <div class="pjh-top" data-reveal>
-            <span class="pjh-badge mono"><span class="live"></span> CAPSTONE · COURSE PROJECT</span>
+            <span class="pjh-badge mono"><span class="live glow-dot"></span> CAPSTONE · COURSE PROJECT</span>
             <span class="mono pjh-due">Final due <b>{formatDeadline(d.deadline)}</b></span>
           </div>
           <h1 class="pjh-title" data-reveal style="--d:80ms">{d.tagline}</h1>
@@ -82,7 +83,7 @@ const nav = d ? [
             <form class="pjr-form" data-pjr-form novalidate>
               <label for="pjr-id">Student ID</label>
               <div class="pjr-row">
-                <input id="pjr-id" class="input mono" name="studentId" inputmode="numeric" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="e.g. 241995" required />
+                <input id="pjr-id" class="input mono" name="studentId" inputmode="numeric" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="e.g. 123456" required />
                 <button class="btn btn-primary" type="submit">Show my result</button>
               </div>
               <p class="pjr-msg" role="status" data-pjr-msg></p>
@@ -181,12 +182,12 @@ const nav = d ? [
 
 <style>
   .pjh { position: relative; overflow: hidden; isolation: isolate; background: var(--hero-bg); color: var(--hero-text); padding-top: calc(var(--nav-h) + 64px); padding-bottom: 72px; }
-  .pjh .crumbs { color: var(--hero-dim); }
+  .pjh :global(.crumbs) { color: var(--hero-dim); }
   .pjh-bg { position: absolute; inset: 0; z-index: -1; }
     .pjh-orb { position: absolute; width: 720px; height: 720px; right: -160px; top: -260px; border-radius: 50%; background: radial-gradient(circle, var(--hero-glow), transparent 62%); filter: blur(20px); }
   .pjh-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
   .pjh-badge { display: inline-flex; align-items: center; gap: 10px; font-size: 12px; letter-spacing: 0.12em; color: var(--hero-accent); }
-  .pjh-badge .live { width: 8px; height: 8px; border-radius: 50%; background: var(--hero-accent); animation: pulse-ring 2s infinite; }
+  .pjh-badge .live { width: 8px; height: 8px; border-radius: 50%; background: var(--hero-accent); }
   .pjh-due { font-size: 12px; color: var(--hero-muted); }
   .pjh-due b { color: var(--hero-warn); font-weight: 500; }
   .pjh-title { margin-top: 32px; font-size: clamp(3rem, 1.4rem + 6vw, 7.5rem); line-height: 0.92; letter-spacing: -0.05em; font-weight: 700; max-width: 13ch; }
@@ -198,7 +199,7 @@ const nav = d ? [
   .pjh-stats dt { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--hero-dim); }
   .pjh-stats dd { font-family: var(--font-display); font-size: 48px; font-weight: 600; letter-spacing: -0.04em; margin-top: 6px; line-height: 1; }
 
-  .pj-subnav { position: sticky; top: 56px; z-index: 50; background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+  .pj-subnav { position: sticky; top: 56px; z-index: 50; background: var(--bar); border-bottom: 1px solid var(--line); }
   .pj-subnav ul { list-style: none; padding: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
   .pj-subnav a { position: relative; display: block; padding: 14px 12px; font-size: 13.5px; color: var(--text-3); white-space: nowrap; transition: color var(--t-fast); }
   .pj-subnav a:hover, .pj-subnav a.active { color: var(--text); }

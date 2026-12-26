@@ -39,7 +39,7 @@ const ERRORS = [
   <div class="jr-grid">
     <div class="jr-files">
       {html.map((lines, k) => (
-        <pre class="stp-code jr-file stp-only" data-at={`${k + 1}:show`} aria-label={`eas.json, case ${k + 1}`}>{lines.map((l, i) => <span class="stp-ln" data-at={CASES[k].bad === i ? `${k + 1}:stop` : ''} set:html={l || ' '} />)}</pre>
+        <pre class="stp-code jr-file stp-only" data-at={`${k + 1}:show`} role="group" aria-label={`eas.json, case ${k + 1}`}>{lines.map((l, i) => <span class="stp-ln" data-at={CASES[k].bad === i ? `${k + 1}:stop` : ''} set:html={l || ' '} />)}</pre>
       ))}
     </div>
     <div class="jr-side">

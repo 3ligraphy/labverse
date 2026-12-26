@@ -43,10 +43,14 @@
 .dz .btn svg { width: 14px; height: 14px; }
 .dz-chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: var(--r-full); border: 1px solid var(--line-2); color: var(--text-2); font-size: 12px; font-weight: 550; white-space: nowrap; }
 .dz-chip[data-tone='live'] { border-color: color-mix(in oklab, var(--ok) 40%, transparent); color: var(--ok); background: var(--ok-soft); }
-.dz-chip[data-tone='live']::before, .dz-live::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 0 currentColor; animation: dz-pulse 1.8s infinite; }
+.dz-chip[data-tone='live']::before, .dz-live::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+/* the ring that grows out of a live dot: transform and opacity only, see .glow-dot in global.css */
+.dz-chip[data-tone='live'], .dz-live, .dz-sync[data-state='ok'] i, .dz-part.is-target .dz-rec-part i { position: relative; }
+.dz-chip[data-tone='live']::after, .dz-live::after, .dz-sync[data-state='ok'] i::after, .dz-part.is-target .dz-rec-part i::after { content: ''; position: absolute; left: 0; top: calc(50% - 3px); width: 6px; height: 6px; border-radius: 50%; background: color-mix(in oklab, currentColor 60%, transparent); animation: dz-pulse 1.8s infinite; }
+.dz-chip[data-tone='live']::after { left: 9px; }
 .dz-chip[data-tone='done'] { border-color: transparent; background: var(--surface-3); color: var(--text-2); }
 .dz-live { display: inline-flex; align-items: center; gap: 5px; color: var(--ok); font: 650 10.5px var(--font-mono); text-transform: uppercase; letter-spacing: .08em; }
-@keyframes dz-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, currentColor 60%, transparent); } 70% { box-shadow: 0 0 0 6px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+@keyframes dz-pulse { 70%, 100% { transform: scale(3); opacity: 0; } }
 .dz-card { border: 1px solid var(--hair); border-radius: 14px; background: var(--panel); }
 .dz-sub { display: flex; align-items: center; gap: 8px; min-height: 26px; }
 .dz-sub h3, .dz-sub label { font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: .07em; color: var(--text-2); display: inline-flex; align-items: center; gap: 6px; }
@@ -71,7 +75,7 @@
 .dz-dot { position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 2px var(--surface); }
 .dz-sync { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; margin-right: 4px; border-radius: var(--r-full); border: 1px solid var(--hair); color: var(--text-2); font: 600 11.5px var(--font-mono); }
 .dz-sync i { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); }
-.dz-sync[data-state='ok'] i { background: var(--ok); animation: dz-pulse 2.4s infinite; color: var(--ok); }
+.dz-sync[data-state='ok'] i { background: var(--ok); color: var(--ok); }
 .dz-sync[data-state='error'] { color: var(--danger); border-color: color-mix(in oklab, var(--danger) 35%, transparent); }
 .dz-sync[data-state='error'] i { background: var(--danger); }
 .dz-top-r .i-sun { display: none; }
@@ -532,7 +536,6 @@
 .dz-rec-part i { width: 7px; height: 7px; border-radius: 50%; background: var(--danger); color: var(--danger); }
 .dz-part.is-target { border-color: color-mix(in oklab, var(--danger) 50%, transparent); box-shadow: 0 0 0 4px color-mix(in oklab, var(--danger) 10%, transparent), 0 10px 30px -18px var(--danger); }
 .dz-part.is-target .dz-rec-part { background: color-mix(in oklab, var(--danger) 12%, transparent); border-color: color-mix(in oklab, var(--danger) 50%, transparent) !important; color: var(--danger) !important; }
-.dz-part.is-target .dz-rec-part i { animation: dz-pulse 1.4s infinite; }
 .dz-part.is-target textarea[data-answer] { border-color: color-mix(in oklab, var(--danger) 35%, transparent); }
 
 /* general notes collapsible */
@@ -1168,6 +1171,46 @@
 .dz-room { display: flex; align-items: center; gap: 10px; margin: 2px 0 10px; color: var(--text-2); font-size: 13px; }
 .dz-room-k { flex: none; font-weight: 600; }
 .dz-room-in { flex: 1; max-width: 360px; height: 32px; font-size: 13px; }
+/* marks nobody entered (src/scripts/discussion-missing.ts) */
+.dz-miss-btn[data-tone='warn'] { border-style: solid; border-color: color-mix(in oklab, var(--warn) 45%, transparent); background: var(--warn-soft); color: var(--text); }
+.dz-miss-btn[data-tone='warn'] .dz-count { background: var(--warn); color: var(--bg); }
+.dz-next-warn { border-color: color-mix(in oklab, var(--warn) 45%, transparent); background: var(--warn-soft); text-align: left; }
+.dz-miss { flex: 1; min-height: 0; overflow: auto; padding: 22px 28px 40px; }
+.dz-miss > * { max-width: 860px; margin-inline: auto; }
+.dz-miss-top { display: flex; gap: 12px; align-items: flex-start; }
+.dz-miss-top h1 { font-family: var(--font-display); font-size: 26px; letter-spacing: -0.03em; }
+.dz-miss-top h1:focus-visible { outline: none; }
+.dz-miss-top p { margin-top: 4px; max-width: 68ch; color: var(--text-2); }
+.dz-miss-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 18px 6px; }
+.dz-miss-scope { color: var(--text-2); font-size: 13px; }
+.dz-miss-list { display: grid; }
+.dz-miss-g { padding: 20px 0 22px; border-top: 1px solid var(--hair); }
+.dz-miss-g:first-child { border-top: 0; }
+.dz-miss-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.dz-miss-h h2 { font-size: 17px; }
+.dz-miss-h span { color: var(--text-2); font-size: 13px; }
+.dz-miss-h .dz-link { margin-left: auto; }
+.dz-miss-open { margin-block: 6px 10px !important; color: var(--text-2); max-width: 68ch; }
+.dz-miss-who { margin-top: 14px; }
+.dz-miss-who h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 650; }
+.dz-miss-who h3 small { color: var(--text-3); font-size: 12px; font-weight: 500; }
+.dz-miss ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.dz-miss-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) 236px; align-items: center; gap: 6px 18px; min-height: 48px; padding: 6px 0; }
+.dz-miss-row + .dz-miss-row { border-top: 1px solid var(--hair); }
+.dz-miss-part { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 7px; }
+.dz-miss-part small { color: var(--text-3); }
+.dz-miss-mates { color: var(--text-2); font-size: 13px; }
+.dz-miss-act { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; min-height: 34px; }
+.dz-miss-act .input { width: 74px; height: 34px; padding: 0 8px; font-size: 13.5px; }
+.dz-miss-give { border-color: color-mix(in oklab, var(--accent-text) 45%, transparent); background: var(--accent-soft); color: var(--accent-text); }
+.dz-miss-note { color: var(--text-3); font-size: 12.5px; }
+.dz-miss-note:empty { display: none; }
+.dz-miss-act[data-state='saved'], .dz-miss-act[data-state='saved'] .dz-miss-note { color: var(--ok); }
+.dz-miss-act[data-state='error'] .dz-miss-note { color: var(--danger); }
+.dz-miss-out { padding-top: 18px; border-top: 1px solid var(--hair); color: var(--text-2); font-size: 13px; }
+.dz-miss-out summary { cursor: pointer; font-weight: 600; min-height: 28px; }
+.dz-miss-out li { display: grid; grid-template-columns: 80px 130px minmax(0, 1fr); gap: 12px; padding: 5px 0; }
+.dz-dialog p { white-space: pre-line; }
 /* coursework sheet dialog */
 .dz-sheet-btn { margin-bottom: 6px; border-style: solid !important; color: var(--text) !important; }
 .dz-sheet-dialog { width: min(560px, 92vw); }

@@ -251,3 +251,34 @@ test('react-native-web’s note that useNativeDriver is missing (true in every b
   assert.deepEqual(messages.filter((m) => m.type === 'log').map((m) => m.text), ['Scanned: https://expo.dev', 'Your own warning about useNativeDriver stays']);
   assert.deepEqual(await runtime.rpc('logs', []), ['Scanned: https://expo.dev', 'Your own warning about useNativeDriver stays'], 'the checks do not see it either');
 });
+
+test('a button pressed in the very moment the screen changes uses the new state, like on a phone', async () => {
+  const { run, d, container } = harness();
+  await run({
+    'App.tsx': `import { useEffect, useState } from 'react';
+import { View, Text, Pressable } from 'react-native';
+export default function App() {
+  const [user, setUser] = useState('');
+  const [log, setLog] = useState('');
+  useEffect(() => { setTimeout(() => setUser('Sara'), 40); }, []);
+  return (
+    <View>
+      <Text>{user ? 'Signed in' : 'Signing in…'}</Text>
+      <Pressable testID="a" onPress={() => setLog((l) => l + (user ? ' upload for ' + user : ' no user yet'))}><Text>Upload</Text></Pressable>
+      <Pressable testID="b" disabled={!user} onPress={() => setLog((l) => l + ' enabled')}><Text>Save</Text></Pressable>
+      <Text testID="log">{log}</Text>
+    </View>
+  );
+}`,
+  });
+  // a MutationObserver runs right after React wrote the new text, before anything else gets a turn
+  await new Promise<void>((done) => {
+    const seen = new MutationObserver(() => {
+      if (!/Signed in/.test(container.textContent ?? '')) return;
+      seen.disconnect();
+      void Promise.all([d.press({ testID: 'a' }), d.press({ testID: 'b' })]).then(() => done());
+    });
+    seen.observe(container, { subtree: true, childList: true, characterData: true });
+  });
+  assert.equal((await d.find({ testID: 'log' }))[0].text, 'upload for Sara enabled');
+});

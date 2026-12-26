@@ -1,88 +1,82 @@
 ---
 /**
- * All modules, by faculty and then by year: a tab per faculty, and under it every year of the catalogue
- * (Admin → Catalogue), each with its modules — or "No modules yet". A module for every year is listed under each
- * year; a module for every faculty under each faculty. Every module is open to everyone; a lock (set by staff on
- * the module page) is shown on its card. The faculty comes from ?faculty=, else the student's own, else the first.
+ * All modules: every module once, filtered by faculty (tabs) and year (buttons, only years that have modules).
+ * /modules?faculty=…&year=… opens it filtered. Without a faculty in the address a signed-in student starts on their
+ * own. Every module is open to everyone; a lock (set by staff on the module page) is shown on its card.
  */
 import Base from '@/layouts/Base.astro';
+import Icon from '@/components/Icon.astro';
+import ResumeLink from '@/components/ResumeLink.astro';
 import { hubData } from '@/lib/accounts/hub';
 import { ANY_FACULTY } from '@/lib/accounts/core';
+import { fits, yearChoices, yearsLabel, type Listed } from '@/lib/platform/directory';
 import { yearId } from '@/lib/platform/trail';
+import { labs as wirelessLabs, lectures, wirelessModule } from '@/lib/wireless/module';
 
 export const prerender = false;
 Astro.response.headers.set('cache-control', 'public, max-age=0, s-maxage=30, stale-while-revalidate=120');
 const { cards, settings } = await hubData();
-const asked = Astro.url.searchParams.get('faculty') ?? '';
-const selected = settings.faculties.some((f) => f.slug === asked) ? asked : '';
-const panels = settings.faculties.map((f) => {
-  const mine = cards.filter((c) => c.faculty === f.slug || c.faculty === ANY_FACULTY);
-  return {
-    faculty: f, count: mine.length,
-    years: settings.years.map((year) => ({ year, cards: mine.filter((c) => !c.years.length || c.years.some((y) => y.toLowerCase() === year.toLowerCase())) })),
-  };
-});
-const first = selected || settings.faculties[0]?.slug || '';
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+type Card = Listed & { slug: string; code: string; tag: string; title: string; description: string; href: string; color: string; chips: string[]; now: boolean; foot: string; locked: boolean };
+const modules: Card[] = [
+  ...cards.map((m) => ({
+    slug: m.slug, code: m.code || 'Module', tag: m.category, title: m.title, description: m.description, href: m.href, color: m.color, faculty: m.faculty, years: m.years, locked: m.locked,
+    now: m.semester === settings.activeSemester || m.semester === 'Both',
+    chips: [m.semester === 'Both' ? 'Both semesters' : m.semester, yearsLabel(m.years), m.faculty === ANY_FACULTY ? 'Every faculty' : '', m.specializations.length > 1 ? `${m.specializations.length} specializations` : m.specializations[0] ?? ''].filter(Boolean),
+    foot: [plural(m.labs, 'lab'), m.term].filter(Boolean).join(' · '),
+  })),
+  // written in code, open without an account; nobody has set its faculty or year yet, so it shows when nothing is filtered
+  { slug: wirelessModule.slug, code: 'Module', tag: 'Open', title: wirelessModule.title, description: 'Interactive lectures linked slide by slide to their PDFs, and guided question sheets with checked answers.', href: '/wireless', color: wirelessModule.color, faculty: '', years: null, locked: false,
+    now: false, chips: ['No sign-in'], foot: `${plural(lectures.length, 'lecture')} · ${plural(wirelessLabs.length, 'lab')}` },
+];
+
+const ask = Astro.url.searchParams;
+const faculties = settings.faculties.map((f) => ({ slug: f.slug, name: f.name, count: modules.filter((m) => fits(m, f.slug, '')).length })).filter((f) => f.count);
+const faculty = faculties.find((f) => f.slug === ask.get('faculty'))?.slug ?? '';
+const year = settings.years.find((y) => y.toLowerCase() === (ask.get('year') ?? '').toLowerCase()) ?? '';
+const choices = yearChoices(modules, settings.years, faculty);
+const shown = modules.filter((m) => fits(m, faculty, year)).length;
+const link = (f: string, y = '') => { const q = new URLSearchParams(); if (f) q.set('faculty', f); if (y) q.set('year', y); return `/modules${q.size ? `?${q}` : ''}`; };
+const json = JSON.stringify({ years: settings.years, modules: modules.map(({ faculty, years }) => ({ faculty, years })), old: faculties.flatMap((f) => settings.years.map((y) => [yearId(y, f.slug), f.slug, y])) }).replace(/</g, '\\u003c');
 ---
 <Base title="All modules" description="Every module, by faculty and year. Open any lab, any time.">
-  <section class="md" data-md data-asked={selected}>
+  <section class="md" data-md data-faculty={faculty} data-year={year} data-asked={ask.has('faculty') || ask.has('year') ? '' : undefined}>
+    <script type="application/json" data-md-data set:html={json} />
     <div class="md-sky" aria-hidden="true"></div>
     <div class="container">
-      <p class="md-k mono">All modules · {settings.activeSemester} is active · {cards.length} module{cards.length === 1 ? '' : 's'}</p>
       <h1 class="md-t">All <span>modules</span></h1>
-      <p class="md-l">Choose your faculty, then your year. Every lab is open to everyone, any time, unless its teaching team locks it.</p>
+      <p class="md-l">Every lab is open to everyone, any time, unless its teaching team locks it.</p>
+      <div class="md-resume"><ResumeLink /></div>
 
-      <nav class="md-tabs" aria-label="Faculties">
-        {panels.map((p) => (
-          <a href={`/modules?faculty=${encodeURIComponent(p.faculty.slug)}`} data-tab={p.faculty.slug} aria-current={p.faculty.slug === first ? 'page' : undefined}>
-            {p.faculty.name}<small class="mono">{p.count}</small>
-          </a>
+      <div class="md-bar">
+        <nav class="md-tabs" aria-label="Faculties">
+          {[{ slug: '', name: 'All', count: modules.length }, ...faculties].map((f) => (
+            <a href={link(f.slug)} data-tab={f.slug} aria-current={f.slug === faculty ? 'page' : undefined}>{f.name}<small class="mono">{f.count}</small></a>
+          ))}
+        </nav>
+        <input class="md-q" type="search" placeholder="Search by name, code or topic" data-md-q aria-label="Search modules" />
+      </div>
+      <nav class="md-years" aria-label="Year" data-md-years hidden={!choices.length}>
+        {['', ...settings.years].map((y) => (
+          <a href={link(faculty, y)} data-year-pick={y} aria-current={y === year ? 'true' : undefined} hidden={Boolean(y) && !choices.includes(y) && y !== year}>{y || 'Any year'}</a>
         ))}
       </nav>
-      <input class="md-q" type="search" placeholder="Search modules by name, code or description" data-md-q aria-label="Search modules" />
+      <p class="sr-only" role="status" data-md-count>{plural(shown, 'module')}</p>
 
-      {panels.map((p) => (
-        <div class="md-panel" data-panel={p.faculty.slug} hidden={p.faculty.slug !== first}>
-          {p.years.map((y) => (
-            <section class="md-group" id={yearId(y.year, p.faculty.slug)} data-group>
-              <h2 class="md-gh"><span>{y.year}</span><small class="mono" data-group-count>{y.cards.length} module{y.cards.length === 1 ? '' : 's'}</small></h2>
-              {y.cards.length ? (
-                <div class="md-grid">
-                  {y.cards.map((m, i) => (
-                    <article class="mcard" style={`--c:${m.color}; --i:${i}`} data-card data-text={`${m.title} ${m.code} ${m.description} ${m.term}`.toLowerCase()}>
-                      <span class="mcard-top"><span>{m.code || 'Module'}</span><span class="mcard-tag">{m.category}</span></span>
-                      <h3><a class="module-card-link" href={m.href}>{m.title}</a></h3>
-                      <span class="md-chips mono">
-                        <span class:list={['md-chip', { on: m.semester === settings.activeSemester || m.semester === 'Both' }]}>{m.semester === 'Both' ? 'Both semesters' : m.semester}</span>
-                        {!m.years.length && <span class="md-chip">Every year</span>}
-                        {m.faculty === ANY_FACULTY && <span class="md-chip">Every faculty</span>}
-                        {m.specializations.map((s) => <span class="md-chip spec">{s}</span>)}
-                      </span>
-                      {m.description && <p>{m.description}</p>}
-                      {m.locked && <span class="md-lock mono">🔒 Labs locked by the teaching team</span>}
-                      <span class="mcard-foot"><span>{m.labs} lab{m.labs === 1 ? '' : 's'}{m.term && ` · ${m.term}`}</span><span class="mcard-go" aria-hidden="true">→</span></span>
-                    </article>
-                  ))}
-                </div>
-              ) : <p class="md-empty">No modules yet.</p>}
-              <p class="md-empty" data-none hidden>No module here matches your search.</p>
-            </section>
-          ))}
-        </div>
-      ))}
-
-      <section class="md-group md-open-session">
-        <h2 class="md-gh"><span>Open study sessions</span><small class="mono">NO SIGN-IN REQUIRED</small></h2>
-        <div class="md-grid">
-          <article class="mcard" style="--c:#63e6ff; --i:0">
-            <span class="mcard-top"><span>Wireless Networks</span><span class="mcard-tag">open module</span></span>
-            <h3><a class="module-card-link" href="/wireless">Wireless Networks</a></h3>
-            <span class="md-chips mono"><span class="md-chip on">Lectures</span><span class="md-chip on">Labs</span><span class="md-chip">Interactive</span></span>
-            <p>Interactive lectures linked slide by slide to their PDFs (Week 1: Wireless communication), and guided labs (Week 6: Sheet 3, antennas &amp; propagation).</p>
-            <span class="mcard-foot"><span>1 lecture · 1 lab</span><span class="mcard-go" aria-hidden="true">→</span></span>
+      <div class="md-grid">
+        {modules.map((m, i) => (
+          <article class="mcard" style={`--c:${m.color}`} data-card={i} data-text={`${m.title} ${m.code} ${m.description} ${m.foot} ${m.chips.join(' ')}`.toLowerCase()} hidden={!fits(m, faculty, year)}>
+            <span class="mcard-top"><span>{m.code}</span><span class="mcard-tag">{m.tag}</span></span>
+            <h2><a class="module-card-link" href={m.href}>{m.title}</a></h2>
+            <span class="md-chips mono">{m.chips.map((c, n) => <span class:list={['md-chip', { on: m.now && n === 0 }]}>{c}</span>)}</span>
+            {m.description && <p>{m.description}</p>}
+            {m.locked && <span class="md-lock"><Icon name="lock" size={15} /> Labs locked by the teaching team</span>}
+            <span class="mcard-foot"><span>{m.foot}</span><span class="mcard-go" aria-hidden="true"><Icon name="arrow" size={18} /></span></span>
           </article>
-        </div>
-      </section>
+        ))}
+      </div>
+      <p class="md-empty" data-md-none hidden={shown > 0}>No module matches. <a href="/modules" data-md-reset>Show all modules</a></p>
     </div>
   </section>
 </Base>
@@ -91,72 +85,102 @@ const first = selected || settings.faculties[0]?.slug || '';
   .md { --g1: #c8ff4d; --g2: #7cb1ff; position: relative; min-height: 100dvh; padding: calc(var(--nav-h) + 48px) 0 100px; background: var(--hero-bg); color: var(--hero-text); isolation: isolate; overflow: hidden; }
   :root[data-theme='light'] .md { --g1: #9fd400; --g2: #3d7be0; }
   .md-sky { position: absolute; inset: 0; z-index: -1; background: radial-gradient(circle at 90% -10%, color-mix(in oklab, var(--g2) 35%, transparent), transparent 45%), radial-gradient(circle at 0% 30%, color-mix(in oklab, var(--g1) 25%, transparent), transparent 40%); }
-  .md-k { font-size: 12px; color: var(--hero-accent); }
-  .md-t { margin-top: 14px; font-size: clamp(2.6rem, 1.4rem + 5vw, 6rem); letter-spacing: -.04em; line-height: .92; }
+  .md-t { font-size: clamp(2.4rem, 1.6rem + 3vw, 4.4rem); letter-spacing: -.04em; line-height: .95; }
   .md-t span { color: var(--hero-accent); }
-  .md-l { margin-top: 18px; max-width: 66ch; color: var(--hero-lead); font-size: var(--fs-md); }
-  .md-tabs { margin-top: 30px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .md-l { margin-top: 14px; max-width: 66ch; color: var(--hero-lead); font-size: var(--fs-md); }
+  .md-resume { margin-top: 22px; }
+  .md-resume:has([hidden]) { display: none; }
+  .md-bar { margin-top: 26px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+  .md-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
   .md-tabs a { display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--hero-line); color: var(--hero-lead); font-weight: 600; background: color-mix(in oklab, var(--hero-bg) 55%, transparent); backdrop-filter: blur(10px); }
   .md-tabs a small { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: color-mix(in oklab, var(--hero-text) 10%, transparent); }
   .md-tabs a[aria-current='page'] { color: var(--hero-text); border-color: var(--hero-accent); background: color-mix(in oklab, var(--hero-accent) 14%, transparent); }
-  .md-q { margin-top: 14px; width: min(100%, 520px); height: 50px; padding: 0 20px; border-radius: 999px; border: 1px solid var(--hero-line); background: color-mix(in oklab, var(--hero-bg) 60%, transparent); color: var(--hero-text); font: 16px var(--font-body); backdrop-filter: blur(12px); }
+  .md-years { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 4px; }
+  .md-years[hidden], .md-years a[hidden] { display: none; }
+  .md-years a { padding: 8px 14px; border-radius: 999px; color: var(--hero-lead); font-size: 14px; font-weight: 550; }
+  .md-years a:hover { color: var(--hero-text); }
+  .md-years a[aria-current] { color: var(--hero-text); background: color-mix(in oklab, var(--hero-text) 10%, transparent); }
+  .md-q { flex: 0 1 320px; min-width: min(100%, 240px); height: 48px; padding: 0 20px; border-radius: 999px; border: 1px solid var(--hero-line); background: color-mix(in oklab, var(--hero-bg) 60%, transparent); color: var(--hero-text); font: 16px var(--font-body); backdrop-filter: blur(12px); }
   .md-q:focus { outline: none; border-color: var(--hero-accent); box-shadow: 0 0 0 4px color-mix(in oklab, var(--hero-accent) 20%, transparent); }
-  .md-group { margin-top: 40px; scroll-margin-top: calc(var(--nav-h) + 24px); }
-  .md-gh { display: flex; align-items: baseline; gap: 14px; font-size: clamp(1.6rem, 1.1rem + 1.4vw, 2.6rem); letter-spacing: -.04em; padding-bottom: 12px; border-bottom: 1px solid var(--hero-line); }
-  .md-gh small { font-size: 12px; letter-spacing: .08em; color: var(--hero-dim); }
-  .md-empty { margin-top: 16px; padding: 18px 20px; border-radius: 16px; border: 1px dashed var(--hero-line); color: var(--hero-lead); }
-  .md-grid { margin-top: 18px; display: grid; gap: 18px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+  .md-empty a { color: var(--hero-accent); text-decoration: underline; text-underline-offset: 4px; }
+  .md-empty { margin-top: 24px; padding: 18px 20px; border-radius: 16px; border: 1px dashed var(--hero-line); color: var(--hero-lead); }
+  .md-grid { margin-top: 24px; display: grid; gap: 18px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
   .md-chips { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; }
   .md-chip { padding: 3px 9px; border-radius: 999px; border: 1px solid var(--hero-line); color: var(--hero-lead); }
   .md-chip.on { border-color: var(--hero-accent); color: var(--hero-accent); }
-  .md-chip.spec { border-color: color-mix(in oklab, var(--c) 55%, var(--hero-line)); color: var(--hero-text); }
-  .md-lock { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--hero-warn); }
+  .md-lock { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; color: var(--hero-warn); }
   .md .mcard { position: relative; display: grid; gap: 12px; align-content: start; min-height: 220px; padding: 24px; border-radius: 24px; overflow: hidden; color: var(--hero-text); isolation: isolate;
     border: 1px solid color-mix(in oklab, var(--c) 35%, var(--hero-line)); background: color-mix(in oklab, var(--hero-bg) 50%, transparent); backdrop-filter: blur(14px); transition: transform 300ms var(--ease-out), box-shadow 300ms; }
+  .md .mcard[hidden] { display: none; }
   .md .mcard > * { min-width: 0; }
   .md .mcard::after { content: ''; position: absolute; inset: auto -30% -60% auto; width: 280px; height: 280px; border-radius: 50%; background: radial-gradient(circle, color-mix(in oklab, var(--c) 45%, transparent), transparent 65%); z-index: -1; opacity: .5; }
   .md .mcard:hover { transform: translateY(-5px); box-shadow: 0 26px 50px -28px color-mix(in oklab, var(--c) 70%, transparent), 0 0 0 1px var(--c); }
   .md .mcard-top { display: flex; justify-content: space-between; gap: 8px; font: 500 12px var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--hero-dim); }
   .md .mcard-tag { padding: 3px 9px; border-radius: 999px; border: 1px solid color-mix(in oklab, var(--c) 50%, transparent); color: var(--hero-text); }
-  .md .mcard h3 { font-size: 1.7rem; letter-spacing: -.04em; line-height: 1; }
+  .md .mcard h2 { font-size: 1.7rem; letter-spacing: -.04em; line-height: 1; }
   .md .mcard p { color: var(--hero-lead); font-size: 14.5px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .md .mcard-foot { margin-top: auto; display: flex; justify-content: space-between; align-items: center; font: 500 12px var(--font-mono); color: var(--hero-dim); }
-  .md .mcard-go { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--c); color: #0b0d10; }
+  .md .mcard-go { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--c); color: #0b0d10; color: oklch(from var(--c) clamp(0, (.6 - l) * 1000, 1) 0 0); }
 </style>
 
 <script>
   import { onPageLoad } from '@/scripts/page-load';
   import { getMe } from '@/scripts/me';
+  import { fits, yearChoices, type Listed } from '@/lib/platform/directory';
   onPageLoad(async () => {
     const root = document.querySelector<HTMLElement>('[data-md]');
     if (!root || root.dataset.wired) return;
     root.dataset.wired = '1';
-    const tabs = [...root.querySelectorAll<HTMLAnchorElement>('[data-tab]')];
-    const show = (slug: string) => {
-      if (!tabs.some((t) => t.dataset.tab === slug)) return;
-      tabs.forEach((t) => (t.dataset.tab === slug ? t.setAttribute('aria-current', 'page') : t.removeAttribute('aria-current')));
-      root.querySelectorAll<HTMLElement>('[data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== slug));
-    };
-    tabs.forEach((t) => t.addEventListener('click', (e) => {
-      e.preventDefault();
-      show(t.dataset.tab!);
-      history.replaceState(history.state, '', `?faculty=${encodeURIComponent(t.dataset.tab!)}`);
-    }));
-    // no faculty asked for: a signed-in student starts on their own
-    if (!root.dataset.asked) {
-      const me = await getMe<{ user: { profile?: { faculty?: string } } | null }>();
-      if (me?.user?.profile?.faculty) show(me.user.profile.faculty);
-    }
+    const data = JSON.parse(root.querySelector('[data-md-data]')!.textContent!) as { years: string[]; modules: Listed[]; old: [string, string, string][] };
+    const all = <T extends HTMLElement>(s: string) => [...root.querySelectorAll<T>(s)];
+    const tabs = all<HTMLAnchorElement>('[data-tab]');
+    const picks = all<HTMLAnchorElement>('[data-year-pick]');
+    const cards = all('[data-card]');
     const q = root.querySelector<HTMLInputElement>('[data-md-q]')!;
-    q.addEventListener('input', () => {
-      const t = q.value.trim().toLowerCase();
-      root.querySelectorAll<HTMLElement>('[data-group]').forEach((g) => {
-        const cards = [...g.querySelectorAll<HTMLElement>('[data-card]')];
-        let n = 0;
-        for (const c of cards) { c.hidden = Boolean(t) && !c.dataset.text!.includes(t); if (!c.hidden) n++; }
-        const none = g.querySelector<HTMLElement>('[data-none]');
-        if (none) none.hidden = !t || !cards.length || n > 0;
+    let faculty = root.dataset.faculty ?? '';
+    let year = root.dataset.year ?? '';
+
+    const address = (f: string, y: string) => {
+      const query = new URLSearchParams();
+      if (f) query.set('faculty', f);
+      if (y) query.set('year', y);
+      return `/modules${query.size ? `?${query}` : ''}`;
+    };
+    const paint = () => {
+      const choices = yearChoices(data.modules, data.years, faculty);
+      if (year && !choices.includes(year)) year = ''; // a year this faculty has nothing special for
+      tabs.forEach((t) => (t.dataset.tab === faculty ? t.setAttribute('aria-current', 'page') : t.removeAttribute('aria-current')));
+      root.querySelector<HTMLElement>('[data-md-years]')!.hidden = !choices.length;
+      picks.forEach((p) => {
+        const y = p.dataset.yearPick!;
+        p.hidden = Boolean(y) && !choices.includes(y);
+        p.href = address(faculty, y);
+        if (y === year) p.setAttribute('aria-current', 'true'); else p.removeAttribute('aria-current');
       });
-    });
+      const words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      let n = 0;
+      for (const c of cards) {
+        c.hidden = !fits(data.modules[Number(c.dataset.card)], faculty, year) || !words.every((w) => c.dataset.text!.includes(w));
+        if (!c.hidden) n++;
+      }
+      root.querySelector<HTMLElement>('[data-md-none]')!.hidden = n > 0;
+      root.querySelector('[data-md-count]')!.textContent = `${n} module${n === 1 ? '' : 's'}`;
+    };
+    const go = (f: string, y: string) => { faculty = f; year = y; paint(); history.replaceState(history.state, '', address(faculty, year)); };
+    const plain = (e: MouseEvent) => !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0;
+    tabs.forEach((t) => t.addEventListener('click', (e) => { if (plain(e)) { e.preventDefault(); go(t.dataset.tab!, year); } }));
+    picks.forEach((p) => p.addEventListener('click', (e) => { if (plain(e)) { e.preventDefault(); go(faculty, p.dataset.yearPick!); } }));
+    root.querySelector('[data-md-reset]')!.addEventListener('click', (e) => { e.preventDefault(); q.value = ''; go('', ''); });
+    q.addEventListener('input', paint);
+
+    // older links pointed at a year's section (#faculty-year)
+    const old = data.old.find(([id]) => id === decodeURIComponent(location.hash.slice(1)));
+    if (old) { faculty = old[1]; year = old[2]; paint(); return; }
+    // nothing asked for: a signed-in student starts on their own faculty
+    if (root.dataset.asked === undefined) {
+      const me = await getMe<{ user: { profile?: { faculty?: string } } | null }>();
+      const own = me?.user?.profile?.faculty;
+      if (own && !q.value && !faculty && tabs.some((t) => t.dataset.tab === own)) { faculty = own; paint(); }
+    }
   });
 </script>

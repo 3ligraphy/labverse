@@ -7,6 +7,7 @@
  */
 import { Code } from 'astro:components';
 import Device from '@/components/Device.astro';
+import { codeThemes } from '@/plugins/code-theme.mjs';
 
 const QUERY_CODE = `query GetTodos {
   todos {
@@ -24,15 +25,15 @@ const MUTATION_CODE = `mutation AddTodo($title: String!) {
   }
 }`;
 
-const themes = { light: 'github-light', dark: 'github-dark-default' } as const;
+const themes = codeThemes;
 ---
 <section class="gl" data-gl data-reveal aria-label="Live demo: GraphQL todos API">
   <header class="gl-head">
     <span class="gl-kind mono"><span class="gl-live-dot" aria-hidden="true"></span> Live demo</span>
-    <h4 class="gl-title">The same data, asked for in GraphQL</h4>
-    <div class="gl-toggle" role="tablist" aria-label="Operation">
-      <button type="button" class="gl-pill" data-gl-op="query" aria-selected="true">query</button>
-      <button type="button" class="gl-pill" data-gl-op="mutation" aria-selected="false">mutation</button>
+    <h3 class="gl-title">The same data, asked for in GraphQL</h3>
+    <div class="gl-toggle" role="group" aria-label="Operation">
+      <button type="button" class="gl-pill" data-gl-op="query" aria-pressed="true">query</button>
+      <button type="button" class="gl-pill" data-gl-op="mutation" aria-pressed="false">mutation</button>
     </div>
   </header>
 
@@ -87,7 +88,7 @@ const themes = { light: 'github-light', dark: 'github-dark-default' } as const;
 
       const setOp = (next: 'query' | 'mutation') => {
         op = next;
-        root.querySelectorAll<HTMLButtonElement>('[data-gl-op]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.glOp === op)));
+        root.querySelectorAll<HTMLButtonElement>('[data-gl-op]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.glOp === op)));
         root.querySelector<HTMLElement>('[data-gl-query]')!.hidden = op !== 'query';
         root.querySelector<HTMLElement>('[data-gl-mutation]')!.hidden = op !== 'mutation';
         tab.textContent = op === 'query' ? 'query.graphql' : 'mutation.graphql';
@@ -126,7 +127,7 @@ const themes = { light: 'github-light', dark: 'github-dark-default' } as const;
   .gl-title { margin: 0 !important; flex: 1; font-family: var(--font-display); font-size: 1.05rem; letter-spacing: -0.01em; color: var(--text); }
   .gl-toggle { display: inline-flex; gap: 4px; padding: 3px; border-radius: var(--r-full); background: var(--bg-2); border: 1px solid var(--line); }
   .gl-pill { padding: 5px 12px; border-radius: var(--r-full); border: 0; background: transparent; font-size: 12px; font-weight: 600; color: var(--text-2); cursor: pointer; font-family: var(--font-mono); }
-  .gl-pill[aria-selected='true'] { background: var(--accent); color: var(--accent-ink); }
+  .gl-pill[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
   .gl-body { display: grid; gap: 1px; grid-template-columns: minmax(0, 1fr); background: var(--line); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
   @container (min-width: 760px) { .gl-body { grid-template-columns: minmax(0, 1fr) 260px; } }
   .gl-code { display: flex; flex-direction: column; min-width: 0; background: var(--surface); }
@@ -143,7 +144,7 @@ const themes = { light: 'github-light', dark: 'github-dark-default' } as const;
   .gl-run { padding: 7px 10px; border-radius: 8px; border: 1px solid #e2e8f0; background: #f8fafc; color: #0f172a; font-size: 12px; font-weight: 600; text-align: left; }
   .gl-list { list-style: none; margin: 0 !important; padding: 0; display: flex; flex-direction: column; gap: 5px; flex: 1; }
   .gl-row { padding: 6px 8px; border-radius: 8px; background: #f1f5f9; font-size: 12px; color: #0f172a; }
-  .gl-row .done { text-decoration: line-through; color: #94a3b8; }
+  .gl-row .done { text-decoration: line-through; color: #64748b; }
   .gl-note { margin: 10px 0 0 !important; font-size: 13px; color: var(--text-3); }
   .gl-note code { font-size: 12.5px; }
   @media (prefers-reduced-motion: reduce) { .gl-live-dot { animation: none; } }

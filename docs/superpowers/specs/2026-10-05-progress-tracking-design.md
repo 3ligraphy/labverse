@@ -70,7 +70,7 @@ create table if not exists progress_hits (key text primary key, n int not null, 
   - name: letters, 2–60 characters
   - ID: 3–20 letters, digits or hyphens
   Stored in `localStorage` (`progress:me` = name, id, deviceKey). The deviceKey is random, 24 characters.
-- **Identity chip** in the lab header shows "Mariam · 236541" and a sync state: ● synced (green), ● saving… (amber), ● offline – will retry (grey). It also has a "Not you?" link that clears the identity (it does not unlock the server lock).
+- **Identity chip** in the lab header shows "Mariam · 123456" and a sync state: ● synced (green), ● saving… (amber), ● offline – will retry (grey). It also has a "Not you?" link that clears the identity (it does not unlock the server lock).
 - **Recording**: a small client module `src/scripts/progress.ts`.
   - The playground controller calls `record.attempt({ lab, exercise, passed, total, files })` after every check result.
   - The lab page script calls `record.task({ lab, task, done })` on every Done change. This includes auto-ticks from solved exercises.

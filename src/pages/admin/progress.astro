@@ -56,7 +56,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
         </header>
 
         <div class="pa-stats" data-reveal>
-          <div class="pa-stat stg" style="--i:0"><span class="mono">Active students</span><b data-pa-stat="active">0</b></div>
+          <div class="pa-stat stg" style="--i:0"><span class="mono">Students started</span><b data-pa-stat="active">0</b></div>
           <div class="pa-stat stg" style="--i:1"><span class="mono">Average progress</span><b><i data-pa-stat="avgPercent">0</i><small>%</small></b></div>
           <div class="pa-stat stg" style="--i:2"><span class="mono">Exercises solved</span><b data-pa-stat="solved">0</b></div>
           <div class="pa-stat stg" style="--i:3"><span class="mono">Checked in</span><b><i data-pa-stat="checkedIn">0</i><small data-pa-of-ci></small></b></div>
@@ -75,7 +75,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
             <div class="lc-tiles" data-lc-tiles></div>
             <aside class="lc-feed" aria-label="Latest activity">
               <h3>Latest activity</h3>
-              <ol data-lc-feed></ol>
+              <ol data-lc-feed tabindex="0" aria-label="Latest activity"></ol>
             </aside>
           </div>
         </section>
@@ -142,7 +142,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
   .pa-ci :global(.ci-state) { font-size: 12px; color: var(--text-3); display: inline-flex; align-items: center; gap: 6px; }
   .pa-ci :global(.ci-state)::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
   .pa-ci :global(.ci-state.on) { color: var(--ok); font-weight: 600; }
-  .pa-ci :global(.ci-state.on)::before { background: var(--ok); animation: pa-pulse 2s var(--ease-out) infinite; }
+  .pa-ci :global(.ci-state.on)::before { background: var(--ok); }
   .pa-ci :global(.ci-len) { width: auto; min-width: 120px; height: 36px; padding: 0 12px; border-radius: 10px; font-size: 13px; }
   .pa-ci :global(.ci-picker) { flex: 2 1 280px; }
   .pa-ci :global(.ci-ta) { flex: 1 1 160px; }
@@ -165,13 +165,16 @@ import AdminShell from '@/components/admin/AdminShell.astro';
   .pa-drawer :global(.d-tick.read) { box-shadow: inset 0 0 0 1px var(--accent-text); color: var(--text-2); }
   .pa-live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-3); }
   .pa-live::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
-  .pa-live.on::before { background: var(--ok); animation: pa-pulse 2s var(--ease-out) infinite; box-shadow: 0 0 0 0 var(--ok-soft); }
+  .pa-live.on::before { background: var(--ok); }
+  .pa-live.on, .pa-ci :global(.ci-state.on), .lc-tiles :global(.lc-tile.active .lc-dot) { position: relative; }
+  .pa-live.on::after, .pa-ci :global(.ci-state.on)::after, .lc-tiles :global(.lc-tile.active .lc-dot)::after { content: ''; position: absolute; left: 0; top: calc(50% - 4px); width: 8px; height: 8px; border-radius: 50%; background: color-mix(in oklab, var(--ok) 60%, transparent); animation: pa-pulse 2s var(--ease-out) infinite; }
   .pa-live.err::before { background: var(--danger); }
-  @keyframes pa-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--ok) 60%, transparent); } 100% { box-shadow: 0 0 0 9px transparent; } }
+  @keyframes pa-pulse { to { transform: scale(3.25); opacity: 0; } }
 
   .pa-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-block: 28px; }
   @media (min-width: 700px) { .pa-stats { grid-template-columns: repeat(3, 1fr); } }
-  @media (min-width: 1100px) { .pa-stats { grid-template-columns: repeat(5, 1fr); } }
+  @media (min-width: 1100px) { .pa-stats { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } }
+  .pa-stat[hidden] { display: none; }
   .pa-stat { display: grid; gap: 6px; padding: 18px; border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--surface); }
   .pa-stat span { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); }
   .pa-stat b { font-family: var(--font-display); font-size: 2.4rem; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -194,13 +197,14 @@ import AdminShell from '@/components/admin/AdminShell.astro';
   .lc-tiles :global(.lc-tile:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
   .lc-tiles :global(.lc-tile.help) { --st: var(--danger); border-color: color-mix(in oklab, var(--danger) 55%, var(--line)); background: color-mix(in oklab, var(--danger) 7%, var(--surface)); }
   .lc-tiles :global(.lc-tile.idle) { --st: var(--warn); }
-  .lc-tiles :global(.lc-tile.away) { --st: var(--text-3); opacity: .78; }
+  .lc-tiles :global(.lc-tile.away) { --st: var(--text-3); }
+  .lc-tiles :global(.lc-tile.away .lc-name) { color: var(--text-2); }
+  .lc-tiles :global(.lc-more) { grid-column: 1 / -1; justify-self: start; }
   .lc-tiles :global(.lc-tile.done) { --st: var(--accent-text); }
   .lc-tiles :global(.lc-tile.new) { animation: lc-new 2.4s var(--ease-out); }
   @keyframes lc-new { 0%, 30% { box-shadow: 0 0 0 3px color-mix(in oklab, var(--st) 45%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
   .lc-tiles :global(.lc-top) { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .lc-tiles :global(.lc-dot) { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--st); }
-  .lc-tiles :global(.lc-tile.active .lc-dot) { animation: pa-pulse 2s var(--ease-out) infinite; }
   .lc-tiles :global(.lc-name) { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .lc-tiles :global(.lc-pct) { font: 600 12.5px var(--font-mono); color: var(--text-2); }
   .lc-tiles :global(.lc-id) { font: 12px var(--font-mono); color: var(--text-3); }
@@ -353,7 +357,8 @@ import AdminShell from '@/components/admin/AdminShell.astro';
     return i >= 0 ? `E${i + 1}` : id;
   };
   const tone = (p: number) => (p >= 80 ? 'ok' : p >= 40 ? 'mid' : p > 0 ? 'low' : '');
-  const bar = (p: number, toned = true) => h('div', { class: `pa-bar ${toned ? tone(p) : ''}`, role: 'progressbar', 'aria-valuenow': p, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `--p:${p / 100}` }));
+  const bar = (p: number, toned = true) => h('div', { class: `pa-bar ${toned ? tone(p) : ''}`, role: 'progressbar', 'aria-label': 'Progress', 'aria-valuenow': p, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `--p:${p / 100}` }));
+  const hasGroup = (s: { group: string }) => Boolean(s.group) && s.group !== '—';
   const ago = (iso: string) => {
     const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
     if (s < 45) return 'just now';
@@ -388,7 +393,9 @@ import AdminShell from '@/components/admin/AdminShell.astro';
     let sort: 'percent' | 'name' | 'lastSeen' = 'percent';
     let query = '';
     let openKey: string | null = null;
-    let liveFilter: Live | 'all' = 'all';
+    let wanted = new URLSearchParams(location.search).get('student'); // a link from Statistics opens this student once
+    let liveFilter: Live | 'here' | 'all' = 'here'; // labs are open day and night: first the students who are on the page now
+    let liveAll = false; // long lists show the first ones, then a button
     const liveWas = new Map<string, Live>(); // key → last status, to flash students who just changed
     const seen = new Map<string, string>(); // key → signature, to flash changed rows
     let timer = 0;
@@ -406,6 +413,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
         live.className = 'pa-live mono on';
         live.textContent = `Updated ${new Date().toLocaleTimeString('en-GB')}`;
         render();
+        if (wanted) { const key = wanted; wanted = null; void openStudent(key); }
       } catch {
         live.className = 'pa-live mono err';
         live.textContent = 'offline · retrying';
@@ -434,7 +442,10 @@ import AdminShell from '@/components/admin/AdminShell.astro';
       $<HTMLAnchorElement>('[data-pa-csv]').href = `/api/admin/progress/export?lab=${encodeURIComponent(d.structure.lab)}${sessionId ? `&session=${encodeURIComponent(sessionId)}` : ''}`;
       // stats
       for (const k of ['active', 'avgPercent', 'solved', 'checkedIn', 'submitted'] as const) countTo($(`[data-pa-stat="${k}"]`), d.totals[k]);
-      $('[data-pa-of]').textContent = d.structure.hasSubmission ? ` / ${d.totals.active}` : ' · none asked';
+      $('[data-pa-of]').textContent = ` / ${d.totals.active}`;
+      // a lab without questions or without a hand-in has nothing to count there
+      $('[data-pa-stat="solved"]').closest<HTMLElement>('.pa-stat')!.hidden = !d.structure.exercises.length;
+      $('[data-pa-stat="submitted"]').closest<HTMLElement>('.pa-stat')!.hidden = !d.structure.hasSubmission;
       $('[data-pa-of-ci]').textContent = ` / ${d.totals.active}`;
       renderCheckinControl(d);
       renderLive(d);
@@ -456,11 +467,12 @@ import AdminShell from '@/components/admin/AdminShell.astro';
       );
       if (!d.structure.exercises.length) $('[data-pa-ex]').replaceChildren(h('li', { class: 'dim' }, 'This lab has no auto-checked exercises.'));
 
-      // table head
+      // table head (labs no longer ask for a group: the column shows only where students gave one before)
+      const grouped = d.students.some((s) => hasGroup(s));
       $('[data-pa-head]').replaceChildren(
         h('tr', {},
           h('th', { scope: 'col' }, 'Student'),
-          h('th', { scope: 'col' }, 'Group'),
+          grouped ? h('th', { scope: 'col' }, 'Group') : null,
           h('th', { scope: 'col' }, 'Attended'),
           h('th', { scope: 'col' }, 'Progress'),
           ...d.structure.exercises.map((e) => h('th', { scope: 'col', class: 'cell-h', title: e.title }, short(e.id))),
@@ -484,7 +496,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
           seen.set(s.key, sig);
           const tr = h('tr', { class: `st-row${changed ? ' flash' : ''}`, tabindex: 0, 'data-key': s.key, onclick: () => openStudent(s.key), onkeydown: (e: KeyboardEvent) => e.key === 'Enter' && openStudent(s.key) },
             h('td', { class: 'who' }, h('b', {}, s.name), h('small', {}, s.id)),
-            h('td', { class: 'mono dim' }, s.group),
+            grouped ? h('td', { class: 'mono dim' }, s.group) : null,
             h('td', {}, s.attended
               ? h('span', { class: 'att yes', title: new Date(s.attended).toLocaleString('en-GB') }, `✓ ${clock(s.attended)}`)
               : h('span', { class: 'att no' }, '–')),
@@ -509,6 +521,8 @@ import AdminShell from '@/components/admin/AdminShell.astro';
 
     /* ------- live class ------- */
     const LIVE_ORDER: Live[] = ['help', 'idle', 'away', 'active', 'done'];
+    const LIVE_HERE: Live[] = ['help', 'idle', 'active'];
+    const LIVE_FIRST = 12;
     const LIVE_LABEL: Record<Live, string> = { help: 'Need help', idle: 'Quiet', away: 'Away', active: 'Working', done: 'Done' };
     const baseTitle = document.title;
     function renderLive(d: Data) {
@@ -516,32 +530,34 @@ import AdminShell from '@/components/admin/AdminShell.astro';
       const byKey = new Map(d.students.map((s) => [s.key, s]));
       const title = (id: string | null) => d.structure.exercises.find((e) => e.id === id)?.title ?? '';
       const open = 'id' in d.session && d.session.open;
+      const here = LIVE_HERE.reduce((n, f) => n + counts[f], 0);
       $('[data-lc-sum]').textContent = !rows.length
         ? d.alwaysOpen ? 'No one has started this lab yet.' : 'No one has joined this session yet.'
-        : `${open ? 'Live now' : 'Session closed, last known state'} · ${counts.active} working · ${counts.help} need help · ${counts.idle} quiet · ${counts.away} away · ${counts.done} done`;
+        : `${here ? `${here} of the ${rows.length} students who started this lab ${here === 1 ? 'is' : 'are'} on it now.` : `Nobody is on this lab right now. ${rows.length === 1 ? '1 student has' : `${rows.length} students have`} started it.`}${open ? '' : ' This session is closed.'}`;
       document.title = counts.help && open ? `(${counts.help}) need help · ${baseTitle}` : baseTitle;
 
       $('[data-lc-filter]').replaceChildren(
-        ...(['all', ...LIVE_ORDER] as const).map((f) =>
-          h('button', { type: 'button', class: 'chip', 'aria-pressed': String(liveFilter === f), onclick: () => { liveFilter = f; renderLive(d); } },
-            f === 'all' ? 'All' : LIVE_LABEL[f], h('b', {}, String(f === 'all' ? rows.length : counts[f])))),
+        ...(['here', 'help', 'idle', 'away', 'done', 'all'] as const).map((f) =>
+          h('button', { type: 'button', class: 'chip', 'aria-pressed': String(liveFilter === f), onclick: () => { liveFilter = f; liveAll = false; renderLive(d); } },
+            f === 'all' ? 'Everyone' : f === 'here' ? 'Here now' : LIVE_LABEL[f], h('b', {}, String(f === 'all' ? rows.length : f === 'here' ? here : counts[f])))),
       );
 
       const first = liveWas.size === 0;
       const shown = rows
-        .filter((r) => liveFilter === 'all' || r.status === liveFilter)
+        .filter((r) => liveFilter === 'all' || (liveFilter === 'here' ? LIVE_HERE.includes(r.status) : r.status === liveFilter))
         .sort((a, b) => LIVE_ORDER.indexOf(a.status) - LIVE_ORDER.indexOf(b.status) || b.fails - a.fails || (byKey.get(a.key)?.name ?? '').localeCompare(byKey.get(b.key)?.name ?? ''));
       $('[data-lc-tiles]').replaceChildren(
-        ...(shown.length ? shown.map((r) => {
+        ...(shown.length ? shown.slice(0, liveAll ? undefined : LIVE_FIRST).map((r) => {
           const s = byKey.get(r.key)!;
           const changed = !first && liveWas.get(r.key) !== r.status && (r.status === 'help' || r.status === 'done');
           return h('button', { type: 'button', class: `lc-tile ${r.status}${changed ? ' new' : ''}`, 'data-key': r.key, onclick: () => openStudent(r.key), 'aria-label': `${s.name}, ${LIVE_LABEL[r.status]}: ${r.why}` },
             h('span', { class: 'lc-top' }, h('i', { class: 'lc-dot', 'aria-hidden': 'true' }), h('span', { class: 'lc-name' }, s.name), h('span', { class: 'lc-pct' }, `${s.percent}%`)),
-            h('span', { class: 'lc-id' }, `${s.id} · ${s.group}`),
+            h('span', { class: 'lc-id' }, hasGroup(s) ? `${s.id} · ${s.group}` : s.id),
             bar(s.percent, false), // the status colour carries the meaning here
-            r.status === 'done' ? null : h('span', { class: 'lc-on', title: title(r.working) }, r.working ? h('b', {}, short(r.working)) : null, r.working ? title(r.working) : d.structure.exercises.length ? 'All exercises solved · tasks left' : 'Reading the tasks'),
+            r.status === 'done' || (r.status === 'away' && !r.working) ? null : h('span', { class: 'lc-on', title: title(r.working) }, r.working ? h('b', {}, short(r.working)) : null, r.working ? title(r.working) : d.structure.exercises.length ? 'All exercises solved · tasks left' : 'Reading the tasks'),
             h('span', { class: 'lc-why' }, r.status === 'active' && r.lastActive ? `${r.why} · ${ago(r.lastActive)}` : r.why));
-        }) : [h('p', { class: 'lc-empty' }, rows.length ? `No one is in “${LIVE_LABEL[liveFilter as Live]}” right now.` : d.alwaysOpen ? 'Students appear here as soon as they start the lab.' : 'Students appear here as soon as they join the session.')]),
+        }) : [h('p', { class: 'lc-empty' }, !rows.length ? 'Students appear here as soon as they start the lab.' : liveFilter === 'here' ? 'Students show up here while they work. “Everyone” has the last state of each student.' : `No one is in “${LIVE_LABEL[liveFilter as Live]}”.`)]),
+        ...(shown.length > LIVE_FIRST && !liveAll ? [h('button', { type: 'button', class: 'btn btn-ghost btn-sm lc-more', onclick: () => { liveAll = true; renderLive(d); } }, `Show all ${shown.length} students`)] : []),
       );
       for (const r of rows) liveWas.set(r.key, r.status);
 
@@ -645,7 +661,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
       box.replaceChildren(
         h('div', { class: 'd-head' },
           h('span', { class: 'd-name' }, s.name),
-          h('span', { class: 'd-id' }, `${s.id} · group ${s.group} · last seen ${ago(s.lastSeen)}`),
+          h('span', { class: 'd-id' }, `${s.id}${hasGroup(s) ? ` · group ${s.group}` : ''} · last seen ${ago(s.lastSeen)}`),
           h('div', { class: 'prog', style: 'display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center' }, bar(s.percent), h('b', { class: 'mono' }, `${s.percent}%`))),
 
         d.structure.hasSubmission

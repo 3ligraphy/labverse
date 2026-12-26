@@ -10,7 +10,7 @@ const groups = [...groupBy(items, (i) => i.data.category)].sort((a, b) => ORDER.
 const host = (h: string) => { try { return new URL(h).hostname.replace(/^www\./, ''); } catch { return ''; } };
 ---
 <Base title="Resources" description="Curated documentation, tutorials, videos and references for the Mobile Development course.">
-  <PageHeader eyebrow="Resources" title="Curated,<br/><span class='accent'>not collected.</span>" lead="Official documentation, tutorials, references and cheat sheets chosen for this course. Start with the official docs — they're always the most accurate." crumbs={[{ label: 'resources' }]}>
+  <PageHeader eyebrow="Resources" title="Curated,<br/><span class='accent'>not collected.</span>" lead="Official documentation, tutorials, references and cheat sheets chosen for this course. Start with the official docs — they're always the most accurate." crumbs={[{ label: 'Resources' }]}>
     <nav class="res-jump" aria-label="Resource categories">{groups.map(([c, l]) => <a href={`#${slug(c)}`} class="chip">{c} <span class="count">{l.length}</span></a>)}</nav>
   </PageHeader>
   <div class="container res-wrap">

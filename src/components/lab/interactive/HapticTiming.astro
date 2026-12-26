@@ -50,7 +50,7 @@ const STEPS = [
         <div class="ht-bar"><i class="ht-seg ht-a ht-block">off while the camera is on</i><i class="ht-mark ht-pulse stp-only" data-at="5:show">≋ Success</i><i class="ht-mark ht-nomotor stp-only" data-at="6:show">✕ no motor → catch</i></div>
         <span class="ht-track"><span class="ht-cursor"></span></span>
       </div>
-      <pre class="stp-code" aria-label="The code that runs, in order">{LINES.map(([, at], i) => <span class="stp-ln" data-at={at} set:html={HL[i] || ' '} />)}</pre>
+      <pre class="stp-code" role="group" aria-label="The code that runs, in order">{LINES.map(([, at], i) => <span class="stp-ln" data-at={at} set:html={HL[i] || ' '} />)}</pre>
     </div>
 
     <div class="ht-right">
@@ -62,7 +62,7 @@ const STEPS = [
           </div>
         </div>
       </div>
-      <div class="stp-console" aria-label="Console">
+      <div class="stp-console" role="group" aria-label="Console">
         <span>Console</span>
         <span class="stp-only" data-at="2-6:show">Scanned: https://expo.dev</span>
         <span class="stp-only" data-at="5:show">Haptics: notification success</span>

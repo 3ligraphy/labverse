@@ -1,9 +1,10 @@
 ---
 import Icon from './Icon.astro';
-interface Props { indexUrl: string; label: string }
-const { indexUrl, label } = Astro.props;
+/** indexUrl: what is searched first (the module this page belongs to) · more: the indexes of the rest of the site */
+interface Props { indexUrl: string; more?: string[]; label: string }
+const { indexUrl, more = [], label } = Astro.props;
 ---
-<div class="sp" data-search data-search-index={indexUrl} hidden>
+<div class="sp" data-search data-search-index={indexUrl} data-search-more={more.join(' ')} hidden>
   <div class="sp-backdrop" data-search-close></div>
   <div class="sp-dialog" role="dialog" aria-modal="true" aria-label={`Search ${label}`}>
     <div class="sp-input">
@@ -33,7 +34,7 @@ const { indexUrl, label } = Astro.props;
 <style is:global>
   .sp { position: fixed; inset: 0; z-index: 300; display: grid; justify-items: center; align-items: start; padding: min(12vh, 120px) 16px 16px; }
   .sp[hidden] { display: none; }
-  .sp-backdrop { position: absolute; inset: 0; background: rgb(5 6 8 / 0.6); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: sp-fade 200ms ease-out; }
+  .sp-backdrop { position: absolute; inset: 0; background: rgb(5 6 8 / 0.6); backdrop-filter: blur(6px); animation: sp-fade 200ms ease-out; }
   :root[data-theme='light'] .sp-backdrop { background: rgb(30 30 20 / 0.28); }
   .sp-dialog {
     position: relative; width: min(680px, 100%); max-height: min(640px, 78dvh); display: flex; flex-direction: column;
@@ -62,6 +63,7 @@ const { indexUrl, label } = Astro.props;
   .sp-item .t { color: var(--text); font-weight: 500; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sp-item .t code { font-size: 0.9em; }
   .sp-item .d { font-size: 12.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sp-item .d b { font-weight: 550; color: var(--text-2); }
   .sp-item .meta { font-family: var(--font-mono); font-size: 12px; color: var(--text-3); }
   .sp-item mark { background: none; color: var(--accent-text); font-weight: 600; }
   .sp-item[aria-selected='true'] { background: var(--surface-2); box-shadow: inset 2px 0 0 var(--accent-text); }
@@ -69,6 +71,7 @@ const { indexUrl, label } = Astro.props;
   .sp-foot { display: flex; gap: 18px; padding: 10px 18px; border-top: 1px solid var(--line); font-size: 12px; color: var(--text-3); }
   .sp-foot span { display: inline-flex; align-items: center; gap: 4px; }
   .sp-foot .kbd { height: 20px; min-width: 20px; font-size: 12px; }
+  .sp-all { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
   .sp-empty { padding: 48px 20px; text-align: center; color: var(--text-2); display: grid; gap: 8px; justify-items: center; }
   .sp-empty .glyph { font-family: var(--font-mono); font-size: 12.5px; color: var(--text-3); }
   .sp-empty .glyph b { color: var(--danger); font-weight: 500; }

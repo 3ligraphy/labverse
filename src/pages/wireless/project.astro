@@ -3,9 +3,11 @@
  * Wireless Networks — the final project: brief, deliverables (final report + PowerPoint presentation), schedule,
  * module weights and the discussion marking scheme (the same scheme staff mark with in Admin → Project discussion).
  */
+import Crumbs from '@/components/Crumbs.astro';
 import Base from '@/layouts/Base.astro';
 import { wirelessModule as mod } from '@/lib/wireless/module';
 import { project, PRESENTATION, REPORT, WEIGHTS, WIRELESS_MODULE, WIRELESS_RUBRIC } from '@/lib/wireless/project';
+import '@/styles/wireless-hero.css';
 
 const parts = [REPORT, PRESENTATION].map((name) => {
   const items = WIRELESS_RUBRIC.filter((c) => c.group === name);
@@ -21,7 +23,7 @@ const weights = [
 <Base title="Final project · Wireless Networks" description="Wireless Networks final project: brief, deliverables (final report and PowerPoint presentation), discussion booking and marking scheme.">
   <header class="wp-hero">
     <div class="container">
-      <nav class="crumbs" aria-label="Breadcrumb"><a href="/">~</a><span aria-hidden="true">/</span><a href="/modules">modules</a><span aria-hidden="true">/</span><a href="/wireless">wireless</a><span aria-hidden="true">/</span><span aria-current="page">project</span></nav>
+      <Crumbs items={[{ label: 'Wireless Networks', href: '/wireless' }, { label: 'Project' }]} />
       <p class="wp-k mono"><span></span> 26CSCN21H · FINAL PROJECT · INDIVIDUAL</p>
       <h1>{project.title}</h1>
       <p class="wp-lead">{project.aim}</p>
@@ -98,22 +100,22 @@ const weights = [
 </Base>
 
 <style>
-  .wp-hero { --wn:#63e6ff; padding:calc(var(--nav-h) + 48px) 0 44px; background:linear-gradient(145deg,#07111f,#0a1528 60%,#091126); color:#f4f8ff; }
-  .wp-hero .crumbs { color:#9eabc2; }
-  .wp-hero .crumbs a:hover { color:#fff; }
-  .wp-k { font-size:12px; letter-spacing:.1em; color:#b7c6df; }
+  .wp-hero { padding:calc(var(--nav-h) + 48px) 0 44px; background:var(--wh-bg); color:var(--wh-ink); }
+  .wp-hero :global(.crumbs) { color:var(--wh-mute); }
+  .wp-hero :global(.crumbs a:hover) { color:var(--wh-ink); }
+  .wp-k { font-size:12px; letter-spacing:.1em; color:var(--wh-soft); }
   .wp-k span { display:inline-block; width:8px; height:8px; margin-right:7px; border-radius:50%; background:var(--wn); box-shadow:0 0 16px var(--wn); }
   .wp-hero h1 { margin-top:14px; font-size:clamp(2.2rem,1.3rem + 4vw,4.8rem); line-height:.98; letter-spacing:-.045em; }
-  .wp-lead { max-width:66ch; margin-top:18px; color:#b7c6df; line-height:1.6; font-size:clamp(1rem,.92rem + .35vw,1.15rem); }
+  .wp-lead { max-width:66ch; margin-top:18px; color:var(--wh-soft); line-height:1.6; font-size:clamp(1rem,.92rem + .35vw,1.15rem); }
   .wp-cta { display:flex; flex-wrap:wrap; gap:10px; margin-top:24px; }
-  .wp-weights { list-style:none; display:grid; gap:12px; margin:30px 0 0; padding:22px 0 0; border-top:1px solid rgb(255 255 255/.1); }
+  .wp-weights { list-style:none; display:grid; gap:12px; margin:30px 0 0; padding:22px 0 0; border-top:1px solid var(--wh-line); }
   .wp-weights li { display:grid; gap:2px; }
   .wp-weights b { font:650 30px var(--font-display); color:var(--wn); }
   .wp-weights span { font-weight:600; }
-  .wp-weights small { color:#9eabc2; font-size:13px; }
+  .wp-weights small { color:var(--wh-mute); font-size:13px; }
   @media (min-width:720px) { .wp-weights { grid-template-columns:repeat(3,1fr); } }
 
-  .wp-body { display:grid; gap:48px; padding-block:44px 100px; }
+  .wp-body { display:grid; grid-template-columns:minmax(0,1fr); gap:48px; padding-block:44px 100px; }
   .wp-body h2 { font-size:clamp(1.5rem,1.2rem + 1vw,2.2rem); letter-spacing:-.03em; }
   .wp-p { max-width:72ch; margin-top:10px; color:var(--text-2); line-height:1.6; }
   .wp-deliv { display:grid; gap:14px; margin-top:18px; }

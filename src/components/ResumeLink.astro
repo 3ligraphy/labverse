@@ -1,0 +1,26 @@
+---
+/**
+ * "Continue where you left off": the last lab opened in this browser, at the part that was on screen.
+ * Hidden until src/scripts/resume.ts finds one. `only`: show it only for this module's labs.
+ */
+interface Props { only?: string }
+const { only } = Astro.props;
+---
+<a class="rsm" href="/modules" data-resume-link data-resume-only={only} hidden>
+  <span class="rsm-k">Continue where you left off</span>
+  <span class="rsm-t" data-resume-title></span>
+  <span class="rsm-d" data-resume-where></span>
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+</a>
+<style>
+  .rsm { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 20px; width: min(100%, 560px); padding: 14px 18px 15px;
+    border-radius: 16px; border: 1px solid color-mix(in oklab, var(--accent-text) 45%, var(--line-2)); background: color-mix(in oklab, var(--accent-text) 9%, var(--surface)); color: var(--text); transition: border-color var(--t-fast), background var(--t-fast); }
+  .rsm[hidden] { display: none; }
+  .rsm:hover { border-color: var(--accent-text); background: color-mix(in oklab, var(--accent-text) 14%, var(--surface)); }
+  .rsm > span { grid-column: 1; min-width: 0; }
+  .rsm-k, .rsm-d { font-size: 13px; color: var(--text-2); }
+  .rsm-d:empty { display: none; }
+  .rsm-t { font-weight: 650; font-size: 17px; line-height: 1.3; text-wrap: pretty; }
+  .rsm svg { grid-column: 2; grid-row: 1 / -1; color: var(--accent-text); transition: transform var(--t-fast); }
+  .rsm:hover svg { transform: translateX(3px); }
+</style>

@@ -1,7 +1,10 @@
 ---
 /** A builder module: its description and labs in the order set on the module canvas. */
+import Crumbs from '@/components/Crumbs.astro';
 import Base from '@/layouts/Base.astro';
 import EmptyState from '@/components/EmptyState.astro';
+import NotFound from '@/components/NotFound.astro';
+import ResumeLink from '@/components/ResumeLink.astro';
 import { isAdmin } from '@/lib/attendance/server';
 import { moduleAccess } from '@/lib/accounts/enrolment';
 import { hubData } from '@/lib/accounts/hub';
@@ -49,10 +52,7 @@ const sectionHref = (section: string) => moduleSectionHref(Astro.params.module ?
 ---
 <Base title={data ? data.meta.title || data.module.title : 'Module not found'} description={data?.meta.description} module={data ? { slug: data.module.slug, title: data.meta.title || data.module.title, color, skin } : undefined}>
   {!data ? (
-    <div class="container" style="padding-block: 160px 120px">
-      <h1 class="sr-only">Module not found</h1>
-      <EmptyState title="This module isn't available." body="It may not be published yet." path="modules/" />
-    </div>
+    <NotFound body="There is no module or page at this address. The link may be old, or the module is not published yet." />
   ) : (
     <>
       {skin === 'neon' ? (
@@ -66,7 +66,7 @@ const sectionHref = (section: string) => moduleSectionHref(Astro.params.module ?
         <header class="mdh" style={`--c:${color}`}>
           <div class="mdh-bg" aria-hidden="true"></div>
           <div class="container">
-            <nav class="crumbs" aria-label="Breadcrumb">{trail.map((t) => <><a href={t.href}>{t.label}</a><span aria-hidden="true">/</span></>)}<span aria-current="page">{data.meta.title || data.module.title}</span></nav>
+            <Crumbs items={[...trail, { label: data.meta.title || data.module.title }]} />
             {preview && <p class="mdh-prev mono">Admin preview · drafts included</p>}
             <div class="mdh-grid"><div class="mdh-copy">
             <p class="mdh-k mono"><span class="mdh-dot" aria-hidden="true"></span>{[data.meta.code, data.meta.term].filter(Boolean).join(' · ') || 'Your learning space'}</p>
@@ -95,6 +95,7 @@ const sectionHref = (section: string) => moduleSectionHref(Astro.params.module ?
       )}
 
       <div class="container module-workspace" id="workspace" style={`--module-color:${color}`}>
+        {(activeTab === 'overview' || activeTab === 'labs') && <ResumeLink only={data.meta.title || data.module.title} />}
         {gate.locked && !gate.staff && <p class="mod-lock" role="status">🔒 Your teaching team has locked this module's labs for now. You can see the labs, but you can't open them yet.</p>}
         {activeTab === 'overview' && handIns.length > 0 && (
           <section class="mod-handins" aria-labelledby="handins-title">
@@ -181,7 +182,7 @@ const sectionHref = (section: string) => moduleSectionHref(Astro.params.module ?
   .mdh-copy { min-width: 0; }
   .mdh-dot { display: inline-block; width: 7px; height: 7px; margin-right: 10px; background: var(--c); border-radius: 50%; box-shadow: 0 0 0 5px color-mix(in oklab, var(--c) 15%, transparent); }
   .mdh-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 22px; margin-top: 30px; }
-  .mdh-start { display: flex; gap: 32px; align-items: center; background: var(--c); color: #11171d; border-radius: 12px; padding: 16px 22px; font-weight: 650; }
+  .mdh-start { display: flex; gap: 32px; align-items: center; background: var(--c); color: #11171d; color: oklch(from var(--c) clamp(0, (.6 - l) * 1000, 1) 0 0); border-radius: 12px; padding: 16px 22px; font-weight: 650; }
   .mdh-start:hover { filter: brightness(1.08); }
   .mdh-browse { font-size: 14px; color: var(--text-2); }
   .mdh-browse span { margin-left: 10px; }
@@ -192,6 +193,7 @@ const sectionHref = (section: string) => moduleSectionHref(Astro.params.module ?
   .mdh-feature { border: 1px solid color-mix(in oklab, var(--c) 30%, var(--line)); border-radius: 24px; overflow: hidden; background: var(--surface); transform: rotate(2deg); box-shadow: 0 24px 65px -40px color-mix(in oklab, var(--c) 50%, transparent); }
   .mdh-orbit { position: relative; display: grid; place-items: center; height: 260px; overflow: hidden; background: #131c23; color: var(--c); }
   .mdh-orbit::before, .mdh-orbit::after, .mdh-orbit span { content: ''; position: absolute; width: 230px; height: 230px; border: 1px solid color-mix(in oklab, var(--c) 45%, transparent); border-radius: 50%; transform: rotate(-30deg) scaleX(1.5); }
+  :global(:root[data-theme='light']) .mdh-orbit { background: color-mix(in oklab, var(--c) 16%, var(--bg-2)); color: color-mix(in oklab, var(--c) 45%, var(--text)); }
   .mdh-orbit::after { transform: rotate(40deg) scaleX(.7); }
   .mdh-orbit span { transform: rotate(-45deg) scaleX(.45); }
   .mdh-orbit b { font: 500 116px var(--font-display); letter-spacing: -.08em; z-index: 1; }

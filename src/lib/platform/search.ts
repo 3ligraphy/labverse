@@ -2,7 +2,9 @@ import { moduleSections, moduleSectionHref, PSYCHOLOGY_MODULE, AI_FOR_CODING_MOD
 import aiRubric from '../../content/data/ai-for-coding-rubric.md?raw';
 import { psychologySetup } from './psychology-guide.ts';
 import type { CompiledLab } from './core.ts';
-export type SearchItem = { k: string; t: string; d: string; u: string; s?: string; m?: string };
+import { labs as wirelessLabs, lectures as wirelessLectures, wirelessModule } from '../wireless/module.ts';
+/** k: kind · t: title · d: one line · u: address · s: more words to find it by · m: small print · g: the module it belongs to */
+export type SearchItem = { k: string; t: string; d: string; u: string; s?: string; m?: string; g?: string };
 
 export function moduleSearchItems(slug: string, title: string, labs: { slug: string; compiled: CompiledLab }[], preview = false): SearchItem[] {
   const items: SearchItem[] = moduleSections(slug).map((section) => ({
@@ -27,4 +29,37 @@ export function moduleSearchItems(slug: string, title: string, labs: { slug: str
     items.push({ k: 'Rubric', t: heading.trim(), d: `${title} · Rubric`, s: body.join(' ').replace(/[|*`#-]+/g, ' ').replace(/\s+/g, ' ').trim(), u: `${moduleSectionHref(slug, 'rubric', preview)}#${id}` });
   }
   return items;
+}
+
+/** What the site itself has, outside every module. */
+const SITE_PAGES: SearchItem[] = [
+  { k: 'Page', t: 'All modules', d: 'Every module, by faculty and year', u: '/modules' },
+  { k: 'Page', t: 'Code editor', d: 'Write and run code in the browser, with a phone for React Native', u: '/ide', s: 'buenova code ide javascript typescript python c++ emulator' },
+  { k: 'Page', t: 'Your account', d: 'Your name, student ID and password', u: '/account', s: 'profile sign in log in settings password' },
+  { k: 'Page', t: 'Home', d: 'Your modules and your progress', u: '/' },
+];
+const SHORT = 240;
+
+export type SiteModule = { slug: string; title: string; code?: string; description?: string; href: string; count?: number; labs?: { slug: string; compiled: CompiledLab }[] };
+
+/**
+ * One index for the whole site: its own pages, every module, and each module's sections, labs and tasks (`g` names the
+ * module). The built-in course brings its own index (/search-index.json), so only its entry is here. Leave `labs` out
+ * for a module whose labs are locked.
+ */
+export function siteSearchItems(modules: SiteModule[]): SearchItem[] {
+  const moduleItem = (m: SiteModule, labs: number): SearchItem => ({
+    k: 'Module', t: m.title, d: m.description ?? '', u: m.href, s: m.code, m: labs ? `${labs} lab${labs === 1 ? '' : 's'}` : m.code });
+  const wireless: SiteModule = { slug: wirelessModule.slug, title: wirelessModule.title, description: 'Interactive lectures and guided question sheets', href: '/wireless' };
+  return [
+    ...modules.map((m) => moduleItem(m, m.count ?? m.labs?.length ?? 0)),
+    moduleItem(wireless, wirelessLabs.length),
+    ...SITE_PAGES,
+    ...modules.flatMap((m) => (m.labs ? moduleSearchItems(m.slug, m.title, m.labs) : [])
+      // the module's own page is already there as the module
+      .filter((i) => i.u !== m.href)
+      .map((i) => ({ ...i, g: m.title, ...(i.s ? { s: i.s.replace(/\s+/g, ' ').slice(0, SHORT) } : {}) }))),
+    ...[...wirelessLectures, ...wirelessLabs].map((i) => ({
+      k: i.kind === 'lecture' ? 'Lecture' : 'Lab', t: `${i.code} · ${i.title}`, d: i.summary.slice(0, SHORT), u: i.href, s: i.topics.join(' '), g: wirelessModule.title })),
+  ];
 }

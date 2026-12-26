@@ -1,9 +1,11 @@
 ---
+import Crumbs from '@/components/Crumbs.astro';
 import Base from '@/layouts/Base.astro';
 import S from '@/components/wireless/LectureSection.astro';
 import { chapters, formulas, glossary, PDF, PDF_PAGES, quickCheck, sections, slideImage } from '@/lib/wireless/lecture1';
 import { pdfAt, wirelessModule as mod } from '@/lib/wireless/module';
 import { BANDS } from '@/lib/wireless/core';
+import '@/styles/wireless-hero.css';
 import '@/styles/wireless-lecture.css';
 
 // page → the section that teaches it (slide viewer "Go to this section")
@@ -11,10 +13,10 @@ const pageToSection = Object.fromEntries(sections.flatMap((s) => s.pages.map((p)
 const pages = Array.from({ length: PDF_PAGES }, (_, i) => i + 1);
 ---
 <Base title="Wireless Networks · Lecture 1 · Wireless communication" description="Interactive Lecture 1 of Wireless Networks: wireless communication, the spectrum, network organization and electromagnetic waves, linked slide by slide to the PDF.">
-  <header class="wl-hero" id="top">
+  <header class="wl-hero" id="top" data-resume-lab="Lecture 1 · Wireless communication" data-resume-module="Wireless Networks">
     <div class="wl-air" aria-hidden="true"><i></i><i></i><i></i><span></span></div>
     <div class="container">
-      <nav class="crumbs" aria-label="Breadcrumb"><a href="/">~</a><span aria-hidden="true">/</span><a href="/modules">modules</a><span aria-hidden="true">/</span><a href="/wireless">wireless</a><span aria-hidden="true">/</span><a href="/wireless#lectures">lectures</a><span aria-hidden="true">/</span><span aria-current="page">lecture-01</span></nav>
+      <Crumbs items={[{ label: 'Wireless Networks', href: '/wireless' }, { label: 'Lectures', href: '/wireless#lectures' }, { label: 'Lecture 1' }]} />
       <div class="wl-hero-grid">
         <div>
           <p class="wl-k mono"><span></span> WEEK 1 · LECTURE 1 · INTERACTIVE</p>

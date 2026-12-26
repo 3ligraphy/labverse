@@ -4,7 +4,7 @@
  * the page then reads the group through /api/discussion, which keeps every permission check in one place.
  *
  *   wss://…/api/discussion-live?module=…&group=12          staff (signed in as a discussion admin or TA)
- *   wss://…/api/discussion-live?module=…&stage&id=231712   the students' screen, by any member's student ID
+ *   wss://…/api/discussion-live?module=…&stage&id=123456   the students' screen, by any member's student ID
  *
  * Outside a Vercel runtime that supports WebSocket upgrades (a laptop running astro dev) this answers 426 and the
  * pages keep polling.

@@ -1,16 +1,18 @@
 ---
+import Crumbs from '@/components/Crumbs.astro';
 import Base from '@/layouts/Base.astro';
 import { conversions, formulas, questions } from '@/lib/wireless/sheet3';
+import '@/styles/wireless-hero.css';
 import '@/styles/wireless-lab.css';
 
 Astro.response.headers.set('cache-control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=600');
 const nav = questions.map((q) => ({ href: `#q${q.id}`, label: `Q${q.id} · ${q.topic}` }));
 ---
 <Base title="Wireless Networks · Week 6 Lab · Sheet 3" description="A no-login, interactive Sheet 3 session for antennas, propagation, Doppler, path loss, formulas and conversions.">
-  <header class="wn-hero">
+  <header class="wn-hero" data-resume-lab="Sheet 3 · Antennas & propagation" data-resume-module="Wireless Networks">
     <div class="wn-air" aria-hidden="true"><i></i><i></i><i></i><span></span></div>
     <div class="container wn-hero-in">
-      <nav class="crumbs" aria-label="Breadcrumb"><a href="/">~</a><span aria-hidden="true">/</span><a href="/modules">modules</a><span aria-hidden="true">/</span><a href="/wireless">wireless</a><span aria-hidden="true">/</span><a href="/wireless#labs">labs</a><span aria-hidden="true">/</span><span aria-current="page">sheet-3</span></nav>
+      <Crumbs items={[{ label: 'Wireless Networks', href: '/wireless' }, { label: 'Labs', href: '/wireless#labs' }, { label: 'Sheet 3' }]} />
       <div class="wn-hero-grid">
         <div>
           <p class="wn-k mono"><span></span> WEEK 6 · LAB · SHEET 3 · NO SIGN-IN</p>

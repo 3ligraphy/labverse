@@ -49,7 +49,7 @@ function runPanel(parent: HTMLElement, getChart: () => Chart, draw: (c: Chart, o
   const runBtn = button('▶ Run', 'btn btn-primary btn-sm');
   const stepBtn = button('Step');
   const screen = h('pre', { class: 'fc-screen mono', 'aria-live': 'polite' });
-  const vars = h('dl', { class: 'fc-vars mono' });
+  const vars = h('div', {});
   const msg = h('p', { class: 'fc-msg', role: 'status' });
   parent.append(h('div', { class: 'fc-run' },
     h('div', { class: 'fc-run-row' }, h('label', { class: 'fc-input-label' }, h('span', {}, 'The user types'), inp), runBtn, stepBtn),
@@ -59,8 +59,8 @@ function runPanel(parent: HTMLElement, getChart: () => Chart, draw: (c: Chart, o
     msg));
   let timer = 0, steps: TraceStep[] = [], at = -1, result: RunResult | null = null;
   const paintVars = (v: Record<string, string>) => {
-    vars.replaceChildren(...Object.entries(v).flatMap(([k, x]) => [h('dt', {}, k), h('dd', {}, x)]));
-    if (!Object.keys(v).length) vars.append(h('dd', { class: 'fc-dim' }, 'no values yet'));
+    const all = Object.entries(v).flatMap(([k, x]) => [h('dt', {}, k), h('dd', {}, x)]);
+    vars.replaceChildren(all.length ? h('dl', { class: 'fc-vars mono' }, ...all) : h('p', { class: 'fc-vars fc-dim mono' }, 'no values yet'));
   };
   const show = (i: number) => { const s = steps[i]; draw(getChart(), { active: s?.node }); screen.textContent = s?.output ?? ''; paintVars(s?.vars ?? {}); };
   const finish = () => {
@@ -201,7 +201,7 @@ function drawMode(host: HTMLElement, cfg: FlowCfg, track: Track) {
   const swap = button('Yes ⇄ No');
   const reset = button('Start again');
   host.append(h('div', { class: 'fc-tools' }, ...adds), h('div', { class: 'fc-edit' }, h('label', { class: 'fc-text-label' }, h('span', {}, 'Text in the shape'), text), del, swap, reset), hint);
-  const canvas = h('div', { class: 'fc-canvas', tabindex: '0', 'aria-label': 'Flowchart canvas: drag shapes to move them, drag the dot under a shape onto another shape to add an arrow' });
+  const canvas = h('div', { class: 'fc-canvas', tabindex: '0', role: 'group', 'aria-label': 'Flowchart canvas: drag shapes to move them, drag the dot under a shape onto another shape to add an arrow' });
   host.append(canvas, msg);
 
   const node = (id?: string) => chart.nodes.find((n) => n.id === id);

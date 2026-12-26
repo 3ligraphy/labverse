@@ -9,6 +9,7 @@
  */
 import { Code } from 'astro:components';
 import Device from '@/components/Device.astro';
+import { codeThemes } from '@/plugins/code-theme.mjs';
 
 const CODE_FETCH = `// plain fetch — built in, no install
 const BASE = 'https://api.example.com/todos';
@@ -36,15 +37,15 @@ const toggleTodo = (id, done) => api.put(\`/todos/\${id}\`, { done }).then(r => 
 const deleteTodo = (id) => api.delete(\`/todos/\${id}\`);
 // no JSON.stringify, no headers, no res.ok check — Axios does all three for you`;
 
-const themes = { light: 'github-light', dark: 'github-dark-default' } as const;
+const themes = codeThemes;
 ---
 <section class="rl" data-rl data-reveal aria-label="Live demo: REST todos API">
   <header class="rl-head">
     <span class="rl-kind mono"><span class="rl-live-dot" aria-hidden="true"></span> Live demo</span>
     <h4 class="rl-title">A real REST API, running on this page</h4>
-    <div class="rl-toggle" role="tablist" aria-label="Library">
-      <button type="button" class="rl-pill" data-rl-lib="fetch" aria-selected="true">fetch</button>
-      <button type="button" class="rl-pill" data-rl-lib="axios" aria-selected="false">Axios</button>
+    <div class="rl-toggle" role="group" aria-label="Library">
+      <button type="button" class="rl-pill" data-rl-lib="fetch" aria-pressed="true">fetch</button>
+      <button type="button" class="rl-pill" data-rl-lib="axios" aria-pressed="false">Axios</button>
     </div>
   </header>
 
@@ -68,10 +69,10 @@ const themes = { light: 'github-light', dark: 'github-dark-default' } as const;
             <input class="rl-input" type="text" placeholder="New todo…" data-rl-new maxlength="28" />
             <button type="submit" class="rl-add-btn" title="POST /todos">+</button>
           </form>
-          <div class="rl-filter" role="tablist" aria-label="Filter">
-            <button type="button" class="rl-chip" data-rl-filter="" aria-selected="true">All</button>
-            <button type="button" class="rl-chip" data-rl-filter="?done=true" aria-selected="false">Done</button>
-            <button type="button" class="rl-chip" data-rl-filter="?done=false" aria-selected="false">Not done</button>
+          <div class="rl-filter" role="group" aria-label="Filter">
+            <button type="button" class="rl-chip" data-rl-filter="" aria-pressed="true">All</button>
+            <button type="button" class="rl-chip" data-rl-filter="?done=true" aria-pressed="false">Done</button>
+            <button type="button" class="rl-chip" data-rl-filter="?done=false" aria-pressed="false">Not done</button>
           </div>
           <ul class="rl-list" data-rl-list></ul>
         </div>
@@ -181,7 +182,7 @@ const themes = { light: 'github-light', dark: 'github-dark-default' } as const;
 
       root.querySelectorAll<HTMLButtonElement>('[data-rl-filter]').forEach((chip) =>
         chip.addEventListener('click', async () => {
-          root.querySelectorAll<HTMLButtonElement>('[data-rl-filter]').forEach((b) => b.setAttribute('aria-selected', String(b === chip)));
+          root.querySelectorAll<HTMLButtonElement>('[data-rl-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b === chip)));
           const q = chip.dataset.rlFilter ?? '';
           const filtered = (await fetchApi('GET', `/todos${q}`)) as Todo[];
           list.innerHTML = '';
@@ -198,7 +199,7 @@ const themes = { light: 'github-light', dark: 'github-dark-default' } as const;
       root.querySelectorAll<HTMLButtonElement>('[data-rl-lib]').forEach((b) =>
         b.addEventListener('click', () => {
           const lib = b.dataset.rlLib as 'fetch' | 'axios';
-          root.querySelectorAll<HTMLButtonElement>('[data-rl-lib]').forEach((btn) => btn.setAttribute('aria-selected', String(btn === b)));
+          root.querySelectorAll<HTMLButtonElement>('[data-rl-lib]').forEach((btn) => btn.setAttribute('aria-pressed', String(btn === b)));
           root.querySelector<HTMLElement>('[data-rl-fetch]')!.hidden = lib !== 'fetch';
           root.querySelector<HTMLElement>('[data-rl-axios]')!.hidden = lib !== 'axios';
           tab.textContent = `api.ts (${lib})`;
@@ -221,7 +222,7 @@ const themes = { light: 'github-light', dark: 'github-dark-default' } as const;
   .rl-title { margin: 0 !important; flex: 1; font-family: var(--font-display); font-size: 1.05rem; letter-spacing: -0.01em; color: var(--text); }
   .rl-toggle { display: inline-flex; gap: 4px; padding: 3px; border-radius: var(--r-full); background: var(--bg-2); border: 1px solid var(--line); }
   .rl-pill { padding: 5px 12px; border-radius: var(--r-full); border: 0; background: transparent; font-size: 12px; font-weight: 600; color: var(--text-2); cursor: pointer; font-family: var(--font-mono); }
-  .rl-pill[aria-selected='true'] { background: var(--accent); color: var(--accent-ink); }
+  .rl-pill[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
   .rl-body { display: grid; gap: 1px; grid-template-columns: minmax(0, 1fr); background: var(--line); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
   @container (min-width: 760px) { .rl-body { grid-template-columns: minmax(0, 1fr) 260px; } }
   .rl-code { display: flex; flex-direction: column; min-width: 0; background: var(--surface); position: relative; }
@@ -252,11 +253,11 @@ const themes = { light: 'github-light', dark: 'github-dark-default' } as const;
   .rl-add-btn { width: 30px; flex: none; border-radius: 8px; border: 0; background: #0f172a; color: #fff; font-weight: 700; }
   .rl-filter { display: flex; gap: 6px; }
   .rl-chip { padding: 4px 9px; border-radius: 999px; border: 1px solid #e2e8f0; background: #f8fafc; color: #64748b; font-size: 11px; font-weight: 600; }
-  .rl-chip[aria-selected='true'] { background: #0f172a; color: #fff; border-color: #0f172a; }
+  .rl-chip[aria-pressed='true'] { background: #0f172a; color: #fff; border-color: #0f172a; }
   .rl-list { list-style: none; margin: 0 !important; padding: 0; display: flex; flex-direction: column; gap: 5px; flex: 1; }
   .rl-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; border-radius: 8px; background: #f1f5f9; font-size: 12px; color: #0f172a; }
   .rl-check { display: flex; align-items: center; gap: 6px; min-width: 0; }
-  .rl-check input:checked + span { text-decoration: line-through; color: #94a3b8; }
+  .rl-check input:checked + span { text-decoration: line-through; color: #64748b; }
   .rl-del { color: #dc2626; font-weight: 700; border: 0; background: none; padding: 2px 4px; flex: none; }
   .rl-note { margin: 10px 0 0 !important; font-size: 13px; color: var(--text-3); }
   .rl-note code { font-size: 12.5px; }

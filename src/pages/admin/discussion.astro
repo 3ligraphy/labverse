@@ -42,6 +42,7 @@ const asHref = (ta: string | null) => `/admin/discussion?module=${encodeURICompo
     <header class="dz-top">
       <div class="dz-top-l">
         <a class="dz-back" href="/admin" data-astro-reload aria-label="Back to the admin workspace"><Icon name="arrow-left" size={16} /></a>
+        <h1 class="sr-only">Project discussion, {courseTitle}</h1>
         <div class="dz-title">
           <span class="dz-kicker mono">Project discussion</span>
           {courses.length > 1 ? (
@@ -107,6 +108,7 @@ const asHref = (ta: string | null) => `/admin/discussion?module=${encodeURICompo
           <select class="dz-mini-select" data-marker aria-label="Filter groups by assigned TA"><option value="">All TAs</option><option value="__me">My groups</option><option value="__none">Unassigned</option></select>
         </label>
         <div class="dz-list" data-board aria-live="off"></div>
+        <button type="button" class="dz-export dz-miss-btn" data-missing-open hidden><Icon name="target" size={15} /><span>Marks still missing</span><span class="dz-count" data-missing-count></span></button>
         <button type="button" class="dz-export dz-sheet-btn" data-sheet-open><Icon name="file" size={15} />Coursework sheet (live)</button>
         <button type="button" class="dz-export" data-export><Icon name="download" size={15} />Export marks (CSV)</button>
       </aside>
@@ -118,8 +120,26 @@ const asHref = (ta: string | null) => `/admin/discussion?module=${encodeURICompo
           <h1>Pick a group to begin</h1>
           <p>Choose a group from the queue. You can review the project before you start, then record, take notes and mark in one place.</p>
           <div class="dz-next" data-up-next hidden></div>
+          <div class="dz-next dz-next-warn" data-missing-note hidden>
+            <div class="dz-next-b"><strong data-missing-title></strong><span>The coursework sheet shows them as “Not complete”.</span></div>
+            <button type="button" class="btn btn-primary btn-sm" data-missing-open>Check marks</button>
+          </div>
           {isAdmin && <ul class="dz-ready" data-ready aria-label="Discussion readiness"></ul>}
         </div>
+
+        <!-- parts of finished discussions that nobody marked (src/scripts/discussion-missing.ts) -->
+        <section class="dz-miss" data-missing hidden aria-labelledby="dz-miss-title">
+          <header class="dz-miss-top">
+            <button type="button" class="dz-icon" data-missing-close aria-label="Back to the group list"><Icon name="arrow-left" size={17} /></button>
+            <div><h1 id="dz-miss-title" tabindex="-1">Marks still missing</h1><p data-miss-sub></p></div>
+          </header>
+          <div class="dz-miss-bar">
+            <button type="button" class="btn btn-primary btn-sm" data-miss-fill hidden></button>
+            <button type="button" class="btn btn-ghost btn-sm" data-miss-again>Check again</button>
+            <span class="dz-miss-scope" data-miss-scope hidden>Only the groups of the chosen TA. <button type="button" class="dz-link" data-miss-all>Show all groups</button></span>
+          </div>
+          <div class="dz-miss-list" data-miss-list></div>
+        </section>
 
         <!-- one group -->
         <article class="dz-ws" data-workspace hidden>

@@ -27,3 +27,10 @@ test('code blocks and callouts still render', async () => {
   const callout = await markdown('> [!tip]\n> Save first.');
   assert.match(callout, /Save first/);
 });
+
+test('a tick list: the words belong to the box, so a click on them ticks it', async () => {
+  const html = await markdown('- [ ] **Flip camera** works\n- [x] Tests pass\n- plain line');
+  assert.equal((html.match(/<label>/g) ?? []).length, 2);
+  assert.match(html, /<label>\s*<input[^>]*type="checkbox"[^>]*>\s*<span>\s*<strong>Flip camera<\/strong> works\s*<\/span>\s*<\/label>/);
+  assert.match(html, /<li>plain line<\/li>/);
+});

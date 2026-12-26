@@ -210,7 +210,7 @@ test('10.1 in the emulator: a real check-in (201), then "already" (200), and a w
   const app = await runProject(solved());
   await app.settle();
   await app.d.type({ placeholder: 'Mariam Ahmed' }, 'Mona Adel');
-  await app.d.type({ placeholder: '236541' }, '240001');
+  await app.d.type({ placeholder: '123456' }, '240001');
   await app.d.press({ text: 'Submit' });
   await app.settle(150);
   assert.ok((await app.d.text()).includes('Checked in ✓'), await app.d.text());

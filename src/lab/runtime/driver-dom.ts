@@ -58,6 +58,15 @@ function describe(el: Element): Found {
 }
 
 export function createDomDriver(getRoot: () => Element, settle: () => Promise<void> = () => new Promise((r) => setTimeout(r, 30))) {
+  /**
+   * react-native-web gives a button its new onPress / disabled in an effect, a moment after React changed the screen.
+   * On a phone both change together, so a press lets that moment pass first; otherwise a check that presses right
+   * after a text changed could run the old handler and mark a right answer wrong.
+   */
+  async function handlersReady() {
+    for (let i = 0; i < 2; i++) await new Promise((r) => setTimeout(r, 0));
+  }
+
   function candidates(q: Query = {}): Element[] {
     const root = getRoot();
     let list: Element[];
@@ -108,6 +117,7 @@ export function createDomDriver(getRoot: () => Element, settle: () => Promise<vo
       return candidates(q).length;
     },
     async press(q: Query = {}) {
+      await handlersReady();
       const el = pressable(q) as HTMLElement | null;
       if (!el) return false;
       el.click();

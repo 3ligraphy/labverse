@@ -18,6 +18,7 @@ import { ALWAYS_OPEN } from '@/lib/progress/mode';
 import { weekKey } from '@/lib/attendance/weekly';
 import { OUTAGE } from '@/lib/outage';
 import { readingId } from '@/lib/progress/reading';
+import { idle } from '@/lib/lab/idle';
 
 const read = <T>(key: string, fallback: T, store: Storage = localStorage): T => {
   try {
@@ -424,7 +425,7 @@ function initReadingTracker() {
 
   let unsaved = 0;
   const tick = window.setInterval(() => {
-    if (document.visibilityState !== 'visible' || Date.now() - lastInput > IDLE_MS) return;
+    if (document.visibilityState !== 'visible' || idle.asleep || Date.now() - lastInput > IDLE_MS) return;
     unsaved++;
     if (unsaved >= 5) save();
   }, 1000);
@@ -477,6 +478,7 @@ export function initProgressUi() {
   if (!listening) {
     listening = true;
     window.addEventListener('online', () => flush());
+    window.addEventListener('lab:sleep', () => flushViews(true)); // paused: send what was counted so far
     // any interaction keeps "active time" counting for the next minute
     for (const ev of ['scroll', 'keydown', 'pointerdown', 'pointermove', 'wheel', 'touchstart'])
       window.addEventListener(ev, () => (lastInput = Date.now()), { passive: true });

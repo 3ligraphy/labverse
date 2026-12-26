@@ -2,15 +2,6 @@
 import Device from '../Device.astro';
 import Icon from '../Icon.astro';
 import { course } from '@/site.config';
-interface Props { counts: { labs: number; coursework: number; commands: number; tools: number } }
-const { counts } = Astro.props;
-const quick = [
-  { label: 'Labs', href: '/mobile-development/labs', n: counts.labs },
-  { label: 'Coursework', href: '/mobile-development/coursework', n: counts.coursework },
-  { label: 'Project', href: '/mobile-development/project', n: 1 },
-  { label: 'Commands', href: '/mobile-development/commands', n: counts.commands },
-  { label: 'Tools', href: '/mobile-development/tools', n: counts.tools },
-];
 ---
 <section class="hero" data-hero aria-labelledby="hero-title">
   <div class="hero-bg" aria-hidden="true">
@@ -20,21 +11,18 @@ const quick = [
 
   <div class="container hero-inner">
     <div class="hero-copy">
-      <p class="eyebrow hero-in" style="--d:0ms"><span class="live-dot"></span>{course.code} · Course workspace</p>
+      <p class="eyebrow hero-in" style="--d:0ms"><span class="live-dot glow-dot"></span>{course.code} · Course workspace</p>
       <h1 id="hero-title" class="h-hero hero-title">
         <span class="line"><span class="hero-in" style="--d:80ms">Mobile</span></span>
         <span class="line"><span class="hero-in" style="--d:160ms">Develop<span class="accent-u">ment</span></span></span>
       </h1>
       <p class="lead hero-lead hero-in" style="--d:260ms">{course.tagline}</p>
       <div class="hero-cta hero-in" style="--d:340ms">
-        <a href="#roadmap" class="btn btn-primary btn-lg">Start Learning <Icon name="arrow" class="arrow" /></a>
-        <a href="/mobile-development/labs" class="btn btn-ghost btn-lg"><Icon name="flask" /> Explore Labs</a>
+        <a href="#labs" class="btn btn-primary btn-lg"><Icon name="flask" /> Labs</a>
+        <a href="/mobile-development/attendance" class="btn btn-ghost btn-lg">Attendance</a>
+        <a href="/mobile-development/setup" class="btn btn-ghost btn-lg">Set up my computer</a>
       </div>
-      <nav class="hero-quick hero-in" style="--d:420ms" aria-label="Course sections">
-        {quick.map((q) => (
-          <a href={q.href}><span class="mono n">{String(q.n).padStart(2, '0')}</span>{q.label}</a>
-        ))}
-      </nav>
+      <div class="hero-slot"><slot /></div>
     </div>
 
     <div class="stage" aria-hidden="true">
@@ -123,13 +111,13 @@ const quick = [
 </section>
 
 <style>
-  .hero { position: relative; min-height: min(100svh, 1000px); padding-top: calc(var(--nav-h) + 28px); overflow: hidden; overflow: clip; display: flex; flex-direction: column; }
+  .hero { position: relative; padding-top: calc(var(--nav-h) + 12px); overflow: hidden; overflow: clip; display: flex; flex-direction: column; }
   .hero-bg { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
   .hero-grid { position: absolute; inset: 0; mask-image: radial-gradient(ellipse 70% 60% at 70% 45%, #000 20%, transparent 75%); }
   .hero-glow { position: absolute; width: 900px; height: 900px; right: -200px; top: -120px; background: radial-gradient(circle, var(--accent-glow), transparent 60%); opacity: 0.35; filter: blur(40px); }
   :global(:root[data-theme='light']) .hero-glow { opacity: 0.55; }
 
-  .hero-inner { flex: 1; display: grid; gap: 40px; align-items: center; padding-block: 32px 72px; }
+  .hero-inner { flex: 1; display: grid; gap: 40px; align-items: center; padding-block: 24px 40px; }
   @media (min-width: 1024px) { .hero-inner { grid-template-columns: 1.08fr 1fr; gap: 24px; } }
 
   .hero-in { display: inline-block; opacity: 0; transform: translateY(24px); animation: hero-in 1s var(--ease-out) forwards; animation-delay: var(--d); }
@@ -137,7 +125,7 @@ const quick = [
   .hero-lead.hero-in { display: block; }
   @keyframes hero-in { to { opacity: 1; transform: none; } }
 
-  .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: pulse-ring 2s infinite; }
+  .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
   .hero .eyebrow::before { content: none; }
   .hero-title { margin-top: 22px; }
   .hero-title .line { display: block; overflow: hidden; padding-bottom: 0.04em; }
@@ -146,13 +134,11 @@ const quick = [
   @keyframes underline { to { transform: scaleX(1); } }
   .hero-lead { margin-top: 28px; max-width: 48ch; }
   .hero-cta { margin-top: 36px; flex-wrap: wrap; gap: 12px; }
-  .hero-quick { margin-top: 44px; flex-wrap: wrap; gap: 6px 22px; padding-top: 22px; border-top: 1px solid var(--line); max-width: 560px; }
-  .hero-quick a { display: inline-flex; align-items: baseline; gap: 7px; font-size: 14px; color: var(--text-2); padding-block: 6px; transition: color var(--t-fast); }
-  .hero-quick a:hover { color: var(--text); }
-  .hero-quick .n { font-size: 12px; color: var(--accent-text); }
+  .hero-slot { margin-top: 28px; }
+  .hero-slot:has([hidden]) { display: none; }
 
   /* ---- stage ---- */
-  .stage { position: relative; height: 640px; display: grid; place-items: center; perspective: 1400px; }
+  .stage { position: relative; height: 560px; display: grid; place-items: center; perspective: 1400px; }
   .stage > * { will-change: transform; }
   .phone-wrap { position: relative; z-index: 2; animation: phone-in 1.4s var(--ease-out) 200ms backwards; }
   @keyframes phone-in { from { opacity: 0; transform: translateY(60px) rotateX(18deg) rotateZ(-4deg); } }
@@ -225,7 +211,7 @@ const quick = [
   .cb { width: 16px; height: 16px; flex: none; border-radius: 5px; border: 1.5px solid #3a4250; display: grid; place-items: center; }
   .done .cb { background: #c8ff4d; border-color: #c8ff4d; }
   .done .cb::after { content: ''; width: 7px; height: 4px; border: 2px solid #0a0c0f; border-top: 0; border-right: 0; rotate: -45deg; translate: 0 -1px; }
-  .done { color: #6f7887; text-decoration: line-through; text-decoration-color: #3a4250; }
+  .done { color: #808a99; text-decoration: line-through; text-decoration-color: #3a4250; }
   .done.anim .cb { animation: check 400ms var(--ease-out) 2.6s both; }
   @keyframes check { from { background: transparent; border-color: #3a4250; } }
   .pill { margin-left: auto; font-family: var(--font-mono); font-size: 12px; padding: 2px 6px; border-radius: 6px; color: #7cb1ff; background: rgb(124 177 255 / 0.12); }
@@ -246,7 +232,8 @@ const quick = [
     .fl-term { right: 2%; bottom: 6%; width: 240px; }
   }
   @media (max-width: 640px) {
-    .stage { height: 500px; }
+    /* phones: the example app would push the labs a whole screen down */
+    .stage { display: none; }
     .hero-device { --w: 236px; }
     .stage-ring { width: 420px; height: 420px; }
     .stage-ring.r2 { width: 300px; height: 300px; }
@@ -254,7 +241,6 @@ const quick = [
     .fl-git { right: 0; top: 4%; scale: 0.85; transform-origin: top right; }
     .fl-term { right: 0; bottom: 4%; width: 210px; }
     .fl-api { left: 2%; bottom: 30%; }
-    .hero-quick { gap: 4px 18px; }
   }
   @media (max-width: 480px) { .fl { display: none !important; } } /* they covered the phone mock's list */
   @media (prefers-reduced-motion: reduce) {

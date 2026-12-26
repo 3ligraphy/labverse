@@ -44,7 +44,7 @@ const STEPS = [
 <Stepper label="How the screen picks what to draw" steps={STEPS} class="rg">
   <div class="rg-grid">
     <div class="rg-left">
-      <div class="rg-values" aria-label="What the hook gives">
+      <div class="rg-values" role="group" aria-label="What the hook gives">
         <span class="rg-name mono">permission =</span>
         <span class="rg-stack">
           <span class="stp-chip stp-only" data-at="1-2:show"><b>null</b> (still asking the phone)</span>
@@ -55,7 +55,7 @@ const STEPS = [
       </div>
       <div class="rg-codewrap">
         <span class="rg-again mono stp-only" data-at="3:show 5-6:show">↻ runs again, from the top</span>
-        <pre class="stp-code" aria-label="ScannerScreen, shortened">{LINES.map(([, at], i) => <span class="stp-ln" data-at={at} set:html={HL[i] || ' '} />)}</pre>
+        <pre class="stp-code" role="group" aria-label="ScannerScreen, shortened">{LINES.map(([, at], i) => <span class="stp-ln" data-at={at} set:html={HL[i] || ' '} />)}</pre>
       </div>
     </div>
 

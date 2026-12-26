@@ -38,7 +38,7 @@ const STEPS = [
           <span class="stp-chip stp-only fs-front" data-at="4:show"><b>'front'</b></span>
         </span>
       </div>
-      <pre class="stp-code" aria-label="Flip camera in ScannerScreen">{LINES.map(([, at], i) => <span class="stp-ln" data-at={at} set:html={HL[i] || ' '} />)}</pre>
+      <pre class="stp-code" role="group" aria-label="Flip camera in ScannerScreen">{LINES.map(([, at], i) => <span class="stp-ln" data-at={at} set:html={HL[i] || ' '} />)}</pre>
       <div class="fs-machines">
         <div class="fs-machine stp-only" data-at="3:show"><span class="stp-chip">'back'</span><span class="fs-fn mono">→ (current) =&gt; current === 'back' ? 'front' : 'back' →</span><span class="stp-chip fs-front"><b>'front'</b></span></div>
         <div class="fs-machine stp-only" data-at="5:show"><span class="stp-chip">'front'</span><span class="fs-fn mono">→ (current) =&gt; current === 'back' ? 'front' : 'back' →</span><span class="stp-chip"><b>'back'</b></span></div>
@@ -52,7 +52,7 @@ const STEPS = [
           <div class="stp-scr stp-cam fs-cam fs-camfront stp-only" data-at="4:show"><small class="fs-pill">Front camera</small><span class="stp-qrframe"></span><span class="fs-btns"><i class="stp-appbtn light">Back</i><i class="stp-appbtn light fs-flip">Flip camera</i></span></div>
         </div>
       </div>
-      <div class="stp-console" aria-label="Console">
+      <div class="stp-console" role="group" aria-label="Console">
         <span>Console</span>
         <span class="stp-only" data-at="2-5:show">Haptics: selection</span>
         <span class="stp-only" data-at="5:show">Haptics: selection</span>

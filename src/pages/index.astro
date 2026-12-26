@@ -1,22 +1,27 @@
 ---
 /**
  * The front door.
- *   Visitors: a hero (what the platform is, Browse all modules, Sign in or create an account, the faculties).
+ *   Visitors: what the platform is, the lab they left off (kept in the browser), every module, and signing in.
  *   Signed-in students: their modules (from the answers they gave after signing up, /welcome) with their progress
  *   in each, saved on the server under their student ID, and a Continue button to the next lab not done yet.
  *   Staff: every module with how its class is doing, and Open / Edit / Progress / Statistics.
  */
 import Base from '@/layouts/Base.astro';
 import { hubData } from '@/lib/accounts/hub';
-import { ANY_FACULTY } from '@/lib/accounts/core';
+import ResumeLink from '@/components/ResumeLink.astro';
+import { lectures, labs as wirelessLabs, wirelessModule } from '@/lib/wireless/module';
 import { platform } from '@/site.config';
 
 export const prerender = false;
 Astro.response.headers.set('cache-control', 'public, max-age=0, s-maxage=30, stale-while-revalidate=120');
 const { settings, cards } = await hubData();
 const json = JSON.stringify({ faculties: settings.faculties, activeSemester: settings.activeSemester, years: settings.years, cards }).replace(/</g, '\\u003c');
-const labCount = cards.reduce((n, c) => n + c.labs, 0);
-const inFaculty = (slug: string) => cards.filter((c) => c.faculty === slug || c.faculty === ANY_FACULTY).length;
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+// straight to a module, without going through All modules first
+const open = [
+  ...cards.map((c) => ({ title: c.title, href: c.href, note: plural(c.labs, 'lab') })),
+  { title: wirelessModule.title, href: '/wireless', note: `${plural(lectures.length, 'lecture')} · ${plural(wirelessLabs.length, 'lab')}` },
+];
 ---
 <Base title="Home" description="Every module's labs in one place: open them any time, with your progress saved.">
   <section class="hub" data-hub>
@@ -29,24 +34,18 @@ const inFaculty = (slug: string) => cards.filter((c) => c.faculty === slug || c.
     <div class="container hub-in">
       <!-- visitors (and the first moment, while the page finds out who is signed in) -->
       <header class="hero" data-hero>
-        <p class="hub-k mono"><span class="hub-dot" aria-hidden="true"></span> {settings.activeSemester} is active · every lab is open day and night</p>
+        <p class="hub-k mono"><span class="hub-dot glow-dot" aria-hidden="true"></span> {settings.activeSemester} is active · every lab is open day and night</p>
         <h1 class="hub-t">Learn by <span>doing</span></h1>
         <p class="hub-sub">{platform.name} puts every module's labs in one place. Open a lab, work through it at your own pace, and watch your progress grow. There is no session to wait for.</p>
-        <div class="hero-go">
-          <a class="btn btn-primary btn-lg" href="/modules">Browse all modules →</a>
-          <a class="hero-btn" href="/login">Sign in</a>
-          <a class="hero-btn" href="/login#signup">Create an account</a>
-        </div>
-        <dl class="hero-facts">
-          <div><dt class="mono">Modules</dt><dd>{cards.length}</dd></div>
-          <div><dt class="mono">Labs</dt><dd>{labCount}</dd></div>
-          <div><dt class="mono">Faculties</dt><dd>{settings.faculties.length}</dd></div>
-        </dl>
-        <nav class="hero-fac" aria-label="Faculties">
-          {settings.faculties.map((f) => (
-            <a href={`/modules?faculty=${encodeURIComponent(f.slug)}`}><b>{f.name}</b><small class="mono">{inFaculty(f.slug)} module{inFaculty(f.slug) === 1 ? '' : 's'} →</small></a>
-          ))}
+        <div class="hero-resume"><ResumeLink /></div>
+        <nav class="hero-fac" aria-label="Modules">
+          {open.map((m) => <a href={m.href}><b>{m.title}</b><small class="mono">{m.note} →</small></a>)}
         </nav>
+        <div class="hero-go">
+          <a class="btn btn-primary btn-lg" href="/login">Sign in</a>
+          <a class="hero-btn" href="/login#signup">Create an account</a>
+          <p>Signing in keeps your progress on every device. You can also open any lab without it.</p>
+        </div>
       </header>
 
       <!-- signed-in students -->
@@ -56,6 +55,7 @@ const inFaculty = (slug: string) => cards.filter((c) => c.faculty === slug || c.
           <h1 class="hub-t small">Your <span>modules</span></h1>
           <p class="mine-chips mono" data-mine-chips></p>
         </header>
+        <div class="hero-resume"><ResumeLink /></div>
         <div class="mine-grid" data-mine-grid></div>
         <div class="later" data-later hidden><h2 class="later-h mono">Your modules in other semesters</h2><div class="mine-grid small" data-later-grid></div></div>
         <a class="mine-all mono" href="/modules">Browse all modules →</a>
@@ -87,11 +87,11 @@ const inFaculty = (slug: string) => cards.filter((c) => c.faculty === slug || c.
   .hub-rings { position: absolute; width: 760px; right: -220px; top: -120px; opacity: .5; animation: hub-spin 60s linear infinite; }
   .hub-rings circle { fill: none; stroke: var(--hero-line); stroke-width: 1; stroke-dasharray: 2 10; }
   @keyframes hub-spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .hub-orb, .hub-rings, .hub-dot { animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .hub-orb, .hub-rings { animation: none !important; } }
 
   .hub-in { display: grid; gap: 36px; }
   .hub-k { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; color: var(--hero-lead); }
-  .hub-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--hero-accent); box-shadow: 0 0 12px var(--hero-accent); animation: pulse-ring 2s infinite; }
+  .hub-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--hero-accent); box-shadow: 0 0 12px var(--hero-accent); }
   .hub-t { margin-top: 18px; font-size: clamp(3rem, 1.4rem + 6.4vw, 6rem); line-height: .92; letter-spacing: -.04em; font-weight: 700; text-wrap: balance; }
   .hub-t span { color: var(--hero-accent); }
   .hub-t.small { margin-top: 10px; font-size: clamp(2.1rem, 1.3rem + 3.2vw, 3.8rem); line-height: 1; }
@@ -99,14 +99,14 @@ const inFaculty = (slug: string) => cards.filter((c) => c.faculty === slug || c.
 
   /* visitors */
   .hero { display: grid; justify-items: start; }
-  .hero-go { margin-top: 30px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .hero-resume { width: 100%; }
+  .hero > .hero-resume { margin-top: 28px; }
+  .hero-resume:has([hidden]) { display: none; }
+  .hero-go { margin-top: 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .hero-go p { max-width: 44ch; font-size: 14.5px; color: var(--hero-lead); }
   .hero-btn { display: inline-flex; align-items: center; height: 52px; padding: 0 22px; border-radius: 999px; border: 1px solid var(--hero-line); color: var(--hero-text); font-weight: 600; background: color-mix(in oklab, var(--hero-bg) 55%, transparent); backdrop-filter: blur(10px); transition: border-color var(--t-fast), transform var(--t-fast); }
   .hero-btn:hover { border-color: var(--hero-accent); transform: translateY(-2px); }
-  .hero-facts { margin-top: 40px; display: flex; flex-wrap: wrap; gap: 12px 40px; }
-  .hero-facts div { display: grid; gap: 4px; }
-  .hero-facts dt { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--hero-dim); }
-  .hero-facts dd { font: 700 clamp(2rem, 1.4rem + 2vw, 2.8rem)/1 var(--font-display); letter-spacing: -.04em; }
-  .hero-fac { margin-top: 36px; width: 100%; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+  .hero-fac { margin-top: 28px; width: 100%; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); }
   .hero-fac a { display: grid; gap: 6px; padding: 20px 22px; border-radius: 20px; border: 1px solid var(--hero-line); background: color-mix(in oklab, var(--hero-bg) 50%, transparent); backdrop-filter: blur(12px); transition: border-color var(--t-fast), transform var(--t-fast); }
   .hero-fac a:hover { border-color: var(--hero-accent); transform: translateY(-3px); }
   .hero-fac b { font-size: 1.15rem; letter-spacing: -.02em; }
@@ -133,10 +133,10 @@ const inFaculty = (slug: string) => cards.filter((c) => c.faculty === slug || c.
   .mcard:hover::after { opacity: .9; }
   .mcard-top { display: flex; justify-content: space-between; gap: 8px; font: 500 12px var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--hero-dim); }
   .mcard-tag { padding: 3px 9px; border-radius: 999px; border: 1px solid color-mix(in oklab, var(--c) 50%, transparent); color: var(--hero-text); }
-  .mcard h3 { font-size: clamp(1.6rem, 1.2rem + 1vw, 2.1rem); letter-spacing: -.04em; line-height: 1; }
+  .mcard h2 { font-size: clamp(1.6rem, 1.2rem + 1vw, 2.1rem); letter-spacing: -.04em; line-height: 1; }
   .mcard-foot { margin-top: auto; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; font: 500 12px var(--font-mono); color: var(--hero-dim); }
   .mine-grid.small .mcard { min-height: 0; padding: 20px; }
-  .mine-grid.small .mcard h3 { font-size: 1.3rem; }
+  .mine-grid.small .mcard h2 { font-size: 1.3rem; }
   .later { display: grid; gap: 14px; }
   .later-h { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--hero-lead); }
   .later .mcard { opacity: .72; }
@@ -150,12 +150,12 @@ const inFaculty = (slug: string) => cards.filter((c) => c.faculty === slug || c.
   /* buttons sit above the card's own link */
   .mcard-go, .mcard-tools a { position: relative; z-index: 2; }
   .mcard > * { min-width: 0; }
-  .mcard-go { display: inline-flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; max-width: 100%; height: 40px; padding: 0 16px; border-radius: 999px; background: var(--c); color: #0b0d10; font: 600 13px var(--font-body); }
+  .mcard-go { display: inline-flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; max-width: 100%; height: 40px; padding: 0 16px; border-radius: 999px; background: var(--c); color: #0b0d10; color: oklch(from var(--c) clamp(0, (.6 - l) * 1000, 1) 0 0); font: 600 13px var(--font-body); }
   .mcard-go span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mcard-tools { display: flex; flex-wrap: wrap; gap: 8px; }
   .mcard-tools a { padding: 8px 12px; border-radius: 10px; border: 1px solid var(--hero-line); color: var(--hero-text); font: 500 12px var(--font-mono); background: color-mix(in oklab, var(--hero-bg) 40%, transparent); }
   .mcard-tools a:hover { border-color: var(--c); }
-  .mcard-tools a.pri { background: var(--c); border-color: var(--c); color: #0b0d10; font-weight: 600; }
+  .mcard-tools a.pri { background: var(--c); border-color: var(--c); color: #0b0d10; color: oklch(from var(--c) clamp(0, (.6 - l) * 1000, 1) 0 0); font-weight: 600; }
 </style>
 
 <script>
@@ -174,7 +174,7 @@ const inFaculty = (slug: string) => cards.filter((c) => c.faculty === slug || c.
   function studentCard(m: Card, i: number) {
     return `<article class="mcard" style="--c:${esc(m.color)};--i:${i}" data-module="${esc(m.slug)}">
       <span class="mcard-top"><span>${esc(m.code || 'Module')}</span><span class="mcard-tag">${esc(m.category)}</span></span>
-      <h3><a class="module-card-link" href="${esc(m.href)}">${esc(m.title)}</a></h3>
+      <h2><a class="module-card-link" href="${esc(m.href)}">${esc(m.title)}</a></h2>
       <div class="mprog"><span class="mprog-bar"><i style="width:0%"></i></span><span class="mprog-t mono" data-prog-t>${m.labs ? 'Loading your progress…' : 'No labs yet'}</span></div>
       <span class="mcard-foot"><span>${m.labs} lab${m.labs === 1 ? '' : 's'}${m.term ? ` · ${esc(m.term)}` : ''}</span><a class="mcard-go" data-go href="${esc(m.href)}"><span>Open module</span> →</a></span>
     </article>`;
@@ -185,7 +185,7 @@ const inFaculty = (slug: string) => cards.filter((c) => c.faculty === slug || c.
     const edit = m.builtIn ? '/admin/cms' : `/admin/builder/${encodeURIComponent(m.slug)}`;
     return `<article class="mcard" style="--c:${esc(m.color)};--i:${i}" data-module="${esc(m.slug)}">
       <span class="mcard-top"><span>${esc(m.code || 'Module')}</span><span class="mcard-tag">${m.labs} lab${m.labs === 1 ? '' : 's'}</span></span>
-      <h3><a class="module-card-link" href="${esc(m.href)}">${esc(m.title)}</a></h3>
+      <h2><a class="module-card-link" href="${esc(m.href)}">${esc(m.title)}</a></h2>
       <div class="mprog"><span class="mprog-bar"><i style="width:0%"></i></span><span class="mprog-t mono" data-prog-t>Loading the class…</span></div>
       <span class="mcard-tools">
         <a class="pri" href="${esc(m.href)}">Open</a>

@@ -25,6 +25,7 @@ export const platform = { name: 'BUENOVA', tagline: 'Interactive courses platfor
 export const nav = [
   { label: 'Overview', href: '/mobile-development' },
   { label: 'Labs', href: '/mobile-development/labs' },
+  { label: 'Attendance', href: '/mobile-development/attendance' },
   { label: 'Coursework', href: '/mobile-development/coursework' },
   { label: 'Project', href: '/mobile-development/project' },
   { label: 'Commands', href: '/mobile-development/commands' },

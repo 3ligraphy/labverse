@@ -10,6 +10,7 @@ import Device from '../Device.astro';
 import Icon from '../Icon.astro';
 import { inline } from '@/lib/content';
 import { getPlayground, type Playground } from '@/lib/playgrounds';
+import { codeThemes } from '@/plugins/code-theme.mjs';
 
 /** `def` passes a definition directly (exercises built in /admin/builder); otherwise it is looked up by `ex`. */
 interface Props { ex: string; demo?: boolean; def?: Playground }
@@ -17,7 +18,7 @@ const { ex, demo = false } = Astro.props;
 const def = Astro.props.def ? { ...Astro.props.def, checks: Astro.props.def.checks ?? [] } : getPlayground(ex);
 const exercise = !demo && def.checks.length > 0;
 const names = Object.keys(def.files);
-const themes = { light: 'github-light', dark: 'github-dark-default' } as const;
+const themes = codeThemes;
 const titled = (title: string) => [{ pre(node: any) { node.properties['data-title'] = title; } }];
 const json = JSON.stringify({ id: ex, files: def.files, checks: def.checks }).replace(/</g, '\\u003c');
 ---
@@ -133,9 +134,8 @@ const json = JSON.stringify({ id: ex, files: def.files, checks: def.checks }).re
   .pg-link:hover:not(:disabled) { color: var(--text); background: var(--surface-2); }
   .pg-link:disabled { opacity: 0.45; cursor: not-allowed; }
   .pg-link[aria-expanded='true'] { color: var(--text); background: var(--surface-3); }
-  .pg-run::before { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 0 var(--accent-glow); opacity: 0; }
-  .pg.is-dirty .pg-run::before { animation: pg-nudge 1.6s var(--ease-out) infinite; }
-  @keyframes pg-nudge { 0% { opacity: 1; box-shadow: 0 0 0 0 var(--accent-glow); } 100% { opacity: 0; box-shadow: 0 0 0 10px var(--accent-glow); } }
+  /* the code changed and was not run yet */
+  .pg.is-dirty .pg-run { box-shadow: 0 0 0 4px var(--accent-glow); }
 
   .pg-phone { display: grid; place-items: center; padding: 20px 12px; background: radial-gradient(circle at 50% 42%, var(--accent-soft), transparent 62%), var(--bg-2); border-top: 1px solid var(--line); }
   @container (min-width: 640px) { .pg-phone { border-top: 0; } }
@@ -178,7 +178,7 @@ const json = JSON.stringify({ id: ex, files: def.files, checks: def.checks }).re
   .pg-solution :global(.code-frame) { margin-top: 16px !important; }
 
   @media (prefers-reduced-motion: reduce) {
-    .pg-live, .pg.is-dirty .pg-run::before, li[data-state='running'] .ck { animation: none; }
+    .pg-live, li[data-state='running'] .ck { animation: none; }
     .pg.is-passed .pg-pass { animation: none; opacity: 1; transform: none; }
   }
 </style>

@@ -71,9 +71,10 @@ if (!steps.length) throw new Error(`<Stepper label="${label}">: steps are requir
   .stp-btn:disabled { opacity: 0.45; cursor: default; }
   .stp-btn:focus-visible, .stp-dot:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
   .stp-play[aria-pressed='true'] { border-color: var(--accent); color: var(--accent-text); }
-  .stp-dots { display: flex; gap: 6px; flex: 1; justify-content: center; min-width: 80px; }
-  .stp-dot { width: 9px; height: 9px; padding: 0; border-radius: 50%; border: 0; background: var(--line-2); cursor: pointer; transition: background 0.2s var(--ease-out), transform 0.2s var(--ease-out); }
-  .stp-dot[aria-current='step'] { background: var(--accent); transform: scale(1.25); }
+  .stp-dots { display: flex; flex-wrap: wrap; gap: 0; flex: 1; justify-content: center; min-width: 80px; }
+  .stp-dot { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 0; background: none; cursor: pointer; } /* a finger-size button around a small dot */
+  .stp-dot::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--line-2); transition: background 0.2s var(--ease-out), transform 0.2s var(--ease-out); }
+  .stp-dot[aria-current='step']::before { background: var(--accent); transform: scale(1.25); }
   .stp-next { margin-left: auto; }
   @media (max-width: 520px) { .stp-dots { order: 3; flex-basis: 100%; } }
 
@@ -111,9 +112,9 @@ if (!steps.length) throw new Error(`<Stepper label="${label}">: steps are requir
 
   /* the Console under the phone */
   .stp :global(.stp-console) { display: grid; align-content: start; gap: 2px; min-height: 92px; padding: 8px 10px; border-radius: 10px; background: #0b0f17; color: #cbd5e1; font: 11.5px/1.5 var(--font-mono); }
-  .stp :global(.stp-console > span:first-child) { color: #64748b; }
+  .stp :global(.stp-console > span:first-child) { color: #94a3b8; }
   @media (prefers-reduced-motion: reduce) {
-    .stp-dot, .stp :global(.stp-only), .stp :global(.stp-ln) { transition: none; }
+    .stp-dot::before, .stp :global(.stp-only), .stp :global(.stp-ln) { transition: none; }
     .stp :global(.stp-only:not([data-now])), .stp :global(.stp-only[data-now='']) { transform: none; }
   }
 </style>

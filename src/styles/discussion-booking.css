@@ -189,7 +189,7 @@
 .bk-bar-inner {
   pointer-events: auto; width: min(100%, var(--bk-w)); margin-inline: auto; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 10px 10px 10px 20px; border-radius: var(--r-full); background: var(--glass, var(--surface-2)); border: 1px solid var(--line-2);
-  box-shadow: var(--shadow-lg); backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow: var(--shadow-lg); backdrop-filter: blur(16px) saturate(1.4);
 }
 .bk-bar-text { display: grid; gap: 1px; min-width: 0; font-weight: 600; font-size: 15px; }
 .bk-bar-text span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

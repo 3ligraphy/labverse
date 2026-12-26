@@ -50,7 +50,10 @@ let ctx: AudioContext | null = null;
 const audioCtx = () => (ctx ??= new AudioContext());
 const decoded = new Map<string, Promise<AudioBuffer | null>>();
 /** why the last recording could not be played, for the message the marker sees */
+/** sound samples in ordinary memory (what the Web Audio API takes) */
+type Samples = Float32Array<ArrayBuffer>;
 let failure: 'fetch' | 'decode' | '' = '';
+const whyFailed = () => failure; // read through a function: loading changes it while play() waits
 
 /**
  * Call synchronously inside the tap/click that starts playback. Phones (iOS Safari above all) only let sound start
@@ -93,7 +96,7 @@ function fetchClip(url: string, id: string) {
 
 const yieldUI = () => new Promise((r) => setTimeout(r, 0));
 /** for tests */
-export const audioInternals = { denoise: (x: Float32Array, level: NoiseLevel = 'normal') => denoise(x, level), trimSilence: (x: Float32Array) => trimSilence(x), RATE };
+export const audioInternals = { denoise: (x: Samples, level: NoiseLevel = 'normal') => denoise(x, level), trimSilence: (x: Samples) => trimSilence(x), RATE };
 
 /* radix-2 FFT, in place */
 function fft(re: Float32Array, im: Float32Array, inverse = false) {
@@ -128,7 +131,7 @@ const NOISE: Record<Exclude<NoiseLevel, 'off'>, { over: number; floor: number }>
  * gets the noise spectrum of the quietest 15% of frames within ±8 s (fans, hum, chatter in the room), which is
  * subtracted from each frame with a floor so speech does not sound watery; overlap-added with a Hann window.
  */
-async function denoise(x: Float32Array, level: NoiseLevel = 'normal'): Promise<Float32Array> {
+async function denoise(x: Samples, level: NoiseLevel = 'normal'): Promise<Samples> {
   const N = 1024, H = N / 4;
   if (level === 'off' || x.length < N * 4) return x;
   const { over, floor } = NOISE[level];
@@ -186,7 +189,7 @@ async function denoise(x: Float32Array, level: NoiseLevel = 'normal'): Promise<F
 }
 
 /** Cuts every silence longer than 0.4 s down to a short natural pause. */
-function trimSilence(x: Float32Array): Float32Array {
+function trimSilence(x: Samples): Samples {
   const frame = Math.round(RATE * 0.02);
   const n = Math.ceil(x.length / frame);
   const rms = new Float32Array(n);
@@ -431,7 +434,7 @@ export function createTapes(d: Deps) {
     prog = null;
     render();
     if (!audio) {
-      d.toast(failure === 'decode'
+      d.toast(whyFailed() === 'decode'
         ? 'This browser cannot read these recordings (they were made in another format). Download the enhanced WAV on a computer, or play them from a laptop.'
         : 'These recordings could not be loaded. Check the connection and try again.', 'error');
       stop();

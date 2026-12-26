@@ -66,12 +66,13 @@ if (!(await access(Astro.cookies)).can('platform.settings')) return Astro.redire
   .cmp-node input { width: 18px; height: 18px; accent-color: var(--accent); }
   .cmp-node.is-fixed { cursor: default; }
   .cmp-node.is-fixed:hover { background: none; }
-  .cmp-glyph { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: color-mix(in oklab, var(--nc) 22%, transparent); color: var(--nc); font: 700 13px var(--font-mono); }
+  .cmp-glyph { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: color-mix(in oklab, var(--nc) 22%, transparent); color: color-mix(in oklab, var(--nc) 75%, #fff); font: 700 13px var(--font-mono); }
   :root[data-theme='light'] .cmp-glyph { color: color-mix(in oklab, var(--nc) 55%, #000); }
   .cmp-node b { display: block; font-size: 13.5px; }
   .cmp-node small { display: block; font-size: 12px; color: var(--text-3); line-height: 1.35; }
   .cmp-node .cmp-always { display: inline; margin-left: 6px; font: 500 12px var(--font-mono); color: var(--text-3); }
-  .cmp-node input:not(:checked) ~ .cmp-glyph, .cmp-node input:not(:checked) ~ span b { opacity: .55; }
+  .cmp-node input:not(:checked) ~ .cmp-glyph { filter: grayscale(1); }
+  .cmp-node input:not(:checked) ~ span b { color: var(--text-3); font-weight: 500; }
   .cmp-bar { display: flex; justify-content: flex-end; align-items: center; gap: 12px; flex-wrap: wrap; }
   .cmp-msg { flex: 1; font-size: 13px; color: var(--text-3); min-width: 200px; }
   .cmp-msg.dirty { color: var(--warn); }

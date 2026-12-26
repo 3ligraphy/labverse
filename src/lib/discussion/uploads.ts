@@ -123,7 +123,7 @@ async function readPdf(bytes: Uint8Array) {
     // @ts-ignore the worker ships without type declarations
     g.pdfjsWorker ??= await import('pdfjs-dist/legacy/build/pdf.worker.mjs');
     const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
-    const doc = await pdfjs.getDocument({ data: bytes, useWorkerFetch: false, isEvalSupported: false, disableFontFace: true }).promise;
+    const doc = await pdfjs.getDocument({ data: bytes, useWorkerFetch: false, disableFontFace: true }).promise;
     const pages: string[] = [];
     for (let i = 1; i <= Math.min(doc.numPages, 30); i++) {
       const page = await doc.getPage(i);

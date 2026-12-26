@@ -75,6 +75,9 @@
   --shadow-lg: 0 40px 80px -24px rgb(0 0 0 / 0.75), 0 0 0 1px var(--line);
   --grid-dot: rgb(255 255 255 / 0.055);
   --glass: rgb(14 17 21 / 0.72);
+  /* bars that stay on top of the text while it scrolls: solid, so nothing shines through */
+  --bar: var(--bg);
+  --bar-raised: var(--surface);
   /* full-bleed page headers under the transparent nav (project, submit) */
   --hero-bg: #08090b;
   --hero-text: #eceef1;
@@ -121,13 +124,13 @@
   --accent-text: #4a6b00;
   --accent-soft: rgb(120 170 0 / 0.1);
   --accent-glow: rgb(170 230 30 / 0.35);
-  --info: #1f5fd1;
+  --info: #1b55bf;
   --info-soft: rgb(31 95 209 / 0.08);
-  --warn: #a45f00;
+  --warn: #925400;
   --warn-soft: rgb(220 140 20 / 0.12);
-  --danger: #c0352a;
+  --danger: #b53026;
   --danger-soft: rgb(192 53 42 / 0.08);
-  --ok: #1d8a4a;
+  --ok: #167339;
   --ok-soft: rgb(29 138 74 / 0.1);
   --code-bg: #fbfaf7;
   --code-line: #efede6;
@@ -150,6 +153,11 @@
 }
 
 /* ---------- 2. BASE ------------------------------------------------------ */
+/* browsers that cannot blur what is behind a panel (older Safari): the panels become almost solid instead */
+@supports not (backdrop-filter: blur(1px)) {
+  :root:root:root:root { --glass: color-mix(in oklab, var(--bg) 96%, transparent); }
+}
+
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 * { margin: 0; }
@@ -460,11 +468,17 @@ fieldset { min-width: 0; }
 .prose ul, .prose ol { padding-left: 1.3em; }
 .prose li + li { margin-top: 0.4em; }
 .prose li::marker { color: var(--text-3); }
+.prose .contains-task-list { padding-left: 0; list-style: none; }
+.prose .task-list-item > label { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; padding: 6px 8px; margin-left: -8px; border-radius: var(--r-sm); cursor: pointer; }
+.prose .task-list-item > label:hover { background: var(--surface-2); }
+.prose .task-list-item input { width: 18px; height: 18px; margin: 0.25em 0 0; accent-color: var(--accent-text); cursor: pointer; }
+.prose .task-list-item input:checked + span { color: var(--text-3); }
+.prose .task-list-item + .task-list-item { margin-top: 0; }
 .prose ol li::marker { font-family: var(--font-mono); font-size: 0.85em; }
 .prose img { border-radius: var(--r-md); border: 1px solid var(--line); }
 .prose hr { border: 0; height: 1px; background: var(--line); margin-block: 2.5em; }
 .prose blockquote { border-left: 2px solid var(--line-2); padding-left: 1em; color: var(--text-3); }
-.prose .table-wrap, .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-md); -webkit-overflow-scrolling: touch; }
+.prose .table-wrap, .table-wrap { position: relative; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-md); -webkit-overflow-scrolling: touch; }
 .prose table, .table { width: 100%; border-collapse: collapse; font-size: 0.92em; min-width: 520px; }
 .prose th, .table th { text-align: left; font-family: var(--font-mono); font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); background: var(--surface-2); }
 .prose th, .prose td, .table th, .table td { padding: 12px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -531,7 +545,7 @@ a.row:hover { background: linear-gradient(90deg, var(--accent-soft), transparent
 a.row:hover .go { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); transform: rotate(-45deg); }
 
 /* ---------- 13. PAGE HEADER --------------------------------------------- */
-.page-head { position: relative; padding-top: calc(var(--nav-h) + clamp(48px, 7vw, 104px)); padding-bottom: clamp(40px, 5vw, 72px); border-bottom: 1px solid var(--line); overflow: hidden; overflow: clip; }
+.page-head { position: relative; padding-top: calc(var(--nav-h) + clamp(28px, 3.2vw, 48px)); padding-bottom: clamp(28px, 3.4vw, 48px); border-bottom: 1px solid var(--line); overflow: hidden; overflow: clip; }
 .page-head::before {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: radial-gradient(60% 80% at 85% 0%, var(--accent-soft), transparent 60%);
@@ -616,7 +630,13 @@ html.reveal-ready [data-reveal]:not(.in) { animation: none; }
 @keyframes float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -10px; } }
 @keyframes blink { 50% { opacity: 0; } }
 @keyframes spin { to { rotate: 360deg; } }
-@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 var(--accent-glow); } 100% { box-shadow: 0 0 0 10px transparent; } }
+/* A glowing dot: <span class="glow-dot">. The ring grows with transform and opacity only, which the graphics chip does alone.
+   An endless box-shadow animation makes the browser paint again 60 times a second and kept slow phones 50 % busy. */
+.glow-dot { position: relative; }
+.glow-dot::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--accent-glow); animation: pulse-ring 2s infinite; }
+@keyframes pulse-ring { to { transform: scale(3.5); opacity: 0; } }
+/* off the screen: endless animations rest (src/scripts/calm.ts) */
+[data-away], [data-away]::before, [data-away]::after { animation-play-state: paused !important; }
 @keyframes target-flash { 0%, 30% { background: var(--accent-soft); box-shadow: -16px 0 0 var(--accent-soft), 16px 0 0 var(--accent-soft); } }
 
 /* view transitions */
@@ -641,7 +661,7 @@ html.reveal-ready [data-reveal]:not(.in) { animation: none; }
 
 /* frosted panel with a glowing gradient edge (module hub, sign-in) */
 .glass { position: relative; border-radius: 26px; border: 1px solid color-mix(in oklab, var(--hero-text) 14%, transparent); background: color-mix(in oklab, var(--hero-bg) 55%, transparent);
-  backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); box-shadow: 0 30px 80px -40px rgb(0 0 0 / .6), inset 0 1px 0 color-mix(in oklab, var(--hero-text) 10%, transparent); }
+  backdrop-filter: blur(18px) saturate(140%); box-shadow: 0 30px 80px -40px rgb(0 0 0 / .6), inset 0 1px 0 color-mix(in oklab, var(--hero-text) 10%, transparent); }
 .glass::before { content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; background: linear-gradient(130deg, color-mix(in oklab, var(--g1, #c8ff4d) 70%, transparent), transparent 40%, transparent 60%, color-mix(in oklab, var(--g2, #7cb1ff) 60%, transparent));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; }
 
@@ -701,13 +721,13 @@ html.reveal-ready [data-reveal]:not(.in) { animation: none; }
     --accent-text: #4a6b00;
     --accent-soft: rgb(120 170 0 / 0.1);
     --accent-glow: rgb(170 230 30 / 0.35);
-    --info: #1f5fd1;
+    --info: #1b55bf;
     --info-soft: rgb(31 95 209 / 0.08);
-    --warn: #a45f00;
+    --warn: #925400;
     --warn-soft: rgb(220 140 20 / 0.12);
-    --danger: #c0352a;
+    --danger: #b53026;
     --danger-soft: rgb(192 53 42 / 0.08);
-    --ok: #1d8a4a;
+    --ok: #167339;
     --ok-soft: rgb(29 138 74 / 0.1);
     --code-bg: #fbfaf7;
     --code-line: #efede6;

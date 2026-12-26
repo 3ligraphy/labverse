@@ -696,7 +696,15 @@ export const splitLabKey = (key: string) => {
   return m ? { module: m[1], lab: m[2] } : null;
 };
 const attrSafe = (s: string) => s.replace(/"/g, '”').replace(/[<>]/g, '');
-const excerptOf = (s: string | undefined) => { const t = (s ?? '').replace(/\s+/g, ' ').trim(); return t.length > 40 ? `${t.slice(0, 39)}…` : t; };
+/** one line of a longer text; cut after a whole word */
+const excerptOf = (s: string | undefined, max = 40) => {
+  const t = (s ?? '').replace(/\s+/g, ' ').trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max - 1), space = cut.lastIndexOf(' ');
+  return `${(space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.]+$/, '')}…`;
+};
+/** a question's name in progress tables and statistics: long enough to tell similar questions apart */
+const QUESTION_TITLE = 96;
 
 export function compileLab(flow: Flow, key: string): CompiledLab {
   const order = orderFlow(flow, 'lab');
@@ -827,7 +835,7 @@ export function compileLab(flow: Flow, key: string): CompiledLab {
         const options = parseQuizOptions(d.options ?? '');
         if (options.length < 2 || !options.some((o) => o.correct)) { warnings.push(`Predict “${excerptOf(d.question)}” needs 2+ options and one starting with *.`); break; }
         push({ kind: 'cpppredict', id, question: d.question ?? '', code: d.code ?? '', input: d.input ?? '', options, explain: d.explain ?? '', trace: d.trace !== 'No' });
-        exercises[id] = { kind: 'cpppredict', title: excerptOf(d.question) || 'Predict', files: { 'main.cpp': d.code ?? '' }, checks: [{ name: 'Right prediction', steps: [] }] };
+        exercises[id] = { kind: 'cpppredict', title: excerptOf(d.question, QUESTION_TITLE) || 'Predict', files: { 'main.cpp': d.code ?? '' }, checks: [{ name: 'Right prediction', steps: [] }] };
         outline.push(`<Playground ex="${id}" />`);
         break;
       }
@@ -841,7 +849,7 @@ export function compileLab(flow: Flow, key: string): CompiledLab {
         push({ kind: 'cppanswer', id, question: d.question ?? '', code: d.code ?? '', input: d.input ?? '', mode, answers, ignoreCase: mode === 'value' && d.caps === 'Do not count', explain: d.explain ?? '', tag: (d.tag ?? '').trim() });
         // many questions read “What does this print?”: the first line of their code tells them apart in the TA's statistics
         const firstLine = (d.code ?? '').split('\n').map((l) => l.trim()).find(Boolean) ?? '';
-        const title = [excerptOf((d.question ?? '').replace(/[*`]/g, '')), firstLine && excerptOf(firstLine)].filter(Boolean).join(' · ');
+        const title = [excerptOf((d.question ?? '').replace(/[*`]/g, ''), QUESTION_TITLE), firstLine && excerptOf(firstLine)].filter(Boolean).join(' · ');
         exercises[id] = { kind: 'cppanswer', title: title || 'Type the answer', files: { 'main.cpp': d.code ?? '' }, checks: [{ name: 'Right answer', steps: [] }] };
         outline.push(`<Playground ex="${id}" />`);
         break;

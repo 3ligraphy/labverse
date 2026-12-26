@@ -1,5 +1,6 @@
 ---
 /** TOOL TEMPLATE — every file in src/content/tools renders through this page. */
+import Crumbs from '@/components/Crumbs.astro';
 import { render, getCollection } from 'astro:content';
 import Base from '@/layouts/Base.astro';
 import Icon from '@/components/Icon.astro';
@@ -31,7 +32,7 @@ const sections = [
   <header class="page-head">
     <div class="grid-bg" aria-hidden="true"></div>
     <div class="container th">
-      <nav class="crumbs" aria-label="Breadcrumb"><a href="/">~</a><span aria-hidden="true">/</span><a href="/mobile-development/tools">tools</a><span aria-hidden="true">/</span><span aria-current="page">{tool.id}</span></nav>
+      <Crumbs items={[{ label: 'Mobile Development', href: '/mobile-development' }, { label: 'Tools', href: '/mobile-development/tools' }, { label: tool.data.name }]} />
       <div class="th-grid">
         <div data-reveal class="th-logo-wrap"><ToolLogo logo={d.logo} monogram={d.monogram} name={d.name} color={d.color} size={120} /></div>
         <div>

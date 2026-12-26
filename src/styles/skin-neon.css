@@ -124,9 +124,6 @@
 [data-skin='neon'] .btn-primary:is(:hover, :focus-visible) { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.2) inset, 0 12px 40px -10px var(--accent-glow); }
 [data-skin='neon'] :focus-visible { outline-color: var(--accent-text); }
 
-/* nav: glass over the aurora */
-[data-skin='neon'] .nav { backdrop-filter: blur(14px) saturate(1.4); }
-
 /* ------------------------------------------------------------- hero */
 
 .nx-hero {
@@ -141,37 +138,42 @@
 [data-theme='light'] .nx-sky i { opacity: 0.3; }
 @keyframes nx-drift { to { transform: translate3d(-40px, 30px, 0) scale(1.12); } }
 .nx-floor {
-  position: absolute; left: -50%; right: -50%; bottom: 0; height: 46%; z-index: -1;
+  position: absolute; left: -50%; right: -50%; bottom: 0; height: 46%; z-index: -1; overflow: hidden;
+  transform: perspective(420px) rotateX(62deg); transform-origin: bottom;
+  mask-image: linear-gradient(to top, #000 10%, transparent 85%);
+}
+/* the grid slides with transform: moving its background painted the whole floor again 60 times a second */
+.nx-floor::before {
+  content: ''; position: absolute; inset: -56px 0 0;
   background:
     linear-gradient(to right, rgb(0 229 255 / 0.22) 1px, transparent 1px) 0 0 / 56px 56px,
     linear-gradient(to bottom, rgb(0 229 255 / 0.22) 1px, transparent 1px) 0 0 / 56px 56px;
-  transform: perspective(420px) rotateX(62deg); transform-origin: bottom;
-  mask-image: linear-gradient(to top, #000 10%, transparent 85%);
   animation: nx-floor 4s linear infinite;
 }
 [data-theme='light'] .nx-floor { opacity: 0.45; }
-@keyframes nx-floor { to { background-position: 0 56px, 0 56px; } }
+@keyframes nx-floor { to { transform: translateY(56px); } }
 .nx-wrap { position: relative; }
 .nx-prev { margin-top: 16px; display: inline-block; padding: 4px 10px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); font-size: 12px; }
 .nx-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr); gap: clamp(32px, 5vw, 80px); align-items: center; padding-block: clamp(28px, 4vw, 56px) clamp(56px, 7vw, 96px); }
 .nx-copy { min-width: 0; }
 .nx-kicker { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent-text); }
 .nx-sep { color: var(--text-3); }
-.nx-pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--nx-mint); box-shadow: 0 0 0 0 rgb(77 255 184 / 0.6); animation: nx-pulse 1.8s ease-out infinite; }
-@keyframes nx-pulse { to { box-shadow: 0 0 0 12px rgb(77 255 184 / 0); } }
+.nx-pulse { position: relative; width: 8px; height: 8px; border-radius: 50%; background: var(--nx-mint); }
+.nx-pulse::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: rgb(77 255 184 / 0.6); animation: nx-pulse 1.8s ease-out infinite; }
+@keyframes nx-pulse { to { transform: scale(4); opacity: 0; } }
 .nx-title {
   position: relative; margin-top: 18px; font-family: var(--font-display); font-weight: 700; text-transform: uppercase;
   font-size: clamp(2.6rem, 1rem + 6.4vw, 6.4rem); line-height: 0.92; letter-spacing: -0.015em; max-width: 12ch;
   background: linear-gradient(180deg, var(--text) 30%, color-mix(in oklab, var(--text) 55%, var(--nx-cyan))); -webkit-background-clip: text; background-clip: text; color: transparent;
   overflow-wrap: anywhere;
 }
-/* chromatic glitch: two tinted copies that flicker briefly every few seconds */
+/* chromatic glitch: two tinted copies that flicker briefly, twice after the page opens, then the title rests */
 .nx-title::before, .nx-title::after {
   content: attr(data-text); position: absolute; inset: 0; pointer-events: none; opacity: 0;
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
-.nx-title::before { background-image: linear-gradient(var(--nx-cyan), var(--nx-cyan)); animation: nx-glitch-a 6s steps(1) infinite; }
-.nx-title::after { background-image: linear-gradient(var(--nx-pink), var(--nx-pink)); animation: nx-glitch-b 6s steps(1) infinite; }
+.nx-title::before { background-image: linear-gradient(var(--nx-cyan), var(--nx-cyan)); animation: nx-glitch-a 6s steps(1) 2; }
+.nx-title::after { background-image: linear-gradient(var(--nx-pink), var(--nx-pink)); animation: nx-glitch-b 6s steps(1) 2; }
 @keyframes nx-glitch-a { 0%, 91%, 100% { opacity: 0; transform: none; } 92% { opacity: 0.8; transform: translate(-3px, 1px); clip-path: inset(10% 0 55% 0); } 94% { opacity: 0.8; transform: translate(2px, -1px); clip-path: inset(60% 0 8% 0); } 96% { opacity: 0; } }
 @keyframes nx-glitch-b { 0%, 92%, 100% { opacity: 0; transform: none; } 93% { opacity: 0.7; transform: translate(3px, 0); clip-path: inset(35% 0 30% 0); } 95% { opacity: 0.7; transform: translate(-2px, 1px); clip-path: inset(0 0 75% 0); } 97% { opacity: 0; } }
 .nx-lead { margin-top: 22px; max-width: 56ch; font-size: var(--fs-md); line-height: 1.6; color: var(--text-2); }
@@ -304,6 +306,6 @@
 [data-skin='neon'] .qc { border-radius: 0 !important; background: var(--nx-glass) !important; }
 
 @media (prefers-reduced-motion: reduce) {
-  .nx-sky i, .nx-floor, .nx-title::before, .nx-title::after, .nx-pulse, .nx-rec span, .nx-caret i, .nx-ticker div { animation: none !important; }
+  .nx-sky i, .nx-floor::before, .nx-title::before, .nx-title::after, .nx-pulse::after, .nx-rec span, .nx-caret i, .nx-ticker div { animation: none !important; }
   .nx-console-body li { animation: none; opacity: 1; transform: none; }
 }

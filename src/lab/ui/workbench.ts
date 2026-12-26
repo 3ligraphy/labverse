@@ -67,13 +67,13 @@ export class Workbench {
 
     const view = (which: 'code' | 'preview') => () => {
       this.wb.dataset.view = which;
-      this.wb.querySelectorAll<HTMLButtonElement>('.wb-switch button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.v === which)));
+      this.wb.querySelectorAll<HTMLButtonElement>('.wb-switch button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === which)));
     };
 
     this.wb = h(
       'div',
       { class: 'wb', 'data-frame': this.frame, 'data-view': 'code' },
-      h('div', { class: 'wb-switch', role: 'tablist' }, h('button', { type: 'button', 'data-v': 'code', 'aria-selected': 'true', onclick: view('code') }, 'Code'), h('button', { type: 'button', 'data-v': 'preview', 'aria-selected': 'false', onclick: view('preview') }, 'Preview')),
+      h('div', { class: 'wb-switch', role: 'group', 'aria-label': 'Show the code or the preview' }, h('button', { type: 'button', 'data-v': 'code', 'aria-pressed': 'true', onclick: view('code') }, 'Code'), h('button', { type: 'button', 'data-v': 'preview', 'aria-pressed': 'false', onclick: view('preview') }, 'Preview')),
       h('div', { class: 'wb-code' }, this.tabs, editorHost),
       h(
         'div',

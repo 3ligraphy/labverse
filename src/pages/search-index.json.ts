@@ -2,11 +2,11 @@
  * Build-time search index consumed by the command palette (src/scripts/search.ts).
  * Every collection is indexed automatically — new content becomes searchable on the next build.
  */
-import { nav, secondaryNav } from '@/site.config';
+import { course, nav, secondaryNav } from '@/site.config';
 import { getLabs, getCoursework, getTools, getSetup, getProject, pad, getData } from '@/lib/content';
 import { parseLabOutline } from '@/lib/lab';
+import type { SearchItem as Item } from '@/lib/platform/search';
 
-type Item = { k: string; t: string; d: string; u: string; s?: string; m?: string };
 const strip = (md = '') =>
   md
     .replace(/```[\s\S]*?```/g, ' ')
@@ -22,7 +22,7 @@ export async function GET() {
     getData('commands'), getData('troubleshooting'), getData('resources'), getData('extra'),
   ]);
   const pageDesc: Record<string, string> = {
-    '/': 'Course home', '/mobile-development/labs': 'All labs', '/mobile-development/coursework': 'All assignments', '/mobile-development/project': 'Capstone brief',
+    '/mobile-development': 'Everything in the course', '/mobile-development/attendance': 'Check in to your lab', '/mobile-development/labs': 'All labs', '/mobile-development/coursework': 'All assignments', '/mobile-development/project': 'Capstone brief',
     '/mobile-development/commands': 'Command handbook', '/mobile-development/tools': 'Development toolkit', '/mobile-development/setup': 'Setup & installation checklist',
     '/mobile-development/resources': 'Docs, tutorials & references', '/mobile-development/troubleshooting': 'Errors & fixes', '/mobile-development/extra': 'Optional material',
   };
@@ -53,5 +53,6 @@ export async function GET() {
     ...resources.map((r) => ({ k: 'Resource', t: r.data.title, d: r.data.description ?? r.data.category, u: r.data.href, m: r.data.category })),
     ...extra.map((e) => ({ k: 'Extra', t: e.data.title, d: e.data.summary, u: `/mobile-development/extra#${e.id}`, m: e.data.category })),
   ];
-  return new Response(JSON.stringify(items), { headers: { 'Content-Type': 'application/json' } });
+  // the module's name, shown when these results appear outside the course
+  return new Response(JSON.stringify(items.map((i) => ({ ...i, g: course.name }))), { headers: { 'Content-Type': 'application/json' } });
 }

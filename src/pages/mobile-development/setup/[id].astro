@@ -1,5 +1,6 @@
 ---
 /** SETUP GUIDE TEMPLATE — every file in src/content/setup renders here. */
+import Crumbs from '@/components/Crumbs.astro';
 import { render, getEntry } from 'astro:content';
 import Base from '@/layouts/Base.astro';
 import Icon from '@/components/Icon.astro';
@@ -27,7 +28,7 @@ const sections = [
   <header class="page-head">
     <div class="grid-bg" aria-hidden="true"></div>
     <div class="container">
-      <nav class="crumbs" aria-label="Breadcrumb"><a href="/">~</a><span aria-hidden="true">/</span><a href="/mobile-development/setup">setup</a><span aria-hidden="true">/</span><span aria-current="page">{guide.id}</span></nav>
+      <Crumbs items={[{ label: 'Mobile Development', href: '/mobile-development' }, { label: 'Setup', href: '/mobile-development/setup' }, { label: guide.data.title }]} />
       <ol class="sg-dots" aria-label="Setup progress">
         {all.map((g) => (
           <li><a href={`/mobile-development/setup/${g.id}`} class:list={[{ on: g.data.step <= d.step, cur: g.id === guide.id }]} aria-current={g.id === guide.id ? 'step' : undefined} aria-label={`Step ${g.data.step}: ${g.data.title}`}></a></li>

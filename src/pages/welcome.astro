@@ -38,7 +38,7 @@ const steps = [
     </div>
     <div class="container wl-in">
       <header>
-        <p class="hub-k mono"><span class="hub-dot" aria-hidden="true"></span> Welcome, {user.name.split(' ')[0]}</p>
+        <p class="hub-k mono"><span class="hub-dot glow-dot" aria-hidden="true"></span> Welcome, {user.name.split(' ')[0]}</p>
         <h1 class="hub-t small">Set up your <span>modules</span></h1>
         <p class="hub-sub">A few quick questions. Your answers decide which modules your home page shows. You can change them later on your profile page.</p>
       </header>
@@ -78,9 +78,9 @@ const steps = [
   .hub-rings { position: absolute; width: 760px; right: -220px; top: -120px; opacity: .5; animation: hub-spin 60s linear infinite; }
   .hub-rings circle { fill: none; stroke: var(--hero-line); stroke-width: 1; stroke-dasharray: 2 10; }
   @keyframes hub-spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .hub-orb, .hub-rings, .hub-dot { animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .hub-orb, .hub-rings { animation: none !important; } }
   .hub-k { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; color: var(--hero-lead); }
-  .hub-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--hero-accent); box-shadow: 0 0 12px var(--hero-accent); animation: pulse-ring 2s infinite; }
+  .hub-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--hero-accent); box-shadow: 0 0 12px var(--hero-accent); }
   .hub-t { margin-top: 10px; font-size: clamp(2.1rem, 1.3rem + 3.2vw, 3.8rem); line-height: 1; letter-spacing: -.04em; font-weight: 700; text-wrap: balance; }
   .hub-t span { color: var(--hero-accent); }
   .hub-sub { margin-top: 14px; max-width: 58ch; font-size: var(--fs-md); color: var(--hero-lead); }

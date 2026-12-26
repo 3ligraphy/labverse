@@ -54,7 +54,7 @@ const STEPS = [
 
   <div class="lt-grid">
     <div class="lt-main">
-      <pre class="stp-code lt-code" data-at="6:hide" aria-label="The lock in ScannerScreen">{LINES.map(([, at], i) => <span class="stp-ln" data-at={at} set:html={HL[i] || ' '} />)}</pre>
+      <pre class="stp-code lt-code" data-at="6:hide" role="group" aria-label="The lock in ScannerScreen">{LINES.map(([, at], i) => <span class="stp-ln" data-at={at} set:html={HL[i] || ' '} />)}</pre>
       <div class="lt-why stp-only" data-at="6:show">
         <p class="stp-k2">The same lock, made two ways — read 1 arrives, then read 2 a moment later:</p>
         <div class="lt-row lt-row-bad"><code>const [locked, setLocked] = useState(false)</code><span>read 1 calls <code>setLocked(true)</code>, but <code>locked</code> stays <code>false</code> until React draws the screen again → reads 2 and 3 pass too → <b>3 results ✕</b></span></div>
@@ -63,12 +63,12 @@ const STEPS = [
     </div>
 
     <div class="lt-side">
-      <div class="lt-lock" aria-label="The lock">
+      <div class="lt-lock" role="group" aria-label="The lock">
         <span class="stp-chip stp-only" data-at="3:show 7:show">locked.current = <b>false</b> · 🔓 open</span>
         <span class="stp-chip stp-only lt-closed" data-at="4-6:show">locked.current = <b>true</b> · 🔒 closed</span>
         <span class="stp-chip stp-only lt-none" data-at="1-2:show">no lock yet</span>
       </div>
-      <div class="stp-console" aria-label="Console">
+      <div class="stp-console" role="group" aria-label="Console">
         <span>Console</span>
         <span class="stp-only" data-at="2:show 4-7:show">Scanned: https://expo.dev</span>
         <span class="stp-only" data-at="2:show">Scanned: https://expo.dev</span>

@@ -1,0 +1,21 @@
+---
+/**
+ * Goes after a lab's list of goals (inside an element with class "goals") when the list is long. Computers show the
+ * goals in two columns; phones show the first four and the rest on a tap, so the first exercise is not screens away.
+ */
+interface Props { count: number }
+const { count } = Astro.props;
+---
+{count > 5 && (
+  <label class="goals-more"><input type="checkbox" class="sr-only" /><span class="gm-all">Show all {count} goals</span><span class="gm-few">Show fewer</span></label>
+)}
+<style is:global>
+  .goals-more { display: none; }
+  @media (min-width: 900px) { .goals:has(> .goals-more) ul { grid-template-columns: 1fr 1fr; gap: 8px 32px; } }
+  @media (max-width: 760px) {
+    .goals:has(> .goals-more input:not(:checked)) ul li:nth-child(n + 5) { display: none; }
+    .goals-more { position: relative; display: inline-flex; align-items: center; min-height: 44px; margin-top: 6px; font-size: 15px; font-weight: 550; color: var(--accent-text); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+    .goals-more input:focus-visible ~ span { outline: 2px solid var(--accent-text); outline-offset: 4px; border-radius: 4px; }
+    .goals-more:has(:checked) .gm-all, .goals-more:not(:has(:checked)) .gm-few { display: none; }
+  }
+</style>

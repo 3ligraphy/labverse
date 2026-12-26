@@ -12,8 +12,10 @@ export type Identity = { name: string; studentId: string; deviceKey: string };
 export type LabStructure = {
   lab: string;
   title: string;
+  /** the lab's parts, in order (missing in a lab written without parts) */
+  parts?: { n: string; title: string }[];
   tasks: { n: string; title: string }[];
-  exercises: { id: string; task: string; title: string; checks: number }[];
+  exercises: { id: string; task: string; part?: string; title: string; checks: number }[];
   hasSubmission: boolean;
 };
 export type AttemptIn = Identity & { lab: string; exercise: string; passed: number; total: number; code: string };
@@ -150,20 +152,25 @@ const attr = (src: string, name: string) => src.match(new RegExp(`\\b${name}="([
 
 /** Tasks come from <Task>; exercises come from legacy <Playground> or interactive <Exercise> blocks. */
 export function labStructure(lab: string, title: string, body: string, info: (id: string) => { title: string; checks: number; task?: string } | null): LabStructure {
-  let tasks = parseLabOutline(body).flatMap((p) => p.tasks.map((t) => ({ n: t.n, title: t.title })));
+  const outline = parseLabOutline(body);
+  const parts = outline.filter((p) => p.n !== '0').map((p) => ({ n: p.n, title: p.title }));
+  let tasks = outline.flatMap((p) => p.tasks.map((t) => ({ n: t.n, title: t.title })));
   const exercises: LabStructure['exercises'] = [];
-  let task = '';
+  let task = '', part = '';
   for (const m of body.matchAll(/<(Part|Task|Playground|Exercise)\b([^>]*)>/g)) {
     const [, kind, attrs] = m;
-    if (kind === 'Part' || kind === 'Task') task = attr(attrs, 'n') ?? task;
+    if (kind === 'Part' || kind === 'Task') {
+      task = attr(attrs, 'n') ?? task;
+      if (kind === 'Part') part = attr(attrs, 'n') ?? part;
+    }
     else if (kind === 'Exercise' || !/\bdemo\b/.test(attrs)) {
       const id = attr(attrs, kind === 'Exercise' ? 'id' : 'ex');
       const meta = id ? info(id) : null;
-      if (id && meta && meta.checks > 0) exercises.push({ id, task: meta.task ?? task, title: meta.title, checks: meta.checks });
+      if (id && meta && meta.checks > 0) exercises.push({ id, task: meta.task ?? task, ...(part ? { part } : {}), title: meta.title, checks: meta.checks });
     }
   }
   if (!tasks.length && exercises.length) tasks = exercises.map((e) => ({ n: e.id, title: e.title }));
-  return { lab, title, tasks, exercises, hasSubmission: /<RepoSubmit\b/.test(body) };
+  return { lab, title, ...(parts.length ? { parts } : {}), tasks, exercises, hasSubmission: /<RepoSubmit\b/.test(body) };
 }
 
 /* ---------------------------------------------------------------- scoring */
@@ -217,6 +224,14 @@ export type Activity = {
 export type LiveStatus = 'help' | 'active' | 'idle' | 'away' | 'done';
 export type LiveRow = { key: string; status: LiveStatus; working: string | null; fails: number; lastActive: string | null; why: string };
 
+/** how long a student has been quiet, in words a TA can use at once */
+export function quietFor(minutes: number): string {
+  if (minutes < 60) return `${Math.round(minutes)} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return hours === 1 ? '1 hour' : `${hours} hours`;
+  return `${Math.floor(hours / 24)} days`;
+}
+
 export const LIVE = { IDLE_MIN: 4, AWAY_MIN: 10, HELP_FAILS: 3, HELP_WINDOW_MIN: 20 };
 
 /**
@@ -247,7 +262,7 @@ export function liveClass(
     let status: LiveStatus;
     let why: string;
     if (st.percent >= 100) { status = 'done'; why = 'Finished the lab'; }
-    else if (quietMin >= LIVE.AWAY_MIN) { status = 'away'; why = lastActive ? `Nothing for ${Math.round(quietMin)} min` : 'Joined, no activity yet'; }
+    else if (quietMin >= LIVE.AWAY_MIN) { status = 'away'; why = lastActive ? `Left ${quietFor(quietMin)} ago` : 'Joined, no activity yet'; }
     else if (fails >= LIVE.HELP_FAILS && recentFail) { status = 'help'; why = `${fails} failed Checks in a row`; }
     else if (quietMin >= LIVE.IDLE_MIN) { status = 'idle'; why = `Quiet for ${Math.round(quietMin)} min`; }
     else { status = 'active'; why = 'Working now'; }
@@ -257,120 +272,12 @@ export function liveClass(
   return { rows, counts };
 }
 
-/* ------------------------------------------------------------- statistics */
-
-/** Raw rows for a module's statistics page, across every session of its labs (from ProgressStore.statsRaw). */
-export type StatsRaw = {
-  sessions: { id: string; lab: string; ta_name: string; time_slot: string; opens_at: string; joined: number; attended: number }[];
-  /**
-   * per lab, student and exercise: best result, tries, whether the first try passed, and the time spent on it in
-   * seconds (see TIME_GAP_CAP) until it was solved, or until the last try when it never was
-   */
-  best: { lab: string; student_key: string; exercise: string; passed: number; total: number; attempts: number; first_ok: boolean; seconds?: number }[];
-  tasks: { lab: string; student_key: string; done: number }[];
-  subs: { lab: string; student_key: string }[];
-  /** the group a student last joined each lab with, and who they are (for the TA's statistics) */
-  members: { lab: string; student_key: string; group_name: string; name?: string; student_id?: string }[];
-  /** Checks by weekday (0 = Sunday) and hour, Cairo time */
-  heat: { dow: number; hour: number; n: number }[];
-};
-
-const avg = (xs: number[]) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : 0);
-
-/**
- * Time on a question: from the student's previous Check in the lab (the question before) to their first Check on
- * it, then from Check to Check, until they solve it — or until their last Check when they never do. Each gap counts
- * at most 15 minutes, so a break does not look like work.
- */
-export const TIME_GAP_CAP = 15 * 60;
-
-/** median seconds, rounded (0 when there is nothing to measure) */
-const medianSec = (xs: number[]) => Math.round(median(xs) ?? 0);
-
-export function moduleStats(labs: LabStructure[], raw: StatsRaw) {
-  const known = new Set(labs.map((l) => l.lab));
-  const percents = new Map<string, number>(); // `${lab}|${student}` → score
-  const perLab = labs.map((l) => {
-    const students = [...new Set(raw.members.filter((m) => m.lab === l.lab).map((m) => m.student_key))];
-    // only the lab's questions as they are now: tries on a question that was later removed do not count
-    const current = new Set(l.exercises.map((e) => e.id));
-    const people: { name: string; id: string; group: string; percent: number; solved: number; tries: number; seconds: number }[] = [];
-    const scores = students.map((key) => {
-      const rows = raw.best.filter((b) => b.lab === l.lab && b.student_key === key && current.has(b.exercise));
-      const best = rows.map((b) => ({ exercise: b.exercise, passed: b.passed, total: b.total, attempts: b.attempts, firstAt: '', solvedAt: null }));
-      const done = raw.tasks.find((t) => t.lab === l.lab && t.student_key === key)?.done ?? 0;
-      const sub = raw.subs.some((x) => x.lab === l.lab && x.student_key === key);
-      const p = scoreStudent(l, best, done, sub).percent;
-      percents.set(`${l.lab}|${key}`, p);
-      const m = raw.members.find((x) => x.lab === l.lab && x.student_key === key);
-      people.push({
-        name: m?.name || 'Unknown', id: m?.student_id || '', group: m?.group_name && m.group_name !== '—' ? m.group_name : '',
-        percent: p, solved: rows.filter((b) => b.total > 0 && b.passed >= b.total).length, tries: rows.reduce((a, b) => a + b.attempts, 0),
-        seconds: rows.reduce((a, b) => a + (b.seconds ?? 0), 0),
-      });
-      return p;
-    });
-    const spread = Array.from({ length: 10 }, () => 0);
-    for (const p of scores) spread[Math.min(9, Math.floor(p / 10))]++;
-    const exercises = l.exercises.map((e) => {
-      const rows = raw.best.filter((b) => b.lab === l.lab && b.exercise === e.id && students.includes(b.student_key));
-      const solved = rows.filter((b) => b.total > 0 && b.passed >= b.total);
-      const gaveUp = rows.filter((b) => !(b.total > 0 && b.passed >= b.total));
-      return {
-        id: e.id, task: e.task, title: e.title, tried: rows.length,
-        /** median seconds to solve it, and before giving up (tried, never solved) */
-        solveSec: medianSec(solved.map((b) => b.seconds ?? 0)), gaveUp: gaveUp.length, giveUpSec: medianSec(gaveUp.map((b) => b.seconds ?? 0)),
-        solvedPct: students.length ? Math.round((100 * solved.length) / students.length) : 0,
-        avgTries: rows.length ? Math.round((rows.reduce((a, b) => a + b.attempts, 0) / rows.length) * 10) / 10 : 0,
-        firstTryPct: rows.length ? Math.round((100 * rows.filter((b) => b.first_ok).length) / rows.length) : 0,
-      };
-    });
-    const sessions = raw.sessions.filter((s) => s.lab === l.lab);
-    return {
-      lab: l.lab, title: l.title, students: students.length, sessions: sessions.length,
-      avgPercent: avg(scores), finished: scores.filter((p) => p >= LAB_DONE).length, spread, exercises,
-      people: people.sort((a, b) => b.percent - a.percent || a.name.localeCompare(b.name)),
-    };
-  });
-
-  const groupScores = new Map<string, number[]>();
-  for (const m of raw.members) {
-    if (!known.has(m.lab)) continue;
-    const g = m.group_name && m.group_name !== '—' ? m.group_name : 'No group';
-    groupScores.set(g, [...(groupScores.get(g) ?? []), percents.get(`${m.lab}|${m.student_key}`) ?? 0]);
-  }
-  const groups = [...groupScores].map(([group, xs]) => ({ group, entries: xs.length, avgPercent: avg(xs) }))
-    .sort((a, b) => (a.group === 'No group' ? 1 : b.group === 'No group' ? -1 : a.group.localeCompare(b.group, undefined, { numeric: true })));
-
-  const sessions = raw.sessions.filter((s) => known.has(s.lab)).sort((a, b) => a.opens_at.localeCompare(b.opens_at));
-  const joined = sessions.reduce((a, s) => a + s.joined, 0);
-  const attended = sessions.reduce((a, s) => a + s.attended, 0);
-  const heat = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 0));
-  for (const h of raw.heat) if (h.dow >= 0 && h.dow < 7 && h.hour >= 0 && h.hour < 24) heat[h.dow][h.hour] += h.n;
-  const inLabs = raw.best.filter((b) => known.has(b.lab));
-  return {
-    totals: {
-      students: new Set(raw.members.filter((m) => known.has(m.lab)).map((m) => m.student_key)).size,
-      sessions: sessions.length,
-      attendancePct: joined ? Math.round((100 * attended) / joined) : 0,
-      /** labs that never take attendance (open any time, no check-in) don't count towards it */
-      attendanceTaken: attended > 0,
-      checks: inLabs.reduce((a, b) => a + b.attempts, 0),
-      solved: inLabs.filter((b) => b.total > 0 && b.passed >= b.total).length,
-      firstTryPct: inLabs.length ? Math.round((100 * inLabs.filter((b) => b.first_ok).length) / inLabs.length) : 0,
-    },
-    sessions: sessions.map((s) => ({ id: s.id, lab: s.lab, ta: s.ta_name, slot: s.time_slot, at: s.opens_at, joined: s.joined, attended: s.attended })),
-    labs: perLab,
-    groups,
-    heat,
-  };
-}
-
 /* -------------------------------------------------------------------- CSV */
 
 export function toCsv(rows: (string | number)[][]): string {
   const cell = (v: string | number) => {
-    const s = String(v);
+    // text a spreadsheet would run as a formula (=…, @…, +…, -…) stays text; numbers and a lone dash are left alone
+    const s = typeof v === 'string' && v.length > 1 && /^[=@+\-\t]/.test(v) && !/^[+-]?\d+([.,]\d+)?$/.test(v) ? `'${v}` : String(v);
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return rows.map((r) => r.map(cell).join(',')).join('\r\n');

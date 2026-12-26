@@ -24,9 +24,9 @@ const VARIANTS = {
 <figure class="sf" data-sf data-reveal data-free>
   <div class="sf-head">
     <p class="sf-k mono">Unidirectional flow</p>
-    <div class="sf-toggle" role="tablist" aria-label="State library">
-      <button type="button" class="sf-pill" data-sf-variant="zustand" aria-selected="true">Zustand</button>
-      <button type="button" class="sf-pill" data-sf-variant="redux" aria-selected="false">Redux Toolkit</button>
+    <div class="sf-toggle" role="group" aria-label="State library">
+      <button type="button" class="sf-pill" data-sf-variant="zustand" aria-pressed="true">Zustand</button>
+      <button type="button" class="sf-pill" data-sf-variant="redux" aria-pressed="false">Redux Toolkit</button>
     </div>
   </div>
 
@@ -78,7 +78,7 @@ const VARIANTS = {
         $('[data-sf-action]').textContent = v.action;
         $('[data-sf-update]').textContent = v.update;
         $('[data-sf-note]').textContent = v.note;
-        root.querySelectorAll<HTMLButtonElement>('[data-sf-variant]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.sfVariant === current)));
+        root.querySelectorAll<HTMLButtonElement>('[data-sf-variant]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sfVariant === current)));
       };
 
       const play = () => {
@@ -135,7 +135,7 @@ const VARIANTS = {
   .sf-k { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); margin: 0 !important; }
   .sf-toggle { display: inline-flex; gap: 4px; padding: 3px; border-radius: var(--r-full); background: var(--bg-2); border: 1px solid var(--line); }
   .sf-pill { padding: 5px 12px; border-radius: var(--r-full); border: 0; background: transparent; font-size: 12.5px; font-weight: 600; color: var(--text-2); cursor: pointer; transition: background .2s var(--ease-out), color .2s; }
-  .sf-pill[aria-selected='true'] { background: var(--accent); color: var(--accent-ink); }
+  .sf-pill[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
 
   .sf-lane { position: relative; display: flex; gap: 10px; flex-wrap: wrap; }
   .sf-node { flex: 1; min-width: 110px; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--bg-2); transition: border-color .25s var(--ease-out), background .25s var(--ease-out); }

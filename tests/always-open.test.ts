@@ -2,7 +2,8 @@
 // session of a lab, so each student's solved questions are counted once, wherever they were saved.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ALWAYS_OPEN, OPEN_LAB, moduleStats, scoreStudent, sessionState, type LabStructure } from '../src/lib/progress/core.ts';
+import { ALWAYS_OPEN, OPEN_LAB, scoreStudent, sessionState, type LabStructure } from '../src/lib/progress/core.ts';
+import { moduleStats } from '../src/lib/progress/stats.ts';
 import { MemoryStore } from '../src/lib/progress/store.ts';
 import { validateLabEvent } from '../src/lib/lab/core.ts';
 

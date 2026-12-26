@@ -23,9 +23,9 @@ const VARIANTS = {
 <figure class="af" data-af data-reveal data-free>
   <div class="af-head">
     <p class="af-k mono">Sync vs async</p>
-    <div class="af-toggle" role="tablist" aria-label="Mode">
-      <button type="button" class="af-pill" data-af-mode="sync" aria-selected="true">Synchronous</button>
-      <button type="button" class="af-pill" data-af-mode="async" aria-selected="false">Asynchronous</button>
+    <div class="af-toggle" role="group" aria-label="Mode">
+      <button type="button" class="af-pill" data-af-mode="sync" aria-pressed="true">Synchronous</button>
+      <button type="button" class="af-pill" data-af-mode="async" aria-pressed="false">Asynchronous</button>
     </div>
   </div>
 
@@ -73,7 +73,7 @@ const VARIANTS = {
         const v = variants[mode];
         $('[data-af-code]').textContent = v.code;
         $('[data-af-note]').textContent = v.note;
-        root.querySelectorAll<HTMLButtonElement>('[data-af-mode]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.afMode === mode)));
+        root.querySelectorAll<HTMLButtonElement>('[data-af-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.afMode === mode)));
       };
 
       const play = () => {
@@ -134,7 +134,7 @@ const VARIANTS = {
   .af-k { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); margin: 0 !important; }
   .af-toggle { display: inline-flex; gap: 4px; padding: 3px; border-radius: var(--r-full); background: var(--bg-2); border: 1px solid var(--line); }
   .af-pill { padding: 5px 12px; border-radius: var(--r-full); border: 0; background: transparent; font-size: 12.5px; font-weight: 600; color: var(--text-2); cursor: pointer; transition: background .2s var(--ease-out), color .2s; }
-  .af-pill[aria-selected='true'] { background: var(--accent); color: var(--accent-ink); }
+  .af-pill[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
 
   .af-lane-wrap { display: grid; gap: 10px; }
   .af-lane { display: grid; gap: 8px; }

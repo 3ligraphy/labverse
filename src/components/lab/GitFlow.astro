@@ -77,7 +77,7 @@ const whereLabel = { laptop: 'Your laptop', github: 'On GitHub', both: 'Laptop â
   :global(:root[data-theme='light']) .gf-node.cur text, :global(:root[data-theme='light']) .gf-node.past text { fill: #0e1013; }
   .gf-pulse { fill: var(--accent-glow); animation: gf-pulse 1.8s ease-out infinite; transform-box: fill-box; transform-origin: center; }
   @keyframes gf-pulse { 0% { opacity: 0.9; transform: scale(0.6); } 100% { opacity: 0; transform: scale(1.4); } }
-  .gf-here { position: absolute; left: calc(var(--x) * 100%); top: -6px; translate: -50% -100%; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); white-space: nowrap; }
+  .gf-here { position: absolute; left: clamp(64px, calc(var(--x) * 100%), calc(100% - 64px)); white-space: nowrap; top: -6px; translate: -50% -100%; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); white-space: nowrap; }
   .gf-steps { list-style: none; padding: 0 !important; margin: 14px 0 0 !important; display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 8px; }
   .gf-step { display: grid; justify-items: center; align-content: start; gap: 4px; text-align: center; margin: 0 !important; padding: 0 !important; }
   .gf-num { display: none; }

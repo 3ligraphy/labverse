@@ -7,7 +7,7 @@
 /* ---------- mock frame (browser / app window) ---------- */
 .mock-fig {
   --gh-bg: #0d1117; --gh-bg2: #151b23; --gh-bd: #30363d; --gh-tx: #e6edf3; --gh-mu: #9198a1;
-  --gh-green: #238636; --gh-green-tx: #fff; --gh-blue: #4493f8; --gh-purple: #8957e5;
+  --gh-green: #238636; --gh-green-tx: #fff; --gh-blue: #4493f8; --gh-blue-tx: #79b0fb; --gh-purple: #8957e5;
   --gh-yellow-bg: rgb(187 128 9 / 0.15); --gh-yellow-bd: rgb(187 128 9 / 0.4);
   --gh-input: #0d1117;
   margin-inline: 0; margin-bottom: 0; border-radius: var(--r-lg); overflow: hidden;
@@ -16,7 +16,7 @@
 }
 :root[data-theme='light'] .mock-fig {
   --gh-bg: #ffffff; --gh-bg2: #f6f8fa; --gh-bd: #d1d9e0; --gh-tx: #1f2328; --gh-mu: #59636e;
-  --gh-green: #1f883d; --gh-blue: #0969da; --gh-purple: #8250df;
+  --gh-green: #1f883d; --gh-blue: #0969da; --gh-blue-tx: #0757b5; --gh-purple: #8250df;
   --gh-yellow-bg: #fff8c5; --gh-yellow-bd: rgb(212 167 44 / 0.4); --gh-input: #ffffff;
 }
 .mock-bar { display: flex; align-items: center; gap: 12px; height: 38px; padding: 0 12px; background: var(--gh-bg2); border-bottom: 1px solid var(--gh-bd); }
@@ -72,7 +72,7 @@
 .gh-tabs span { padding: 8px 12px; color: var(--gh-mu); white-space: nowrap; border-bottom: 2px solid transparent; }
 .gh-tabs span.on { color: var(--gh-tx); border-bottom-color: #fd8c73; font-weight: 600; }
 .gh-mono { font-family: var(--font-mono); font-size: 12px; }
-.gh-branch { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; background: color-mix(in oklab, var(--gh-blue) 14%, transparent); color: var(--gh-blue); font-family: var(--font-mono); font-size: 12px; }
+.gh-branch { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; background: color-mix(in oklab, var(--gh-blue) 14%, transparent); color: var(--gh-blue-tx); font-family: var(--font-mono); font-size: 12px; }
 
 /* ---------- numbered markers + legend ---------- */
 .mk-host { position: relative; }

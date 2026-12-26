@@ -7,7 +7,7 @@ import { getCoursework, pad, formatDeadline } from '@/lib/content';
 const items = await getCoursework();
 ---
 <Base title="Coursework" description="Graded coursework assignments for the Mobile Development course.">
-  <PageHeader eyebrow="Coursework" title="Assessed work,<br/><span class='accent'>clearly explained.</span>" lead="Every assignment has the same structure: objectives, requirements, tasks, deliverables, submission, grading and FAQ." crumbs={[{ label: 'coursework' }]} />
+  <PageHeader eyebrow="Coursework" title="Assessed work,<br/><span class='accent'>clearly explained.</span>" lead="Every assignment has the same structure: objectives, requirements, tasks, deliverables, submission, grading and FAQ." crumbs={[{ label: 'Coursework' }]} />
   <section class="container cw-wrap">
     {items.length === 0 ? (
       <EmptyState title="No coursework published yet." body="Assignments will appear here along with their deadlines." path="coursework/" />

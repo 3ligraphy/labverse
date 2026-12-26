@@ -3,7 +3,7 @@ interface Props { compact?: boolean }
 const { compact = false } = Astro.props;
 import bueLogo from '@/assets/branding/bue-logo.png';
 ---
-<div class:list={['institution-brand', { compact }]} aria-label="The British University in Egypt, Faculty of Informatics and Computer Science">
+<div class:list={['institution-brand', { compact }]} role="group" aria-label="The British University in Egypt, Faculty of Informatics and Computer Science">
   <a class="bue-mark" href="https://www.bue.edu.eg/" target="_blank" rel="noopener" aria-label="The British University in Egypt">
     <img src={bueLogo.src} width={bueLogo.width} height={bueLogo.height} alt="The British University in Egypt" />
   </a>

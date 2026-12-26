@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { cleanGroup, cleanName, cleanStudentId, groupError, looseGroup, nameError, studentIdError } from '../src/lib/identity.ts';
 
 test('student ID: 5–9 digits; a name typed in the ID box is called out', () => {
-  assert.equal(studentIdError('241995'), null);
+  assert.equal(studentIdError('123456'), null);
   assert.equal(studentIdError(cleanStudentId(' 24 1995 ')), null);
   assert.equal(studentIdError('123456789'), null);
   assert.match(studentIdError('Mariam Ahmed') ?? '', /did you type your name here/);
@@ -18,7 +18,7 @@ test('name: letters only; digits get their own message', () => {
   assert.equal(nameError(cleanName('  Mariam   Ahmed ')), null);
   assert.equal(nameError('مريم أحمد'), null);
   assert.equal(nameError("O'Neil-Smith"), null);
-  assert.match(nameError('241995') ?? '', /can’t contain numbers/);
+  assert.match(nameError('123456') ?? '', /can’t contain numbers/);
   assert.match(nameError('M') ?? '', /full name/);
 });
 

@@ -46,9 +46,9 @@ const logo = (name: string) => logoFiles[`/src/assets/tools/${name}.svg`];
   /* columns follow the space the cards actually get (container queries), not the window */
   .cards-c { container-type: inline-size; }
   .cards { display: grid; gap: 12px; grid-template-columns: 1fr; }
-  @container (min-width: 440px) { .cards { grid-template-columns: repeat(var(--cols2), 1fr); } }
-  @container (min-width: 600px) { .cards:not(.compact) { grid-template-columns: repeat(var(--cols3), 1fr); } }
-  @container (min-width: 860px) { .cards:not(.compact) { grid-template-columns: repeat(var(--cols), 1fr); } }
+  @container (min-width: 440px) { .cards { grid-template-columns: repeat(var(--cols2), minmax(0, 1fr)); } }
+  @container (min-width: 600px) { .cards:not(.compact) { grid-template-columns: repeat(var(--cols3), minmax(0, 1fr)); } }
+  @container (min-width: 860px) { .cards:not(.compact) { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); } }
   .cards.compact .card { display: grid; grid-template-columns: 42px 1fr; column-gap: 12px; row-gap: 0; align-items: center; padding: 12px 14px; }
   .cards.compact .card-logos { grid-row: span 2; margin: 0; }
   .cards.compact .card-title { font-size: 1rem; font-family: var(--font-body); font-weight: 650; }

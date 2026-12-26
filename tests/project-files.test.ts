@@ -134,7 +134,7 @@ test('hand-ins per module: no group number outside the course, its own page, ZIP
   assert.deepEqual(parseEntry(who, false), { ok: true, value: { ...who, group: '' } });
   assert.equal(parseEntry({ ...who, name: '' }, false).ok, false);
   assert.equal(parseEntry({ ...who, studentId: '' }, false).ok, false);
-  assert.equal(parseEntry({ ...who, group: '245793' }, false).ok, true, 'a group typed anyway is ignored');
+  assert.equal(parseEntry({ ...who, group: '240001' }, false).ok, true, 'a group typed anyway is ignored');
   assert.equal(parseEntry(who).ok, false, 'the course still needs its group number');
   // ZIP only, real ZIP files, up to 25 MB
   assert.deepEqual(typeForName('flowchart.zip', intro.accept_types), { type: 'zip', ext: 'zip', mime: 'application/zip' });
@@ -156,7 +156,7 @@ test('parseEntry rejects bad names, IDs, groups, long notes and missing device k
   assert.equal(parseEntry({ ...ok, group: '' }).ok, false);
   // a student ID or lab group code is not a team number
   assert.equal(parseEntry({ ...ok, group: 'Group 269411' }).ok, false);
-  assert.equal(parseEntry({ ...ok, group: '245793' }).ok, false);
+  assert.equal(parseEntry({ ...ok, group: '240001' }).ok, false);
   assert.equal(parseEntry({ ...ok, group: 'Team 12' }).ok, true);
   assert.equal(parseEntry({ ...ok, note: 'x'.repeat(501) }).ok, false);
   assert.equal(parseEntry({ ...ok, deviceKey: 'short' }).ok, false);

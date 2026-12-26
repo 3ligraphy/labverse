@@ -242,7 +242,7 @@
 .vz-an-part { padding: 1px 2px; border-bottom: 2px solid var(--pc); background: color-mix(in oklab, var(--pc) 7%, transparent); transition: all var(--t-med); }
 .vz-an-part code { font-size: 0.95em; background: none; padding: 0; color: var(--pc); }
 .vz-an-part.is-focus { background: color-mix(in oklab, var(--pc) 24%, transparent); }
-.vz-an-part.is-off { opacity: 0.25; text-decoration: line-through; border-bottom-style: dashed; }
+.vz-an-part.is-off { opacity: 0.65; text-decoration: line-through; border-bottom-style: dashed; }
 .vz-an-fx { list-style: none; margin: 12px 0 0 !important; padding: 0 !important; display: grid; gap: 6px; }
 .vz-an-fx li { margin: 0 !important; padding: 8px 12px; border-left: 2px solid var(--pc, var(--ax-ok)); font-size: 14px; color: var(--text-2); background: color-mix(in oklab, var(--pc, var(--ax-ok)) 7%, transparent); }
 .vz-an-fx li b { color: var(--text); }
@@ -279,8 +279,10 @@
 .vz-prd-sec input:focus-visible + .vz-ctx-sw { outline: 2px solid var(--ax-a); outline-offset: 2px; }
 .vz-prd-body { display: grid; gap: 2px; min-width: 0; }
 .vz-prd-k { font-size: 12px; color: var(--pc); }
+/* the bright part colours are made for the dark page; on the light one the words take a dark shade of the same colour */
+:root[data-theme='light'] :is(.vz-an-part code, .vz-prd-k) { color: color-mix(in oklab, var(--pc) 40%, var(--text)); }
 .vz-prd-t { font-size: 13.5px; color: var(--text-2); }
-.vz-prd-sec.is-off { opacity: 0.4; border-left-style: dashed; }
+.vz-prd-sec.is-off { opacity: 0.65; border-left-style: dashed; }
 .vz-prd-sec.is-off .vz-prd-t { text-decoration: line-through; }
 .vz-prd .ax-actions { border-top: 0; padding-inline: 0; }
 .vz-prd-tasks { list-style: none; margin: 0 !important; padding: 0 !important; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }

@@ -1,4 +1,5 @@
 import type { Sheet as BaseSheet, StudentRow, GroupRow } from '@/lib/discussion/coursework';
+import { gradeText } from '@/lib/discussion/core';
 import type { Change } from '@/lib/discussion/coursework-edit';
 
 type Sheet = BaseSheet & { access?: 'read' | 'edit'; admin?: boolean };
@@ -36,6 +37,9 @@ export function initSheet() {
   let timer: number | undefined;
   /** students whose components are expanded (kept across refreshes) */
   const open = new Set<string>();
+  /** only the students whose discussion is over but who still miss a mark */
+  let gapsOnly = false;
+  const isGap = (r: StudentRow) => gradeText(r) === 'Not complete';
   let editing = false;
   const editorName = () => $<HTMLInputElement>('cs-editor').value.trim();
   $<HTMLInputElement>('cs-editor').value = localStorage.getItem('cs-editor') ?? '';
@@ -57,8 +61,13 @@ export function initSheet() {
     setTimeout(() => { $('cs-csv').textContent = 'Copy live CSV link'; }, 1800);
   });
   $<HTMLInputElement>('cs-search').addEventListener('input', () => render());
+  $('cs-gaps').addEventListener('click', () => {
+    gapsOnly = !gapsOnly;
+    if (gapsOnly && view !== 'students') root.querySelector<HTMLButtonElement>('[data-cs-view="students"]')!.click(); else render();
+  });
   root.querySelectorAll<HTMLButtonElement>('[data-cs-view]').forEach((b) => b.addEventListener('click', () => {
     view = b.dataset.csView as typeof view;
+    if (view === 'groups') gapsOnly = false;
     root.querySelectorAll('[data-cs-view]').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
     previous = new Map();
     render();
@@ -130,22 +139,37 @@ export function initSheet() {
       ['Complete', `${s.summary.complete}/${s.summary.students}`], ['Average coursework', s.summary.average === null ? '—' : `${fmt(s.summary.average)}/${d.total}`],
     ].map(([k, v]) => { const li = document.createElement('li'); li.innerHTML = '<span></span><strong class="num"></strong>'; li.children[0].textContent = k; li.children[1].textContent = v; return li; }));
 
+    const gaps = s.students.filter(isGap).length;
+    if (!gaps) gapsOnly = false;
+    $('cs-gaps').hidden = !gaps;
+    $('cs-gaps').textContent = gapsOnly ? 'Show every student' : `Only not complete (${gaps})`;
+    $('cs-gaps').setAttribute('aria-pressed', String(gapsOnly));
+    // staff fill the gaps on the discussion page; a private link cannot open it
+    $('cs-fill').hidden = !gaps || Boolean(token);
+    const out = $<HTMLDetailsElement>('cs-out');
+    out.hidden = !s.leftOut?.length;
+    if (s.leftOut?.length) {
+      out.querySelector('summary')!.textContent = `${s.leftOut.length} ${s.leftOut.length === 1 ? 'entry' : 'entries'} from the hand-ins left out: not students`;
+      out.querySelector('ul')!.replaceChildren(...s.leftOut.map((x) => el('li', { text: [`Group ${x.group}`, x.id, x.name, x.why].filter(Boolean).join(' · ') })));
+    }
+
     const q = $<HTMLInputElement>('cs-search').value.trim().toLowerCase();
     const table = $('cs-table');
     next = new Map();
     const head = document.createElement('thead');
     const tr = document.createElement('tr');
     const cols = view === 'students'
-      ? ['', 'Student ID', 'Name', 'Group', 'TA', 'Discussion', 'Location', `${L.phase1} /${d.phase1}`, `${L.phase2} /${d.phase2}`, `${L.demo} /${d.demo}`, `Coursework /${d.total}`, `Module /${d.coursework}`, 'Grade', 'Status', 'Notes']
-      : ['Group', 'TA', 'Members', 'Discussion', 'Location', `${L.phase1} /${d.phase1}`, `${L.phase2} avg /${d.phase2}`, `${L.demo} avg /${d.demo}`, `Coursework avg /${d.total}`, 'Status'];
-    for (const c of cols) { const th = document.createElement('th'); th.textContent = c; tr.append(th); }
+      ? ['', 'Student ID', 'Name', '#Group', 'TA', 'Discussion', `#${L.phase1} /${d.phase1}`, `#${L.phase2} /${d.phase2}`, `#${L.demo} /${d.demo}`, `#Coursework /${d.total}`, `#Module /${d.coursework}`, 'Grade', 'Status', 'Notes']
+      : ['#Group', 'TA', '#Members', 'Discussion', `#${L.phase1} /${d.phase1}`, `#${L.phase2} avg /${d.phase2}`, `#${L.demo} avg /${d.demo}`, `#Coursework avg /${d.total}`, 'Status'];
+    // "#" marks a column of numbers
+    for (const c of cols) tr.append(el('th', { scope: 'col', class: c.startsWith('#') ? 'num' : undefined, text: c.replace('#', '') }));
     head.append(tr);
     const body = document.createElement('tbody');
     if (view === 'students') {
-      const rows = s.students.filter((r) => !q || `${r.id} ${r.name} ${r.group} ${r.ta}`.toLowerCase().includes(q));
+      const rows = s.students.filter((r) => !gapsOnly || isGap(r)).filter((r) => !q || `${r.id} ${r.name} ${r.group} ${r.ta}`.toLowerCase().includes(q));
       let lastGroup = -1;
       for (const r of rows) body.append(studentRow(r, r.group !== lastGroup && (lastGroup = r.group, true)));
-      $('cs-foot').textContent = `${rows.length} of ${s.students.length} students · Grades show once all three parts are in · ${L.absent}`;
+      $('cs-foot').textContent = `${rows.length} of ${s.students.length} students · A grade shows once every part has a mark; until then it is “Not complete” and out of the average · ${L.absent}`;
     } else {
       const rows = s.groups.filter((g) => !q || `${g.group} ${g.ta}`.toLowerCase().includes(q));
       for (const g of rows) body.append(groupRow(g));
@@ -155,13 +179,16 @@ export function initSheet() {
     previous = next;
   }
 
-  function status(text: string) {
+  /** the discussion's time with its room under it */
+  const place = (r: { slot: string | null; location: string }) => el('td', { class: 'cs-when' }, when(r.slot), r.location ? el('small', { text: r.location }) : null);
+  function status(text: string, more = '') {
     const c = document.createElement('td');
     const b = document.createElement('span');
     b.className = 'cs-status';
     b.dataset.s = text.toLowerCase().replace(/\s+/g, '-');
     b.textContent = text;
     c.append(b);
+    if (more) c.append(el('small', { class: 'cs-more', text: more }));
     return c;
   }
   function studentRow(r: StudentRow, first: boolean) {
@@ -173,14 +200,14 @@ export function initSheet() {
     const toggle = el('button', { type: 'button', class: 'cs-toggle', 'aria-expanded': String(isOpen), 'aria-label': `${isOpen ? 'Hide' : 'Show'} ${r.id}'s grading components`, text: '▸',
       onclick: () => { if (open.has(r.id)) open.delete(r.id); else open.add(r.id); render(); } });
     row.append(
-      el('td', { class: 'cs-tcell' }, toggle), td(r.id, 'mono'), td(r.name || '—'), td(String(r.group), 'num'), td(r.ta || '—'), td(when(r.slot)), td(r.location || '—', 'cs-muted'),
+      el('td', { class: 'cs-tcell' }, toggle), td(r.id, 'mono'), td(r.name || '—', 'cs-name'), td(String(r.group), 'num'), td(r.ta || '—', 'cs-ta'), place(r),
       td(fmt(r.phase1), 'num', k('p1')), td(fmt(r.phase2), 'num', k('p2')), td(fmt(r.demo), 'num', k('demo')),
-      td(fmt(r.coursework), 'num cs-strong', k('cw')), td(fmt(r.module), 'num', k('mod')), td(r.grade || '—', `cs-grade cs-g-${r.grade || 'none'}`, k('g')),
+      td(fmt(r.coursework), 'num cs-strong', k('cw')), td(fmt(r.module), 'num', k('mod')), td(gradeText(r), `cs-grade cs-g-${r.grade || (isGap(r) ? 'open' : 'none')}`, k('g')),
       status(r.status), td(r.notes.join(' · '), 'cs-notes'),
     );
     if (!isOpen) return row;
     const frag = document.createDocumentFragment();
-    frag.append(row, el('tr', { class: 'cs-detail' }, el('td', { colSpan: 15 }, detail(r))));
+    frag.append(row, el('tr', { class: 'cs-detail' }, el('td', { colSpan: 14 }, detail(r))));
     return frag;
   }
 
@@ -261,8 +288,8 @@ export function initSheet() {
     const row = document.createElement('tr');
     const k = (c: string) => `g${g.group}|${c}`;
     row.append(
-      td(String(g.group), 'num cs-strong'), td(g.ta || '—'), td(String(g.members), 'num'), td(when(g.slot)), td(g.location || '—', 'cs-muted'),
-      td(fmt(g.phase1), 'num', k('p1')), td(fmt(g.phase2), 'num', k('p2')), td(fmt(g.demo), 'num', k('demo')), td(fmt(g.coursework), 'num cs-strong', k('cw')), status(g.status),
+      td(String(g.group), 'num cs-strong'), td(g.ta || '—'), td(String(g.members), 'num'), place(g),
+      td(fmt(g.phase1), 'num', k('p1')), td(fmt(g.phase2), 'num', k('p2')), td(fmt(g.demo), 'num', k('demo')), td(fmt(g.coursework), 'num cs-strong', k('cw')), status(g.status, g.missing ? `${g.missing} not complete` : ''),
     );
     return row;
   }

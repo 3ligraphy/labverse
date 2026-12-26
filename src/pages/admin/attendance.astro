@@ -155,6 +155,7 @@ const exportHref = `/api/admin/attendance/export?module=${encodeURIComponent(mod
     --e: color-mix(in oklab, var(--text-3) 70%, var(--surface)); --e-soft: var(--surface-2);
     --w1: var(--warn); --w1-soft: var(--warn-soft);
     --w2: color-mix(in oklab, var(--warn) 45%, var(--danger)); --w2-soft: color-mix(in oklab, var(--warn) 22%, var(--danger-soft));
+    --w2-ink: color-mix(in oklab, var(--w2) 68%, var(--text)); --x-ink: var(--bg); /* readable on the two fills above, light and dark */
     min-height: 80dvh; padding-top: calc(var(--nav-h) + 40px); padding-bottom: 110px; display: grid; gap: 16px; align-content: start;
   }
   .aw svg { width: 16px; height: 16px; flex: none; }
@@ -184,8 +185,8 @@ const exportHref = `/api/admin/attendance/export?module=${encodeURIComponent(mod
   .aw-stack.filtering button:not(.on) { opacity: .4; }
   .aw-stack .l0 { background: var(--p-soft); color: var(--p); }
   .aw-stack .l1 { background: var(--w1-soft); color: var(--w1); }
-  .aw-stack .l2 { background: var(--w2-soft); color: var(--w2); }
-  .aw-stack .l3 { background: var(--x); color: #fff; }
+  .aw-stack .l2 { background: var(--w2-soft); color: var(--w2-ink); }
+  .aw-stack .l3 { background: var(--x); color: var(--x-ink); }
   .aw-ladder { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
   .aw-ladder .step { display: grid; gap: 1px; padding: 8px 10px 8px 12px; border-radius: 10px; font-size: 12px; color: var(--text-2); background: var(--surface-2); position: relative; }
   .aw-ladder .step::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; }
@@ -286,8 +287,8 @@ const exportHref = `/api/admin/attendance/export?module=${encodeURIComponent(mod
   .lv { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 650; white-space: nowrap; }
   .lv0 { background: var(--p-soft); color: var(--p); }
   .lv1 { background: var(--w1-soft); color: var(--w1); }
-  .lv2 { background: var(--w2-soft); color: var(--w2); }
-  .lv3 { background: var(--x); color: #fff; }
+  .lv2 { background: var(--w2-soft); color: var(--w2-ink); }
+  .lv3 { background: var(--x); color: var(--x-ink); }
   .aw-next { display: block; font-size: 11px; color: var(--text-3); margin-top: 2px; }
   .aw-empty { display: grid; justify-items: center; gap: 10px; padding: 40px 16px; color: var(--text-3); text-align: center; }
   .aw-empty svg { width: 40px; height: 40px; }

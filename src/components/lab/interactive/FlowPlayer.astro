@@ -48,7 +48,7 @@ const STEPS = [
 ---
 <Stepper label="A Maestro flow, one command at a time" steps={STEPS} class="fp">
   <div class="fp-grid">
-    <pre class="stp-code" aria-label=".maestro/scan-sample.yaml">{HL.map((l, i) => <span class="stp-ln" data-at={AT[i + 1] ?? ''} set:html={l || ' '} />)}</pre>
+    <pre class="stp-code" role="group" aria-label=".maestro/scan-sample.yaml">{HL.map((l, i) => <span class="stp-ln" data-at={AT[i + 1] ?? ''} set:html={l || ' '} />)}</pre>
     <div class="fp-phone" aria-hidden="true">
       <div class="fp-device">
         <span class="fp-blank stp-only" data-at="1-2:show">app closed</span>
@@ -57,7 +57,7 @@ const STEPS = [
       </div>
     </div>
   </div>
-  <div class="stp-console fp-out" aria-label="maestro test output">
+  <div class="stp-console fp-out" role="group" aria-label="maestro test output">
     <span>maestro test .maestro/scan-sample.yaml</span>
     {OUT.map((o) => <span class:list={['stp-only', { 'fp-ok': /COMPLETED$/.test(o.text) }]} data-at={`${o.from}-11:show`}>{o.text}</span>)}
   </div>
@@ -70,7 +70,7 @@ const STEPS = [
   .fp-device { position: relative; display: grid; width: 200px; aspect-ratio: 600 / 1242; }
   .fp-device > * { grid-area: 1 / 1; }
   .fp-device img { width: 100%; height: auto; }
-  .fp-blank { display: grid; place-items: center; border-radius: 30px; background: #0b0f17; box-shadow: inset 0 0 0 7px #1f242c; color: #64748b; font-size: 12.5px; }
+  .fp-blank { display: grid; place-items: center; border-radius: 30px; background: #0b0f17; box-shadow: inset 0 0 0 7px #1f242c; color: #94a3b8; font-size: 12.5px; }
   .fp-flash { border-radius: 30px; background: #fff; animation: fp-flash 0.7s ease-out forwards; pointer-events: none; }
   @keyframes fp-flash { from { opacity: 0.85; } to { opacity: 0; } }
   .fp-out { margin-top: 12px; min-height: 0; }

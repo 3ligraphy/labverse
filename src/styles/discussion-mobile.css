@@ -267,6 +267,17 @@
   .dz-cell-input { height: 38px; }
   .dz-separate .btn { width: 100%; }
 
+  /* ---------- marks nobody entered: one part per block, controls full width ---------- */
+  .dz-miss { padding: 14px 14px 32px; }
+  .dz-miss-top h1 { font-size: 22px; }
+  .dz-miss-bar .btn { height: 44px; flex: 1 1 auto; }
+  .dz-miss-row { grid-template-columns: minmax(0, 1fr); padding: 12px 0; }
+  .dz-miss-act { justify-content: flex-start; }
+  .dz-miss-act .btn, .dz-miss-act .input { height: 44px; }
+  .dz-miss-act .input { width: 92px; font-size: 16px; }
+  .dz-miss-h .dz-link { min-height: 44px; }
+  .dz-miss-out li { grid-template-columns: 1fr; gap: 0; padding: 8px 0; }
+
   /* ---------- dialogs become bottom sheets; toasts sit above the bar ---------- */
   .dz-dialog:not(.dz-ai-dialog) {
     width: 100%; max-width: none; max-height: 88dvh; margin: auto 0 0; overflow: auto;

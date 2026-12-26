@@ -19,7 +19,7 @@ const pageLabel = sec.pages.length > 1 ? `Slides ${sec.pages[0]}–${sec.pages[s
   <header class="wl-sec-head">
     <p class="wl-eyebrow mono"><span>{chapter.title}</span> · {String(index + 1).padStart(2, '0')}/{sections.length}</p>
     <h2 id={`${sec.id}-h`}>{sec.title}</h2>
-    <div class="wl-src" aria-label={`Source in the lecture PDF: ${pageLabel}`}>
+    <div class="wl-src" role="group" aria-label={`Source in the lecture PDF: ${pageLabel}`}>
       <span class="wl-src-k mono">IN THE PDF</span>
       {sec.pages.map((p) => (
         <button type="button" class="wl-slide-btn" data-open-slide={p} aria-label={`Show slide ${p}`}>

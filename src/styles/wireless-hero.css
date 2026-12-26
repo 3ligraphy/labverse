@@ -1,0 +1,20 @@
+/* The top of every Wireless Networks page. One set of colours for the module, sheet and lecture pages:
+   night sky in the dark theme, daylight in the light theme, so the site header above it is readable in both. */
+.wm-hero, .wp-hero, .wn-hero, .wl-hero {
+  --wn: #63e6ff;
+  --wh-bg: linear-gradient(145deg, #07111f, #0a1528 60%, #091126);
+  --wh-glow-a: rgb(65 114 255 / .27); --wh-glow-b: rgb(36 222 204 / .14);
+  --wh-ink: #f4f8ff; --wh-soft: #b7c6df; --wh-mute: #9eabc2; --wh-link: #cfe9ff;
+  --wh-line: rgb(255 255 255 / .1); --wh-ring: rgb(99 230 255 / .24); --wh-dot: rgb(255 255 255 / .12); --wh-hover: rgb(255 255 255 / .06);
+  --wh-panel: rgb(8 20 38 / .7); --wh-panel-line: rgb(154 188 230 / .2); --wh-panel-shadow: 0 32px 80px -40px #000;
+  --wh-dial: #0a1628; --wh-track: rgb(255 255 255 / .08); --wh-btn-line: #34445e;
+}
+:root[data-theme='light'] :is(.wm-hero, .wp-hero, .wn-hero, .wl-hero) {
+  --wn: #006a85;
+  --wh-bg: linear-gradient(145deg, #dff1f4, #e8f0fa 60%, #eaecfa);
+  --wh-glow-a: rgb(65 114 255 / .14); --wh-glow-b: rgb(36 200 190 / .16);
+  --wh-ink: #0b1a2b; --wh-soft: #34465e; --wh-mute: #4a5a72; --wh-link: #0b1a2b;
+  --wh-line: rgb(11 26 43 / .14); --wh-ring: rgb(0 106 133 / .26); --wh-dot: rgb(11 26 43 / .1); --wh-hover: rgb(11 26 43 / .06);
+  --wh-panel: rgb(255 255 255 / .72); --wh-panel-line: rgb(11 26 43 / .14); --wh-panel-shadow: 0 24px 60px -40px rgb(11 26 43 / .5);
+  --wh-dial: #f7fbfd; --wh-track: rgb(11 26 43 / .1); --wh-btn-line: rgb(11 26 43 / .28);
+}

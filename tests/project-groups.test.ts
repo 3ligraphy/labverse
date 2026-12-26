@@ -11,16 +11,16 @@ import {
 const seeded = (seed = 1) => (n: number) => { seed = (seed * 16807) % 2147483647; return seed % n; };
 
 test('document members absent from the roster survive saving and appear in the group', () => {
-  const members = documentStudents(['Name | ID | Contribution', 'Farida Ehab | 241831 | UI', 'Jana Ahmed | 241533 | API']);
-  assert.deepEqual(members.map((m) => m.id), ['241831', '241533']);
+  const members = documentStudents(['Name | ID | Contribution', 'Alice Sample | 900011 | UI', 'Beth Sample | 900012 | API']);
+  assert.deepEqual(members.map((m) => m.id), ['900011', '900012']);
   const plan = cleanPlan({ scans: { a: { updatedAt: 'today', ids: members.map((m) => m.id), members, ideas: [] } } });
-  const groups = buildGroups([{ id: 'a', student_id: '248986', name: 'George Hani', group_name: '1', note: '' }], [], plan);
-  assert.deepEqual(groups[0].members.map((m) => m.name), ['George Hani', 'Farida Ehab', 'Jana Ahmed']);
+  const groups = buildGroups([{ id: 'a', student_id: '900013', name: 'Carl Sample', group_name: '1', note: '' }], [], plan);
+  assert.deepEqual(groups[0].members.map((m) => m.name), ['Carl Sample', 'Alice Sample', 'Beth Sample']);
   assert.deepEqual(documentStudents(['Name: Sara Ali | Student ID: 240001 | Group: A1']), [{ id: '240001', name: 'Sara Ali' }]);
   assert.deepEqual(documentStudents(['Sara Ali | 240001 | Sara240001@bue.edu.eg']), [{ id: '240001', name: 'Sara Ali' }]);
-  assert.deepEqual(documentStudents(['Names: Hassan236184, Mazen235577']).map((m) => m.id), ['236184', '235577']);
-  assert.deepEqual(documentStudents(['Name\u0001 | ID\u0001', 'Mohamed\u0001Amr\u0001 | 242231\u0001']), [{ id: '242231', name: 'Mohamed Amr' }]);
-  assert.deepEqual(documentStudents(['ID | Student Name | BUE Email', 'Mohamed Rizk | Mohamed249214@bue.edu.eg', '249214']), [{ id: '249214', name: 'Mohamed Rizk' }]);
+  assert.deepEqual(documentStudents(['Names: Samir900014, Karim900015']).map((m) => m.id), ['900014', '900015']);
+  assert.deepEqual(documentStudents(['Name\u0001 | ID\u0001', 'Dana\u0001Sample\u0001 | 900016\u0001']), [{ id: '900016', name: 'Dana Sample' }]);
+  assert.deepEqual(documentStudents(['ID | Student Name | BUE Email', 'Evan Sample | Evan900017@bue.edu.eg', '900017']), [{ id: '900017', name: 'Evan Sample' }]);
 });
 
 test('live proposal heading variants retain second ideas without feature headings or duplicate labels', () => {
@@ -189,7 +189,7 @@ test('extractIdeas understands the usual proposal layouts', () => {
   // bulleted ideas with bulleted sub-points at the same level are still read; the document title is not an idea
   assert.deepEqual(extractIdeas(['Project Proposal', 'Proposed ideas:', '• Bus tracker', '• Recipe planner', 'Team members']), ['Bus tracker', 'Recipe planner']);
   // a contribution table is not an ideas table
-  assert.deepEqual(extractIdeas(['Name | Student ID | Contribution', 'Sara Ali | 245793 | UI']), []);
+  assert.deepEqual(extractIdeas(['Name | Student ID | Contribution', 'Sara Ali | 240001 | UI']), []);
 });
 
 test('a student ID or lab group code is not used as a group number', () => {
@@ -269,7 +269,7 @@ test('extractIdeas reads real proposals from the course', () => {
   const cookbook = [
     'Mobile Application Development', 'Project Proposal', 'CookBook Project Proposal', 'Recipe and Meal Organizer', 'Course code: 26CSCI38H',
     'Module Leader: Dr. Amira Sayed Abdelaziz', 'Team Members and Proposed Roles', 'Member | Student name and ID | Proposed contribution',
-    'A | Mohamed Haitham | 235994 | Recipe browsing and the summary', 'B | Omar Waleed | 239688 | Recipe forms, camera and shopping',
+    'A | Frank Sample | 900018 | Recipe browsing and the summary', 'B | Grace Sample | 900019 | Recipe forms, camera and shopping',
     'C | Meal scheduling and YouTube', 'Title of the Application', 'CookBook — Recipe and Meal',
   ];
   assert.deepEqual(extractIdeas(cookbook), ['CookBook — Recipe and Meal']);
@@ -277,7 +277,7 @@ test('extractIdeas reads real proposals from the course', () => {
   assert.deepEqual(extractIdeas(cookbook.slice(0, -2)), ['CookBook']);
   assert.deepEqual(extractIdeas(['Mobile Application Development', 'Project Proposal']), []);
   assert.deepEqual(extractIdeas([
-    'Number | Name | ID | Group', '1 | Rawan Ahmed', 'Osman', '246108 | A3', '2 | Fatma Ahmed | 246613 | A3', '3 | Merna Attwa | 247689 | A3',
+    'Number | Name | ID | Group', '1 | Hana Sample', 'Long', '900020 | A3', '2 | Ivy Sample | 900021 | A3', '3 | June Sample | 900022 | A3',
     'The ideas : restaurant app ,Fitness Challenge App',
   ]), ['restaurant app', 'Fitness Challenge App']);
 });
@@ -303,7 +303,7 @@ test('sortGroups orders by newest hand-in by default, and by number, size or mis
 test('extractIdeas reads numbered app headings that have no "Idea" label', () => {
   const kino = [
     'Faculty of Informatics and Computer Science', 'Mobile Application Development Proposal', '26CSSE24H', 'Group Participants',
-    'Name | ID | Group', 'Khaled Waleed | 248902 | A-3', 'Aya Hassan | 242329 | A-2', 'Lamees Yasser | 246629 | A-3', 'Mohammed Essam | 209762 | A-1',
+    'Name | ID | Group', 'Kim Sample | 900023 | A-3', 'Lea Sample | 900024 | A-2', 'Max Sample | 900025 | A-3', 'Nia Sample | 900026 | A-1',
     '1. KinoLog App (Movie Tracking and Social Networking Application)',
     'KinoLog is a social application for film enthusiasts that allows users to track watched',
     'movies, rate and review films, maintain watchlists, create custom movie lists, and follow',
@@ -359,7 +359,7 @@ test('extractIdeas reads a title above "Overview" / "Brief description:" and num
   assert.deepEqual(extractIdeas(['Proposal', 'Members:', 'Entertainment Review App', 'Overview', 'Our app aims to be a review platform.', 'SkillSwap', 'Overview', 'Swap skills.']), ['Entertainment Review App', 'SkillSwap']);
   assert.deepEqual(extractIdeas(['Hear Me', 'Brief description:', 'An app for deaf users.', 'Rootine', 'Brief description:', 'Plant care.']), ['Hear Me', 'Rootine']);
   assert.deepEqual(extractIdeas(['Name | ID', '1. Smart Expense Tracker', 'Many individuals conduct daily financial transactions that go untracked.', '2. Nabd', 'A blood donation app for people who need blood quickly nearby.']), ['Smart Expense Tracker', 'Nabd']);
-  assert.deepEqual(extractIdeas(['Ober (Open Uber)', 'Mobile Application Development | | | 26CSCI38H', 'Name: Ali | Student ID: 239719', 'Idea and purpose', 'A ride booking app.']), ['Ober (Open Uber)']);
+  assert.deepEqual(extractIdeas(['Ober (Open Uber)', 'Mobile Application Development | | | 26CSCI38H', 'Name: Omar | Student ID: 900027', 'Idea and purpose', 'A ride booking app.']), ['Ober (Open Uber)']);
   // a feature list is not read as ideas
   assert.deepEqual(extractIdeas(['Core functionality', '1. Select pickup and drop-off locations on a map.', '2. View an estimated fare.']), []);
 });
@@ -370,5 +370,5 @@ test('extractIdeas cleans contents-page dots, page numbers, control characters a
 });
 
 test('findStudents finds an ID typed against the name', () => {
-  assert.deepEqual(findStudents('Names: Hassan236184, mazeen235577', [{ id: '236184', name: 'Hassan Saif' }]), ['236184']);
+  assert.deepEqual(findStudents('Names: Samir900014, karim900015', [{ id: '900014', name: 'Samir Sample' }]), ['900014']);
 });

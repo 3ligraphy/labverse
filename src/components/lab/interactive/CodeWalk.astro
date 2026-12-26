@@ -23,7 +23,7 @@ const md = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;
     {title && <b class="cw-title">{title}</b>}
     <span class="cw-count mono" data-cw-count>Step 1 of {data.length}</span>
   </figcaption>
-  <pre class="cw-code" tabindex="0" aria-label={`Code of ${file}`}>{lines.map((l, i) => <span class="cw-l" data-cw-line={i + 1}><i aria-hidden="true">{i + 1}</i>{l || ' '}{'\n'}</span>)}</pre>
+  <pre class="cw-code" tabindex="0" role="group" aria-label={`Code of ${file}`}>{lines.map((l, i) => <span class="cw-l" data-cw-line={i + 1}><i aria-hidden="true">{i + 1}</i>{l || ' '}{'\n'}</span>)}</pre>
   <div class="cw-foot">
     <p class="cw-text" data-cw-text aria-live="polite" set:html={md(data[0]?.text ?? '')} />
     <div class="cw-nav">

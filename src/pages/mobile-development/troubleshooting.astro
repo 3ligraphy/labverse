@@ -9,7 +9,7 @@ const items = await getData('troubleshooting');
 const groups = [...groupBy(items, (i) => i.data.category)];
 ---
 <Base title="Troubleshooting" description="Common Mobile Development errors — causes, fixes and commands.">
-  <PageHeader eyebrow="Troubleshooting center" title="Something broke?<br/><span class='accent'>Start here.</span>" lead="Problems organised by where they happen — from installation to networking. Each entry explains the cause, the fix, and the exact commands to run." crumbs={[{ label: 'troubleshooting' }]}>
+  <PageHeader eyebrow="Troubleshooting center" title="Something broke?<br/><span class='accent'>Start here.</span>" lead="Problems organised by where they happen — from installation to networking. Each entry explains the cause, the fix, and the exact commands to run." crumbs={[{ label: 'Troubleshooting' }]}>
     <div class="ts-search">
       <div class="input-wrap">
         <Icon name="search" />

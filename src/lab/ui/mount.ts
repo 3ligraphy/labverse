@@ -9,6 +9,7 @@ import * as lab05 from '../exercises/lab-05/index.ts';
 import * as lab06 from '../exercises/lab-06/index.ts';
 import * as lab07 from '../exercises/lab-07/index.ts';
 import type { Exercise } from '../exercises/types.ts';
+import { watchScroll } from '../../scripts/scroll-focus.ts';
 import { mountFlex } from './flex.ts';
 import { initProgress } from './progress.ts';
 import { startTracker } from './tracker.ts';
@@ -42,6 +43,7 @@ export function mountLab(): (() => void) | undefined {
         const demo = reg.demos[el.dataset.demo];
         if (demo) benches.set(el, new Workbench(el, { mode: 'demo', lab, demo }));
       }
+      watchScroll(el);
     } catch (error) {
       console.error('[lab] could not start this workbench', error);
       el.querySelector('.ex-loading')?.replaceChildren('Couldn’t load this exercise — refresh the page.');
@@ -84,6 +86,7 @@ export function mountLab(): (() => void) | undefined {
         mountFlex(el, ex, common);
         break;
     }
+    watchScroll(el);
   }
   for (const el of document.querySelectorAll<HTMLElement>('[data-demo]')) near.observe(el);
 

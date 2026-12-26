@@ -4,6 +4,7 @@
  * as the C++ widgets: staff previews and readers outside a session are not recorded.
  */
 import { record } from '@/scripts/progress';
+import { watchScroll } from '@/scripts/scroll-focus';
 import type { AgentStep, DiffLine, RubricItem } from '../core.ts';
 import { mountPrompt } from './prompt.ts';
 import { mountAgent } from './agent.ts';
@@ -58,7 +59,7 @@ export function mountAi() {
   if (!els.length) return;
   if (!('IntersectionObserver' in window)) { els.forEach(start); return; }
   const io = new IntersectionObserver((entries) => {
-    for (const e of entries) if (e.isIntersecting) { start(e.target as HTMLElement); io.unobserve(e.target); }
+    for (const e of entries) if (e.isIntersecting) { start(e.target as HTMLElement); watchScroll(e.target as HTMLElement); io.unobserve(e.target); }
   }, { rootMargin: '600px 0px' });
   els.forEach((el) => io.observe(el));
 }

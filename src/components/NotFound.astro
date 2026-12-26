@@ -1,0 +1,54 @@
+---
+/**
+ * The page behind a wrong address: what is wrong, "Maybe you meant" (the closest pages, from the site search), and
+ * ways on. `back` is the nearest place that does exist, e.g. the module of a lab that is not there.
+ */
+import Icon from '@/components/Icon.astro';
+interface Props { title?: string; body?: string; back?: { label: string; href: string } }
+const { title = 'We can’t find this page', body = 'The link may be old, or the address may have a typing mistake.', back } = Astro.props;
+---
+<section class="nf container" data-nf>
+  <p class="mono nf-path" data-nf-path></p>
+  <h1 class="h-1">{title}</h1>
+  <p class="lead">{body}</p>
+  <div class="nf-maybe" data-nf-maybe hidden>
+    <h2>Maybe you meant</h2>
+    <ul data-nf-list></ul>
+  </div>
+  <div class="nf-go">
+    {back && <a class="btn btn-primary" href={back.href}>{back.label}</a>}
+    <button type="button" class:list={['btn', back ? 'btn-ghost' : 'btn-primary']} data-search-open><Icon name="search" /> Search</button>
+    <a href="/modules" class="btn btn-ghost">All modules</a>
+    <a href="/" class="btn btn-ghost">Home</a>
+  </div>
+</section>
+<style>
+  .nf { display: grid; justify-items: start; gap: 18px; padding-block: calc(var(--nav-h) + clamp(48px, 9vw, 110px)) clamp(80px, 12vw, 150px); }
+  .nf-path { font-size: 14px; color: var(--text-3); overflow-wrap: anywhere; }
+  .nf .h-1 { max-width: 18ch; }
+  .nf-maybe { width: min(100%, 640px); margin-top: 14px; }
+  .nf-maybe h2 { font-size: 15px; color: var(--text-2); letter-spacing: 0; }
+  .nf-maybe ul { list-style: none; padding: 0; margin-top: 10px; border-top: 1px solid var(--line); }
+  .nf-maybe :global(a) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 13px 4px; border-bottom: 1px solid var(--line); }
+  .nf-maybe :global(a:hover) { background: var(--surface-2); }
+  .nf-maybe :global(b) { font-weight: 600; color: var(--accent-text); }
+  .nf-maybe :global(span) { font-size: 14px; color: var(--text-3); }
+  .nf-go { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 14px; }
+</style>
+<script>
+  import { onPageLoad } from '@/scripts/page-load';
+  import { closestItems } from '@/lib/platform/suggest';
+  import { el } from '@/scripts/dom';
+  import type { SearchItem } from '@/lib/platform/search';
+  onPageLoad(async () => {
+    const root = document.querySelector<HTMLElement>('[data-nf]');
+    if (!root) return;
+    root.querySelector('[data-nf-path]')!.textContent = location.pathname;
+    const load = (url: string) => fetch(url).then((r) => (r.ok ? r.json() as Promise<SearchItem[]> : [])).catch(() => []);
+    const items = (await Promise.all([load('/api/search'), load('/search-index.json')])).flat();
+    const found = closestItems(items, location.pathname);
+    if (!found.length) return;
+    root.querySelector('[data-nf-list]')!.replaceChildren(...found.map((i) => el('li', {}, el('a', { href: i.u }, el('b', { text: i.t }), i.g ? el('span', { text: i.g }) : null))));
+    root.querySelector<HTMLElement>('[data-nf-maybe]')!.hidden = false;
+  });
+</script>

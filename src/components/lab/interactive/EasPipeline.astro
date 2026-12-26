@@ -56,7 +56,7 @@
       root.dataset.wired = '1';
       let profile: Profile = 'preview', platform: Platform = 'android';
       const set = (sel: string, html: string) => (root.querySelector<HTMLElement>(sel)!.innerHTML = html);
-      const render = () => {
+      const render = (flash = true) => {
         root.querySelectorAll<HTMLButtonElement>('[data-ep-profile]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.epProfile === profile)));
         root.querySelectorAll<HTMLButtonElement>('[data-ep-platform]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.epPlatform === platform)));
         root.querySelector<HTMLElement>('[data-ep-cmd]')!.textContent = `eas build --platform ${platform} --profile ${profile}`;
@@ -64,7 +64,7 @@
         set('[data-ep-n2]', `Installs the packages, makes the native ${platform === 'android' ? 'Android' : 'iOS'} project (prebuild), compiles it with ${platform === 'android' ? 'Gradle' : 'Xcode'}, and <b>signs</b> it ${platform === 'android' ? 'with your keystore (EAS creates one on the first build and keeps it).' : 'with your Apple certificates (EAS can create them with your Apple Developer account).'}`);
         set('[data-ep-n3]', FILE[profile][platform]);
         set('[data-ep-n4]', WHERE[profile][platform]);
-        root.querySelectorAll('.ep-node').forEach((n) => {
+        if (flash) root.querySelectorAll('.ep-node').forEach((n) => {
           n.classList.remove('flash');
           void (n as HTMLElement).offsetWidth;
           n.classList.add('flash');
@@ -72,7 +72,7 @@
       };
       root.querySelectorAll<HTMLButtonElement>('[data-ep-profile]').forEach((b) => b.addEventListener('click', () => { profile = b.dataset.epProfile as Profile; render(); }));
       root.querySelectorAll<HTMLButtonElement>('[data-ep-platform]').forEach((b) => b.addEventListener('click', () => { platform = b.dataset.epPlatform as Platform; render(); }));
-      render();
+      render(false);
     });
   wire();
   document.addEventListener('astro:page-load', wire);

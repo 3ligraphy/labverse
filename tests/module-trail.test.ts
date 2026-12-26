@@ -9,7 +9,7 @@ test('a module for one year: All modules › faculty › year, each opening All 
   assert.deepEqual(moduleTrail({ faculty: 'informatics-computer-science', years: 'Prep year' }, faculties), [
     { label: 'All modules', href: '/modules' },
     { label: 'Informatics & Computer Science', href: '/modules?faculty=informatics-computer-science' },
-    { label: 'Prep year', href: '/modules?faculty=informatics-computer-science#informatics-computer-science-prep-year' },
+    { label: 'Prep year', href: '/modules?faculty=informatics-computer-science&year=Prep%20year' },
   ]);
   assert.equal(yearId('Prep year', 'informatics-computer-science'), 'informatics-computer-science-prep-year');
 });

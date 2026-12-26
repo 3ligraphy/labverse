@@ -26,7 +26,7 @@ const STEPS = [
   </div>
 
   <div class="acf-stage">
-    <div class="acf-phone" aria-label="The app">
+    <div class="acf-phone" role="group" aria-label="The app">
       <div class="acf-screen" data-acf-screen>
         <b>Class list</b>
         <span class="acf-loading" data-acf-loading>Loading…</span>
@@ -41,14 +41,14 @@ const STEPS = [
       <span class="acf-packet" data-acf-packet></span>
       <span class="acf-cap mono">the internet</span>
     </div>
-    <div class="acf-server" data-acf-server aria-label="The server">
+    <div class="acf-server" data-acf-server role="group" aria-label="The server">
       <span class="acf-led"></span><span class="acf-led"></span><span class="acf-led"></span>
       <span class="acf-cap mono">the server</span>
     </div>
   </div>
 
   <div class="acf-body">
-    <pre class="acf-code" aria-label="The code">{CODE.map((l, i) => <span class="acf-cl" data-acf-line={i}>{l}{'\n'}</span>)}</pre>
+    <pre class="acf-code" role="group" aria-label="The code">{CODE.map((l, i) => <span class="acf-cl" data-acf-line={i}>{l}{'\n'}</span>)}</pre>
     <div class="acf-say">
       <b data-acf-title></b>
       <p data-acf-text></p>

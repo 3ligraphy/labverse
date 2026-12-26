@@ -14,6 +14,9 @@ import '@/styles/global.css';
 /** `module.skin`: the module's design ('neon' = the futuristic AI for Coding look); sets data-skin on <html>. */
 interface Props { title?: string; description?: string; noindex?: boolean; immersive?: boolean; module?: { slug: string; title: string; color?: string; skin?: string } }
 const { title, description = platform.tagline, noindex = false, immersive = false, module } = Astro.props;
+// what chat apps show when a link to this page is shared
+const origin = Astro.site ?? Astro.url;
+const card = noindex ? null : { title: title && Astro.url.pathname !== '/' ? title : platform.name, url: new URL(Astro.url.pathname, origin).href, image: new URL('/og.png', origin).href };
 const fullTitle = title ? `${title} · ${platform.name}` : `${platform.name} — ${platform.tagline}`;
 const builtInCourse = /^\/mobile-development(\/|$)/.test(Astro.url.pathname);
 // the admin workspace has its own menu and a Back button instead of the site navbar
@@ -22,7 +25,8 @@ const adminArea = /^\/admin(\/|$)/.test(Astro.url.pathname);
 const modbar = !adminArea && (Boolean(module) || builtInCourse);
 // staff tools on module and lab pages (lock the labs, edit, progress, statistics), with this page's links
 const page = Astro.url.pathname.replace(/\/$/, '');
-const builderLab = module && page.startsWith(`/${module.slug}/`) ? page.slice(module.slug.length + 2) : '';
+const below = module && page.startsWith(`/${module.slug}/`) ? page.slice(module.slug.length + 2) : '';
+const builderLab = below.includes('/') ? '' : below; // /module/submit/… is a hand-in page, not a lab
 const courseLab = builtInCourse && /^\/mobile-development\/labs\/[^/]+$/.test(page);
 const staffBar = adminArea ? null
   : module ? {
@@ -41,6 +45,20 @@ const staffBar = adminArea ? null
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
     {noindex && <meta name="robots" content="noindex, nofollow" />}
+    {card && (
+      <>
+        <meta property="og:site_name" content={platform.name} />
+        <meta property="og:type" content="website" />
+        <meta property="og:title" content={card.title} />
+        <meta property="og:description" content={description} />
+        <meta property="og:url" content={card.url} />
+        <meta property="og:image" content={card.image} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta property="og:image:alt" content={`${platform.name}: learn by doing`} />
+        <meta name="twitter:card" content="summary_large_image" />
+      </>
+    )}
     <meta name="theme-color" content="#0a0c0f" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#f5f4ef" media="(prefers-color-scheme: light)" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -125,7 +143,11 @@ const staffBar = adminArea ? null
       <slot />
     </main>
     {!immersive && <Footer />}
-    <SearchPalette indexUrl={module ? `/api/search?module=${encodeURIComponent(module.slug)}${Astro.url.searchParams.has('preview') ? '&preview' : ''}` : builtInCourse ? '/search-index.json' : '/api/search'} label={module?.title ?? (builtInCourse ? 'Mobile Development' : 'the platform')} />
+    <SearchPalette
+      indexUrl={module ? `/api/search?module=${encodeURIComponent(module.slug)}${Astro.url.searchParams.has('preview') ? '&preview' : ''}` : builtInCourse ? '/search-index.json' : '/api/search'}
+      more={['/api/search', '/search-index.json'].filter((u) => u !== (module ? '' : builtInCourse ? '/search-index.json' : '/api/search'))}
+      label={module?.title ?? (builtInCourse ? 'Mobile Development' : 'every module')}
+    />
     {builtInCourse && <Announce />}
     {builtInCourse && <ModuleAnnounce module="mobile-development" color="#c8ff4d" />}
     {module && <ModuleAnnounce module={module.slug} color={module.color} />}

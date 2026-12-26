@@ -45,14 +45,14 @@ const LAYERS = [
       <p class="tl-axis"><span>↑ more real, slower, fewer</span><span>↓ faster, more of them</span></p>
     </div>
     {LAYERS.map((l) => (
-      <dl class="tl-card" role="tabpanel" data-tl-panel={l.id} hidden={l.id !== 'unit'}>
+      <div role="tabpanel" aria-label={l.name} data-tl-panel={l.id} hidden={l.id !== 'unit'}><dl class="tl-card">
         <div><dt>What really runs</dt><dd>{l.runs}</dd></div>
         <div><dt>What is fake</dt><dd>{l.fake}</dd></div>
         <div><dt>Speed</dt><dd>{l.speed}</dd></div>
         <div><dt>Catches</dt><dd>{l.catches}</dd></div>
         <div><dt>In Smart QR</dt><dd><code>{l.file}</code></dd></div>
         <div><dt>Run it</dt><dd><code>{l.cmd}</code></dd></div>
-      </dl>
+      </dl></div>
     ))}
   </div>
 </figure>
@@ -94,7 +94,6 @@ const LAYERS = [
   .tl-tier:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
   .tl-axis { width: 100%; display: flex; justify-content: space-between; gap: 10px; margin: 4px 0 0 !important; font-size: 12px; color: var(--text-3); }
   .tl-card { display: grid; gap: 8px; margin: 0; }
-  .tl-card[hidden] { display: none; }
   .tl-card div { display: grid; gap: 2px; padding: 8px 12px; border-radius: 10px; background: var(--bg-2); }
   .tl-card dt { font-size: 12.5px; font-weight: 600; color: var(--text-2); }
   .tl-card dd { margin: 0; font-size: 14px; line-height: 1.55; color: var(--text); overflow-wrap: anywhere; }

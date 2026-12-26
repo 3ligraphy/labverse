@@ -21,23 +21,23 @@ const DEVICE_B = 'dev-bbbbbbbbbbbbbbbbbbbb';
 /* ---------------- validation ---------------- */
 
 test('valid check-in is accepted and normalised', () => {
-  const r = validateCheckIn({ name: '  Mariam   Ahmed ', studentId: ' 236541 ', deviceId: DEVICE_A });
+  const r = validateCheckIn({ name: '  Mariam   Ahmed ', studentId: ' 123456 ', deviceId: DEVICE_A });
   assert.equal(r.ok, true);
   if (r.ok) {
     assert.equal(r.name, 'Mariam Ahmed');
-    assert.equal(r.studentId, '236541');
+    assert.equal(r.studentId, '123456');
     assert.equal(r.deviceId, DEVICE_A);
   }
 });
 
 test('Arabic names are accepted', () => {
-  const r = validateCheckIn({ name: 'مريم أحمد', studentId: '236541', deviceId: DEVICE_A });
+  const r = validateCheckIn({ name: 'مريم أحمد', studentId: '123456', deviceId: DEVICE_A });
   assert.equal(r.ok, true);
 });
 
 test('empty or one-letter names are rejected', () => {
   for (const name of ['', '   ', 'M']) {
-    const r = validateCheckIn({ name, studentId: '236541', deviceId: DEVICE_A });
+    const r = validateCheckIn({ name, studentId: '123456', deviceId: DEVICE_A });
     assert.equal(r.ok, false);
     if (!r.ok) assert.ok(r.errors.name);
   }
@@ -45,7 +45,7 @@ test('empty or one-letter names are rejected', () => {
 
 test('names with digits or markup are rejected', () => {
   for (const name of ['<script>alert(1)</script>', 'Mariam 123']) {
-    const r = validateCheckIn({ name, studentId: '236541', deviceId: DEVICE_A });
+    const r = validateCheckIn({ name, studentId: '123456', deviceId: DEVICE_A });
     assert.equal(r.ok, false);
     if (!r.ok) assert.ok(r.errors.name);
   }
@@ -61,7 +61,7 @@ test('malformed student IDs are rejected', () => {
 
 test('a missing or odd device id never blocks: it is replaced', () => {
   for (const deviceId of [undefined, '', 'short', 'has spaces in it 123456']) {
-    const r = validateCheckIn({ name: 'Mariam Ahmed', studentId: '236541', deviceId });
+    const r = validateCheckIn({ name: 'Mariam Ahmed', studentId: '123456', deviceId });
     assert.equal(r.ok, true);
     if (r.ok) assert.equal(r.deviceId, 'unknown-device-0000');
   }
@@ -125,17 +125,17 @@ function newStore() {
 
 test('first check-in is stored as entry #1', async () => {
   const store = newStore();
-  const r = await store.checkIn({ deviceId: DEVICE_A, name: 'Mariam Ahmed', studentId: '236541', at: '2026-09-30T10:00:00.000Z' });
+  const r = await store.checkIn({ deviceId: DEVICE_A, name: 'Mariam Ahmed', studentId: '123456', at: '2026-09-30T10:00:00.000Z' });
   assert.equal(r.status, 'ok');
   if (r.status === 'ok') {
-    assert.deepEqual(r.entry, { n: 1, name: 'Mariam Ahmed', id: '236541', at: '2026-09-30T10:00:00.000Z' });
+    assert.deepEqual(r.entry, { n: 1, name: 'Mariam Ahmed', id: '123456', at: '2026-09-30T10:00:00.000Z' });
   }
   assert.equal(await store.count(), 1);
 });
 
 test('the same device cannot check in twice and gets its first entry back', async () => {
   const store = newStore();
-  await store.checkIn({ deviceId: DEVICE_A, name: 'Mariam Ahmed', studentId: '236541', at: 't1' });
+  await store.checkIn({ deviceId: DEVICE_A, name: 'Mariam Ahmed', studentId: '123456', at: 't1' });
   const r = await store.checkIn({ deviceId: DEVICE_A, name: 'Someone Else', studentId: '999999', at: 't2' });
   assert.equal(r.status, 'device');
   if (r.status === 'device') assert.equal(r.entry?.name, 'Mariam Ahmed');
@@ -152,8 +152,8 @@ test('the same student ID cannot appear twice, even from another device or in ot
 
 test('a rejected duplicate ID does not lock the new device', async () => {
   const store = newStore();
-  await store.checkIn({ deviceId: DEVICE_A, name: 'Mariam Ahmed', studentId: '236541', at: 't1' });
-  await store.checkIn({ deviceId: DEVICE_B, name: 'Typo Person', studentId: '236541', at: 't2' });
+  await store.checkIn({ deviceId: DEVICE_A, name: 'Mariam Ahmed', studentId: '123456', at: 't1' });
+  await store.checkIn({ deviceId: DEVICE_B, name: 'Typo Person', studentId: '123456', at: 't2' });
   const r = await store.checkIn({ deviceId: DEVICE_B, name: 'Omar Hassan', studentId: '236542', at: 't3' });
   assert.equal(r.status, 'ok');
   assert.equal(await store.count(), 2);
@@ -161,7 +161,7 @@ test('a rejected duplicate ID does not lock the new device', async () => {
 
 test('list(from) returns only entries after the given number, in order', async () => {
   const store = newStore();
-  await store.checkIn({ deviceId: DEVICE_A, name: 'Mariam Ahmed', studentId: '236541', at: 't1' });
+  await store.checkIn({ deviceId: DEVICE_A, name: 'Mariam Ahmed', studentId: '123456', at: 't1' });
   await store.checkIn({ deviceId: DEVICE_B, name: 'Omar Hassan', studentId: '236542', at: 't2' });
   assert.deepEqual((await store.list(0)).map((e) => e.n), [1, 2]);
   assert.deepEqual((await store.list(1)).map((e) => e.name), ['Omar Hassan']);
@@ -177,7 +177,7 @@ test('hit() counts attempts per key (for login rate limiting)', async () => {
 
 test('check-ins stop at the size limit and the refused device is not locked', async () => {
   const store = new AttendanceStore(new MemoryRedis(), 'test', { maxEntries: 1 });
-  await store.checkIn({ deviceId: DEVICE_A, name: 'Mariam Ahmed', studentId: '236541', at: 't1' });
+  await store.checkIn({ deviceId: DEVICE_A, name: 'Mariam Ahmed', studentId: '123456', at: 't1' });
   const r = await store.checkIn({ deviceId: DEVICE_B, name: 'Omar Hassan', studentId: '236542', at: 't2' });
   assert.equal(r.status, 'full');
   assert.equal(await store.count(), 1);
@@ -214,7 +214,7 @@ test('findSupabaseEnv never uses the public (publishable/anon) key', () => {
 test('classifyDuplicate tells a reused device from a reused student ID', () => {
   assert.equal(classifyDuplicate({ code: '23505', details: 'Key (device_id)=(dev-aaaa) already exists.' }), 'device');
   assert.equal(classifyDuplicate({ code: '23505', message: 'duplicate key value violates unique constraint "attendance_dev_device_id_key"' }), 'device');
-  assert.equal(classifyDuplicate({ code: '23505', details: 'Key (student_key)=(236541) already exists.' }), 'id');
+  assert.equal(classifyDuplicate({ code: '23505', details: 'Key (student_key)=(123456) already exists.' }), 'id');
   assert.equal(classifyDuplicate({ code: '23505', message: 'duplicate key value violates unique constraint "attendance_student_key_key"' }), 'id');
 });
 

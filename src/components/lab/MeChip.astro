@@ -13,14 +13,15 @@
   .me-txt b { font-weight: 600; color: var(--text); }
   .me-txt small { font-family: var(--font-mono); font-size: 12px; color: var(--text-3); }
   .me-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
-  [data-state='anon'] .me-dot { background: var(--accent); box-shadow: 0 0 0 0 var(--accent-glow); animation: me-pulse 1.8s var(--ease-out) infinite; }
+  [data-state='anon'] .me-dot { position: relative; background: var(--accent); }
+  [data-state='anon'] .me-dot::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--accent-glow); animation: me-pulse 1.8s var(--ease-out) infinite; }
   [data-state='anon'] { border-color: color-mix(in oklab, var(--accent-text) 45%, var(--line)); }
   [data-state='synced'] .me-dot { background: var(--ok); }
   [data-state='saving'] .me-dot { background: var(--warn); animation: me-blink 900ms ease-in-out infinite; }
   [data-state='offline'] .me-dot { background: var(--text-3); }
   [data-state='conflict'] .me-dot { background: var(--danger); }
   [data-state='conflict'] { border-color: color-mix(in oklab, var(--danger) 50%, var(--line)); }
-  @keyframes me-pulse { 70% { box-shadow: 0 0 0 7px transparent; } }
+  @keyframes me-pulse { 70%, 100% { transform: scale(2.75); opacity: 0; } }
   @keyframes me-blink { 50% { opacity: 0.3; } }
-  @media (prefers-reduced-motion: reduce) { .me-dot { animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .me-dot, .me-dot::after { animation: none !important; } }
 </style>

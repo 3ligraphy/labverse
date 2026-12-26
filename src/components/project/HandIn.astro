@@ -5,6 +5,7 @@
  * file and submit; the browser uploads it straight to Vercel Blob. Used by /mobile-development/submit/[id] and
  * /<module>/submit/[id].
  */
+import Crumbs from '@/components/Crumbs.astro';
 import { FILE_TYPES, KIND_LABEL, acceptAttr, canSubmit, describeTypes, maxBytes, needsGroup, pastCutoff, type ProjectFile } from '@/lib/project-files/core';
 import { entryFolder, storageMode } from '@/lib/project-files/server';
 
@@ -24,9 +25,9 @@ const fmt = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 
 <header class="sbh">
     <div class="sbh-bg" aria-hidden="true"></div>
     <div class="container sbh-inner">
-      <nav class="crumbs" aria-label="Breadcrumb">{crumbs.map((c) => <><a href={c.href}>{c.label}</a><span aria-hidden="true">/</span></>)}<span aria-current="page">Hand in</span></nav>
+      <Crumbs items={[...crumbs, { label: 'Hand in' }]} />
       <p class="sbh-k mono">
-        <span class:list={['sbh-state', { open }]}><span class="dot"></span>{open ? 'Open for submissions' : cutoffPassed ? 'Cut-off passed' : 'Closed'}</span>
+        <span class:list={['sbh-state', { open }]}><span class:list={['dot', { 'glow-dot': open }]}></span>{open ? 'Open for submissions' : cutoffPassed ? 'Cut-off passed' : 'Closed'}</span>
         <span>{KIND_LABEL[file.kind]}</span>
       </p>
       <h1 class="sbh-title">{file.title}</h1>
@@ -112,14 +113,13 @@ const fmt = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 
 
 <style>
   .sbh { position: relative; overflow: hidden; overflow: clip; isolation: isolate; background: var(--hero-bg); color: var(--hero-text); padding-top: calc(var(--nav-h) + 56px); padding-bottom: 56px; }
-  .sbh .crumbs { color: var(--hero-dim); }
-  .sbh .crumbs a:hover { color: var(--hero-text); }
+  .sbh :global(.crumbs) { color: var(--hero-dim); }
+  .sbh :global(.crumbs a:hover) { color: var(--hero-text); }
   .sbh-bg { position: absolute; inset: 0; z-index: -1; background: radial-gradient(circle at 85% -10%, var(--hero-glow), transparent 45%); }
   .sbh-k { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; font-size: 12px; color: var(--hero-muted); }
   .sbh-state { display: inline-flex; align-items: center; gap: 8px; color: var(--hero-danger); }
   .sbh-state .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
   .sbh-state.open { color: var(--hero-accent); }
-  .sbh-state.open .dot { animation: pulse-ring 2s infinite; }
   .sbh-title { margin-top: 18px; font-size: clamp(2.4rem, 1.2rem + 4.5vw, 5rem); line-height: 0.95; letter-spacing: -0.045em; font-weight: 700; max-width: 18ch; }
   .sbh-due { margin-top: 28px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
   .sbh-due .mono { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--hero-muted); }

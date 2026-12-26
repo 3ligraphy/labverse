@@ -1,0 +1,14 @@
+---
+/** Where a page sits, the same on every page: All modules › module › section › page. The last item is the page itself. */
+interface Props { items: { label: string; href?: string }[] }
+const all = Astro.props.items;
+const items = all[0]?.href === '/modules' ? all : [{ label: 'All modules', href: '/modules' }, ...all];
+---
+<nav class="crumbs" aria-label="Breadcrumb">
+  {items.map((c, i) => (
+    <>
+      {i > 0 && <span aria-hidden="true">/</span>}
+      {c.href && i < items.length - 1 ? <a href={c.href}>{c.label}</a> : <span aria-current="page">{c.label}</span>}
+    </>
+  ))}
+</nav>

@@ -72,8 +72,8 @@ test('memory store activity: latest Check, fails since the last pass, and a newe
   assert.equal(a.events[1].ref, 'e2');
 });
 
-test('module statistics: attendance, per-lab progress, spread, exercise difficulty and groups', async () => {
-  const { moduleStats } = await import('../src/lib/progress/core.ts');
+test('module statistics: attendance, per-lab progress, spread and exercise difficulty', async () => {
+  const { moduleStats } = await import('../src/lib/progress/stats.ts');
   const store = new MemoryStore(() => NOW);
   const s = await store.createSession('lab-03', 'TA', 'Sun 10:00', 90);
   for (const [key, group] of [['240001', 'G1'], ['240002', 'G1'], ['240003', 'G2']]) {
@@ -94,11 +94,10 @@ test('module statistics: attendance, per-lab progress, spread, exercise difficul
   assert.equal(l.students, 3);
   assert.deepEqual(l.exercises.map((e) => [e.solvedPct, e.tried, e.avgTries, e.firstTryPct]), [[67, 2, 1.5, 50], [33, 1, 1, 100]]);
   assert.equal(l.spread.reduce((a, b) => a + b, 0), 3);
-  assert.deepEqual(st.groups.map((g) => [g.group, g.entries]), [['G1', 2], ['G2', 1]]);
 });
 
 test('module statistics: time to solve, and how long students try before giving up (long gaps are breaks)', async () => {
-  const { moduleStats } = await import('../src/lib/progress/core.ts');
+  const { moduleStats } = await import('../src/lib/progress/stats.ts');
   let t = NOW;
   const store = new MemoryStore(() => t);
   const s = await store.createSession('lab-03', 'TA', 'Sun 10:00', 90);
@@ -121,6 +120,11 @@ test('module statistics: time to solve, and how long students try before giving 
   await check(3720, 'b', 'e2', 0);
   const st = moduleStats([lab], await store.statsRaw(['lab-03']));
   const e2 = st.labs[0].exercises.find((e) => e.id === 'e2')!;
-  assert.deepEqual([e2.solveSec, e2.gaveUp, e2.giveUpSec], [300, 1, 120 + 900]);
+  assert.deepEqual([e2.time!.median, e2.gaveUp, e2.giveUpSec], [300, 1, 120 + 900]);
   assert.deepEqual(st.labs[0].people.map((p) => [p.name, p.seconds]).sort(), [['a', 300], ['b', 1020]]);
+});
+
+test('someone who left says so in hours or days, never in thousands of minutes', async () => {
+  const { quietFor } = await import('../src/lib/progress/core.ts');
+  assert.deepEqual([12, 59, 60, 90, 60 * 47, 60 * 48, 121_154].map(quietFor), ['12 min', '59 min', '1 hour', '1 hour', '47 hours', '2 days', '84 days']);
 });

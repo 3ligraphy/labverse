@@ -1,5 +1,6 @@
 ---
 /** COURSEWORK TEMPLATE — every file in src/content/coursework renders here. */
+import Crumbs from '@/components/Crumbs.astro';
 import { render } from 'astro:content';
 import Base from '@/layouts/Base.astro';
 import Toc from '@/components/Toc.astro';
@@ -31,7 +32,7 @@ const sections = [
   <header class="page-head">
     <div class="grid-bg" aria-hidden="true"></div>
     <div class="container">
-      <nav class="crumbs" aria-label="Breadcrumb"><a href="/">~</a><span aria-hidden="true">/</span><a href="/mobile-development/coursework">coursework</a><span aria-hidden="true">/</span><span aria-current="page">{cw.id}</span></nav>
+      <Crumbs items={[{ label: 'Mobile Development', href: '/mobile-development' }, { label: 'Coursework', href: '/mobile-development/coursework' }, { label: cw.data.title }]} />
       <p class="eyebrow" data-reveal>Coursework {pad(d.number)}</p>
       <h1 class="h-1 mt-4" data-reveal style="--d:60ms; max-width:16ch">{d.title}</h1>
       <p class="lead mt-6" data-reveal style="--d:120ms">{d.description}</p>

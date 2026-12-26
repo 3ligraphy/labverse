@@ -55,7 +55,7 @@ export function createEditor(parent: HTMLElement, doc: string, opts: { label: st
         EditorView.updateListener.of((u) => {
           if (u.docChanged) opts.onChange(u.state.doc.toString());
         }),
-        EditorView.contentAttributes.of({ 'aria-label': opts.label }),
+        EditorView.contentAttributes.of({ tabindex: '0', 'aria-label': `${opts.label}. Press Escape, then Tab, to leave it.` }),
       ],
     }),
   });

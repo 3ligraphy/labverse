@@ -22,7 +22,7 @@ export type PreviewItem = {
   file?: Blob;
   /** the file's own name, when the URL doesn't show it */
   fileName?: string;
-  /** a short line under the title, e.g. "236541 · Team 4 · on time" */
+  /** a short line under the title, e.g. "123456 · Team 4 · on time" */
   meta?: string;
 };
 

@@ -1,5 +1,5 @@
 # CI: every push and pull request runs the tests, a type-check and a full build.
-# CD is Vercel's Git integration: pushes to main go live on https://mobdev.vercel.app,
+# CD is Vercel's Git integration: pushes to main go live on https://labverse-indol.vercel.app,
 # other branches and pull requests get their own preview link.
 name: CI
 

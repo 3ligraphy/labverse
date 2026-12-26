@@ -3,6 +3,11 @@
  * (fires on first load and after every client-side navigation).
  */
 import { initSearch } from './search';
+import { initResume } from './resume';
+import { wireCalm } from './calm';
+import { wireScrollFocus } from './scroll-focus';
+import { wireTicks } from './ticks';
+import { holdUnderBar, jumpTop, keepPlace, wirePlace } from './place';
 
 const $ = <T extends Element = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s);
 const $$ = <T extends Element = HTMLElement>(s: string, r: ParentNode = document) => Array.from(r.querySelectorAll<T>(s));
@@ -265,7 +270,8 @@ function initToc() {
       if (!first) return;
       links.forEach((a) => a.classList.toggle('active', a === map.get(first.id)));
     },
-    { rootMargin: '-80px 0px -65% 0px' },
+    // the zone starts just below the spot a jump puts its target on, so the block above it no longer counts
+    { rootMargin: `-${jumpTop() + 8}px 0px -65% 0px` },
   );
   targets.forEach((t) => tocIO!.observe(t));
 }
@@ -298,19 +304,19 @@ function easeOut(p: number) {
   return 1 - Math.pow(1 - p, 3.2);
 }
 function smoothScrollTo(target: HTMLElement) {
-  const navH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nav-h')) || 64;
   const from = scrollY;
-  const to = Math.max(0, Math.round(target.getBoundingClientRect().top + from - navH - 24));
+  const to = Math.max(0, Math.round(target.getBoundingClientRect().top + from - jumpTop()));
   const delta = to - from;
   // behavior:'auto' on every frame — CSS scroll-behavior:smooth would otherwise re-smooth each of these
   // JS-driven jumps on top of the easing already applied here, compounding into stutter.
-  if (reduced() || Math.abs(delta) < 2) { scrollTo({ top: to, behavior: 'auto' }); return; }
+  if (reduced() || Math.abs(delta) < 2) { scrollTo({ top: to, behavior: 'auto' }); holdUnderBar(target); return; }
   const dur = Math.min(900, Math.max(280, Math.abs(delta) * 0.5));
   const t0 = performance.now();
   const tick = (now: number) => {
     const p = Math.min(1, (now - t0) / dur);
     scrollTo({ top: Math.round(from + delta * easeOut(p)), behavior: 'auto' });
     if (p < 1) requestAnimationFrame(tick);
+    else holdUnderBar(target); // blocks above it are drawn when they come close, so their height can still change
   };
   requestAnimationFrame(tick);
 }
@@ -369,16 +375,22 @@ live.setAttribute('aria-live', 'polite');
 document.body.appendChild(live);
 
 initSearch();
+wirePlace();
 
 document.addEventListener('astro:page-load', () => {
   onScroll();
   enhanceCode();
   buildOSTabs();
+  wireScrollFocus(); // after the code frames are built
+  wireTicks();
   initReveal();
+  wireCalm();
   initCount();
   initTop();
   onScroll();
   initToc();
+  initResume();
+  keepPlace(); // after everything above that adds to the page
   if (isMac) $$('[data-mod-key]').forEach((k) => (k.textContent = '⌘'));
   document.body.style.overflow = '';
 });

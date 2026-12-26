@@ -4,6 +4,7 @@
  * readers outside a session are not recorded — the same rules as the other lab exercises.
  */
 import { record } from '@/scripts/progress';
+import { watchScroll } from '@/scripts/scroll-focus';
 import type { CppCheck } from '../checks.ts';
 import { CppRunner } from './runner.ts';
 import { mountAnswer, mountParsons, mountPredict } from './puzzles.ts';
@@ -74,7 +75,7 @@ export function mountCpp() {
   if (!els.length) return;
   if (!('IntersectionObserver' in window)) { els.forEach(start); return; }
   const io = new IntersectionObserver((entries) => {
-    for (const e of entries) if (e.isIntersecting) { start(e.target as HTMLElement); io.unobserve(e.target); }
+    for (const e of entries) if (e.isIntersecting) { start(e.target as HTMLElement); watchScroll(e.target as HTMLElement); io.unobserve(e.target); }
   }, { rootMargin: '600px 0px' });
   els.forEach((el) => io.observe(el));
 }

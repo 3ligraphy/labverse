@@ -5,8 +5,8 @@
  */
 const ENVS = [
   { id: 'development', badge: 'DEV', name: 'Project (Dev)', bundle: 'com.team.project.development', api: 'http://192.168.1.10:3000', eas: 'development', who: 'You, with Metro and a dev client', color: '#64748b' },
-  { id: 'staging', badge: 'STAGING', name: 'Project (Staging)', bundle: 'com.team.project.staging', api: 'https://staging-api.example.com', eas: 'staging', who: 'Your TA and testers', color: '#d97706' },
-  { id: 'production', badge: 'LIVE', name: 'Project', bundle: 'com.team.project', api: 'https://api.example.com', eas: 'production', who: 'Real users, from the store', color: '#059669' },
+  { id: 'staging', badge: 'STAGING', name: 'Project (Staging)', bundle: 'com.team.project.staging', api: 'https://staging-api.example.com', eas: 'staging', who: 'Your TA and testers', color: '#b45309' },
+  { id: 'production', badge: 'LIVE', name: 'Project', bundle: 'com.team.project', api: 'https://api.example.com', eas: 'production', who: 'Real users, from the store', color: '#047857' },
 ];
 ---
 <figure class="es" data-es data-reveal data-free>
@@ -19,7 +19,7 @@ const ENVS = [
   </div>
 
   <div class="es-grid">
-    <div class="es-home" aria-label="Home screen with all three builds installed side by side">
+    <div class="es-home" role="group" aria-label="Home screen with all three builds installed side by side">
       {ENVS.map((e) => (
         <span class="es-app" data-es-app={e.id} style={`--c:${e.color}`}>
           <i aria-hidden="true">{e.badge === 'LIVE' ? '★' : e.badge[0]}</i>
@@ -29,18 +29,18 @@ const ENVS = [
       <p class="es-cap mono">3 bundle ids → 3 apps on one phone</p>
     </div>
 
-    <dl class="es-facts">
+    <div class="es-facts">
       {ENVS.map((e, i) => (
-        <div class="es-set" data-es-set={e.id} hidden={i !== 1} style={`--c:${e.color}`}>
+        <dl class="es-set" data-es-set={e.id} hidden={i !== 1} style={`--c:${e.color}`}>
           <div><dt>APP_VARIANT</dt><dd class="mono">{e.id}</dd></div>
           <div><dt>App name</dt><dd>{e.name} <span class="es-badge">{e.badge}</span></dd></div>
           <div><dt>Bundle id / package</dt><dd class="mono">{e.bundle}</dd></div>
           <div><dt>EXPO_PUBLIC_API_URL</dt><dd class="mono">{e.api}</dd></div>
           <div><dt>eas build --profile</dt><dd class="mono">{e.eas}</dd></div>
           <div><dt>Who uses it</dt><dd>{e.who}</dd></div>
-        </div>
+        </dl>
       ))}
-    </dl>
+    </div>
   </div>
 
   <div class="es-ship">
@@ -73,10 +73,11 @@ const ENVS = [
 </script>
 
 <style>
-  .es { margin: 24px 0 32px; display: grid; gap: 16px; padding: clamp(14px, 2.4vw, 24px); border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--surface); }
-  .es-switch { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .es { margin: 24px 0 32px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: clamp(14px, 2.4vw, 24px); border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--surface); }
+  .es-switch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .es-switch button { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--bg-2); color: var(--text-2); font: 600 14px var(--font-mono); cursor: pointer; transition: border-color .2s var(--ease-out), background .2s var(--ease-out); }
   .es-switch button[aria-checked='true'] { border-color: var(--c); color: var(--text); background: color-mix(in oklab, var(--c) 16%, transparent); }
+  @media (max-width: 480px) { .es-switch { gap: 6px; } .es-switch button { padding: 10px 4px; font-size: 12px; } .es-switch .es-dot { display: none; } }
   .es-switch button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
   .es-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
   .es-grid { display: grid; gap: 16px; align-items: center; }
@@ -88,7 +89,7 @@ const ENVS = [
   .es-app.on { opacity: 1; transform: translateY(-3px); }
   .es-cap { grid-column: 1 / -1; margin: 6px 0 0 !important; font-size: 11px; color: #94a3b8; text-align: center; }
   .es-facts { margin: 0; }
-  .es-set { display: grid; gap: 6px; }
+  .es-set { display: grid; gap: 6px; margin: 0; }
   .es-set > div { display: grid; grid-template-columns: 170px 1fr; gap: 10px; padding: 8px 12px; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--line); }
   @media (max-width: 520px) { .es-set > div { grid-template-columns: 1fr; gap: 2px; } }
   .es-set dt { font: 500 12px var(--font-mono); color: var(--text-3); }

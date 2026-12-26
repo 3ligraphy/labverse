@@ -193,7 +193,7 @@ if (!(await canManageSubmissions(Astro.cookies))) return Astro.redirect('/admin'
   .mk-chip[aria-pressed='true'] { border-color: var(--accent-text); background: var(--accent-soft); color: var(--accent-text); }
   .mk-search { max-width: 320px; height: 40px; padding: 0 14px; }
 
-  .mk-tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+  .mk-tablewrap { position: relative; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
   .mk-table { width: 100%; border-collapse: collapse; font-size: 14px; }
   .mk-table th, .mk-table td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
   .mk-table thead th { font: 600 11px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); background: var(--surface-2); }

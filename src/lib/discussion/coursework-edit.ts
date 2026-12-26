@@ -62,7 +62,7 @@ export async function applyEdit(store: Store, module: string, input: EditInput, 
     let from: number | null = null;
     await store.updateGroupData(MARKING_KEY, (cur) => {
       const doc = cleanDoc(cur);
-      const old = doc.marks[String(group)];
+      const old = doc.marks[String(group)] as (typeof doc.marks)[string] | undefined;
       from = old?.scores?.[c.id] ?? null;
       const scores = { ...(old?.scores ?? {}) };
       if (value === null) delete scores[c.id]; else scores[c.id] = value;

@@ -27,11 +27,11 @@ test('Vercel Blob files download as attachments; other links are left alone', ()
 });
 
 test('Word and PowerPoint text shows slides as headings, rows as tables and bullets as lists', () => {
-  const doc = documentView(['§ Slide 1', 'App idea', '• Track habits', '• Remind daily', 'Name | ID | Role', 'Mariam | 236541 | Lead'], 'pptx');
+  const doc = documentView(['§ Slide 1', 'App idea', '• Track habits', '• Remind daily', 'Name | ID | Role', 'Mariam | 123456 | Lead'], 'pptx');
   assert.equal(doc.querySelector('h3')?.textContent, 'Slide 1');
   assert.equal(doc.querySelectorAll('li').length, 2);
   assert.equal(doc.querySelectorAll('tr').length, 2, 'consecutive rows share one table');
-  assert.equal(doc.querySelectorAll('td')[4]?.textContent, '236541');
+  assert.equal(doc.querySelectorAll('td')[4]?.textContent, '123456');
   assert.match(doc.querySelector('.fp-note')?.textContent ?? '', /PowerPoint/);
   const empty = documentView([], 'docx');
   assert.match(empty.textContent ?? '', /no readable text/);

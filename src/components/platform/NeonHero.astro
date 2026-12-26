@@ -1,4 +1,5 @@
 ---
+import Crumbs from '@/components/Crumbs.astro';
 /**
  * The module header in the Neon (futuristic) design — used by AI for Coding (module design "Neon (futuristic)").
  * A HUD-style hero: aurora sky, a perspective grid floor, a glitch-lit title and a live agent console that types
@@ -23,7 +24,7 @@ const TICKER = ['PROMPT ENGINEERING', 'CONTEXT WINDOWS', 'THE AGENT LOOP', 'INST
   <div class="nx-sky" aria-hidden="true"><i></i><i></i><i></i></div>
   <div class="nx-floor" aria-hidden="true"></div>
   <div class="container nx-wrap">
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="/">~</a><span aria-hidden="true">/</span><a href="/modules">modules</a><span aria-hidden="true">/</span><span aria-current="page">{slug}</span></nav>
+    <Crumbs items={[{ label: title }]} />
     {preview && <p class="nx-prev mono">Admin preview · drafts included</p>}
     <div class="nx-grid">
       <div class="nx-copy">

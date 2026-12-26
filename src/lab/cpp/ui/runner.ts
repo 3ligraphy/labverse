@@ -38,7 +38,7 @@ function cellBox(c: Cell, m: Machine) {
     const s = String(c.value.v);
     const from = mark?.from ?? -1;
     const len = mark?.op === 'find' || mark?.op === 'rfind' ? (mark.hit !== undefined && mark.hit >= 0 ? mark.len ?? 1 : 0) : mark?.len ?? 0;
-    val = h('span', { class: 'cx-str-cells', 'aria-label': `"${s}"` },
+    val = h('span', { class: 'cx-str-cells', role: 'img', 'aria-label': `"${s}"` },
       ...[...s].map((ch, i) => h('span', { class: `cx-sc${i >= from && i < from + len ? ' is-hit' : ''}${mark?.op === 'length' ? ' is-len' : ''}` },
         h('b', null, showChar(ch)), h('i', null, String(i)))),
       s.length === 0 ? h('span', { class: 'cx-sc is-empty' }, h('b', null, '""')) : null);
@@ -149,7 +149,7 @@ export class CppRunner {
     };
     this.els = {
       mem: h('div', { class: 'cx-mem', 'aria-live': 'polite' }),
-      kb: h('div', { class: 'cx-kbuf mono', 'aria-label': 'Keyboard buffer' }),
+      kb: h('div', { class: 'cx-kbuf mono', role: 'group', 'aria-label': 'Keyboard buffer' }),
       con: h('pre', { class: 'cx-con mono', role: 'log', 'aria-live': 'polite', 'aria-label': 'Console output' }),
       msg: h('div', { class: 'cx-msg', role: 'status' }),
       checks: h('ul', { class: 'cx-checks' }),
@@ -164,7 +164,7 @@ export class CppRunner {
       cppLanguage, syntaxHighlighting(labHighlight), lintGutter(), lineField, labEditorTheme,
       keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab, { key: 'Mod-Enter', run: () => { this.run(); return true; } }]),
       EditorState.readOnly.of(Boolean(opts.readOnly)), EditorView.editable.of(!opts.readOnly),
-      EditorView.contentAttributes.of({ 'aria-label': 'C++ code editor', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' }),
+      EditorView.contentAttributes.of({ tabindex: '0', 'aria-label': 'C++ code editor. Press Escape, then Tab, to leave it.', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' }),
       EditorView.updateListener.of((u) => {
         if (!u.docChanged) return;
         if (this.mode !== 'idle') this.stop();

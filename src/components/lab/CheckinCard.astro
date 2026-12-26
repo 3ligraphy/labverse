@@ -35,7 +35,8 @@ const { lab, label } = Astro.props;
   @media (min-width: 640px) { .ci-btn { grid-column: auto; } }
 
   .ci[data-state='open'] { border-color: color-mix(in oklab, var(--accent-text) 55%, var(--line)); background: linear-gradient(135deg, var(--accent-soft), var(--surface) 60%); }
-  .ci[data-state='open'] .ci-ic { background: var(--accent); color: var(--accent-ink); animation: ci-ring 1.8s var(--ease-out) infinite; }
+  .ci[data-state='open'] .ci-ic { background: var(--accent); color: var(--accent-ink); position: relative; isolation: isolate; }
+  .ci[data-state='open'] .ci-ic::after { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--accent-glow); animation: ci-ring 1.8s var(--ease-out) infinite; }
   .ci[data-state='done'] { border-color: var(--ok); background: linear-gradient(135deg, var(--ok-soft), transparent 70%); }
   .ci[data-state='done'] .ci-ic { background: var(--ok); color: #fff; }
   .ci[data-state='done'] .ci-msg { color: var(--ok); font-weight: 600; }
@@ -44,6 +45,6 @@ const { lab, label } = Astro.props;
   .ci[data-state='offline'] { border-color: color-mix(in oklab, var(--warn) 55%, var(--line)); background: color-mix(in oklab, var(--warn) 9%, var(--surface)); }
   .ci[data-state='offline'] .ci-ic { background: color-mix(in oklab, var(--warn) 20%, transparent); color: var(--warn); }
   .ci[data-state='offline'] .ci-msg { color: var(--text); }
-  @keyframes ci-ring { 0% { box-shadow: 0 0 0 0 var(--accent-glow); } 100% { box-shadow: 0 0 0 14px transparent; } }
-  @media (prefers-reduced-motion: reduce) { .ci[data-state='open'] .ci-ic { animation: none; } }
+  @keyframes ci-ring { to { transform: scale(1.54); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .ci[data-state='open'] .ci-ic::after { animation: none; } }
 </style>

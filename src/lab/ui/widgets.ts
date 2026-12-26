@@ -81,7 +81,7 @@ export function mountMatch(host: HTMLElement, ex: MatchExercise, c: Common) {
   const targets = shuffle(ex.pairs.map((p) => p.target), `${ex.id}-t`);
   let placed: Record<string, string | undefined> = { ...((loadExercise(c.lab, ex.id).answer as Record<string, string>) ?? {}) };
 
-  const pool = h('div', { class: 'mt-pool', 'data-drop': 'pool', 'aria-label': 'Chips' });
+  const pool = h('div', { class: 'mt-pool', 'data-drop': 'pool', role: 'group', 'aria-label': 'Chips' });
   const rows = h('div', { class: 'mt-rows' });
   const scope = h('div', { class: 'mt' }, pool, rows);
 

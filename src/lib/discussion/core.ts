@@ -125,6 +125,8 @@ export function memberTotal(session: Partial<MemberSession> | null | undefined, 
   if (absent) return { raw: 0, aiDeduction: 0, explainDeduction: 0, deductions: 0, total: 0, absent };
   return { raw: r(raw), aiDeduction: ai, explainDeduction: explain, deductions: ai + explain, total: r(Math.max(0, raw - ai - explain)), absent };
 }
+/** The grade on the coursework sheet as staff read it: the letter, "Not complete" once the discussion is over but a mark is missing, else a dash. */
+export const gradeText = (r: { grade: string; status: string }) => r.grade || (r.status === 'Done' || r.status === 'Absent' ? 'Not complete' : '—');
 /** The group's figure: the average total of the members present (absent members are left out); null when none is present. */
 export function groupAverage(totals: { total: number; absent: boolean }[]): number | null {
   const present = totals.filter((t) => !t.absent);

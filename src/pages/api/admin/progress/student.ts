@@ -1,5 +1,5 @@
 /**
- * GET  /api/admin/progress/student?lab=lab-02&id=236541 — one student's attempts (with code), ticks and repo.
+ * GET  /api/admin/progress/student?lab=lab-02&id=123456 — one student's attempts (with code), ticks and repo.
  * POST /api/admin/progress/student { action: 'unlock', id } | { action: 'review', id, lab, reviewed, note }
  */
 import type { APIRoute } from 'astro';

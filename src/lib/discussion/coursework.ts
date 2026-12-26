@@ -9,12 +9,13 @@
  * right whether the discussion scheme is out of 70 (50 + 20) or still out of 100.
  * Pure: unit-tested (tests/coursework.test.ts); the API loads the data and the workbook is built from these rows.
  */
-import { groupsOf, memberTotal, policyOf, scopeOf, locationOf, tasOf, type Config, type Discussion } from './core.ts';
+import { gradeText, groupsOf, memberTotal, policyOf, scopeOf, locationOf, tasOf, type Config, type Discussion } from './core.ts';
 import { CRITERIA as P1_CRITERIA, SECTIONS as P1_SECTIONS, gradeOf, totals as phase1Totals } from '../marking/rubric.ts';
 import type { MarkingDoc } from '../marking/doc.ts';
 import { BUE, colName, type XCell, type XSheet } from '../xlsx.ts';
 import { BUE_LOGO } from '../branding-logo.ts';
 import { WEIGHTS, WIRELESS_MODULE } from '../wireless/project.ts';
+import { groupStudents, type LeftOut } from './members.ts';
 
 /**
  * How a module's coursework sheet combines its three parts. phase1 + phase2 + demo is the coursework scale (`total`):
@@ -50,6 +51,8 @@ export type StudentRow = {
   id: string; name: string; group: number; ta: string; slot: string | null; location: string;
   phase1: number | null; phase2: number | null; demo: number | null; coursework: number | null; module: number | null; grade: string;
   status: 'Not started' | 'Live' | 'Done' | 'Absent'; complete: boolean; notes: string[];
+  /** the discussion components with no mark: while there is one, the student has no grade (gradeText: "Not complete") */
+  missing: string[];
   /** discussion: each category's raw marks, the raw sum, deductions and total (scheme units) */
   categories: Record<string, number>; raw: number | null; deductions: number; discussion: number | null;
   /** every discussion component (by rubric index) and every Phase 1 criterion (by id): null when not marked */
@@ -58,6 +61,7 @@ export type StudentRow = {
 export type GroupRow = {
   group: number; ta: string; slot: string | null; location: string; members: number; status: StudentRow['status'] | 'Mixed';
   phase1: number | null; phase2: number | null; demo: number | null; coursework: number | null;
+  /** members with a component nobody marked */ missing: number;
 };
 export type Sheet = {
   generatedAt: string; distribution: Distribution; categories: { name: string; max: number; part: 'phase2' | 'demo' }[];
@@ -65,6 +69,8 @@ export type Sheet = {
   /** the components behind each part, for the expanded view and edits */
   rubric: { index: number; label: string; max: number; category: string; part: 'phase2' | 'demo'; scope: 'group' | 'individual' }[];
   phase1Criteria: { id: string; label: string; max: number; section: string }[];
+  /** entries found in the hand-ins that are not students (commit codes, phone numbers, repeated IDs) */
+  leftOut: (LeftOut & { group: number })[];
   summary: { students: number; complete: number; discussed: number; live: number; average: number | null };
 };
 
@@ -88,10 +94,13 @@ export function buildSheet({ config, sessions, names, phase1, staff, now = new D
   const bySession = new Map(sessions.map((s) => [s.group, s]));
   const p1Ta = (g: number) => phase1.tas.find((t) => t.groups.includes(g))?.name ?? '';
   const students: StudentRow[] = [];
+  const leftOut: Sheet['leftOut'] = [];
 
   for (const team of [...config.teams].sort((a, b) => a.number - b.number)) {
-    const ids = [...new Set([team.leader, ...(team.members ?? [])].map((x) => (x ?? '').trim().toUpperCase()).filter(Boolean))].sort();
     const s = bySession.get(team.number);
+    const found = groupStudents([...new Set([team.leader, ...(team.members ?? [])].map((x) => (x ?? '').trim().toUpperCase()).filter(Boolean))].sort(), names, s);
+    const ids = found.ids;
+    leftOut.push(...found.out.map((x) => ({ ...x, group: team.number })));
     const slot = config.slots.find((x) => x.group === team.number);
     const p1m = wireless ? undefined : phase1.marks[String(team.number)];
     const p1t = p1m ? phase1Totals(p1m.scores) : null;
@@ -103,6 +112,7 @@ export function buildSheet({ config, sessions, names, phase1, staff, now = new D
       if (p1 === null) notes.push(wireless ? 'No proposal grade' : p1m ? 'Phase 1 not fully marked' : 'No Phase 1 mark');
       const categories: Record<string, number> = {};
       const items: Record<number, number | null> = {};
+      const missing: string[] = [];
       const p1Items: Record<string, number | null> = wireless ? { [PROPOSAL.id]: typeof proposal === 'number' ? proposal : null }
         : Object.fromEntries(P1_CRITERIA.map((c) => [c.id, p1m?.scores?.[c.id] ?? null]));
       let phase2: number | null = null, demo: number | null = null, raw: number | null = null, discussion: number | null = null, deductions = 0;
@@ -110,10 +120,13 @@ export function buildSheet({ config, sessions, names, phase1, staff, now = new D
       if (s) {
         const own = s.memberScores?.[id] ?? {};
         const scores = s.scores ?? {};
-        let d = 0, rest = 0;
+        let d = 0, rest = 0, dMarks = 0, restMarks = 0;
+        // absent: the discussion is 0, so nothing is missing (wireless still marks the final report)
+        const away = Boolean(s.absent?.includes(id));
         for (const g of cats) {
           let sum = 0;
-          for (const i of g.indices) { const sc = scopeOf(rubric[i]) === 'individual' ? own[i] ?? scores[i] : scores[i]; items[i] = typeof sc?.value === 'number' ? sc.value : null; sum += Number(sc?.value) || 0; }
+          for (const i of g.indices) { const sc = scopeOf(rubric[i]) === 'individual' ? own[i] ?? scores[i] : scores[i]; items[i] = typeof sc?.value === 'number' ? sc.value : null; sum += Number(sc?.value) || 0;
+            if (items[i] !== null) { if (isDemo(g.name)) dMarks++; else restMarks++; } else if (!away || (wireless && !isDemo(g.name))) missing.push(rubric[i].label); }
           categories[g.name] = round2(sum);
           if (isDemo(g.name)) d += sum; else rest += sum;
         }
@@ -125,21 +138,23 @@ export function buildSheet({ config, sessions, names, phase1, staff, now = new D
           phase2 = wireless && restMax > 0 ? round2((rest / restMax) * D.phase2) : 0;
           if (wireless) discussion = round2(rest);
         } else {
-          demo = demoMax > 0 ? round2((d / demoMax) * D.demo) : null;
-          phase2 = restMax > 0 ? round2((Math.max(0, rest - m.deductions) / restMax) * D.phase2) : null;
+          // a part with no mark at all is empty, not zero
+          demo = demoMax > 0 && dMarks ? round2((d / demoMax) * D.demo) : null;
+          phase2 = restMax > 0 && restMarks ? round2((Math.max(0, rest - m.deductions) / restMax) * D.phase2) : null;
           if (m.aiDeduction) notes.push(`AI share −${m.aiDeduction}`);
           if (m.explainDeduction) notes.push(`Could not explain AI code −${m.explainDeduction}`);
         }
         if (status === 'Live') notes.push('Discussion in progress');
+        else if (missing.length) notes.push(`No mark for: ${missing.slice(0, 4).join(', ')}${missing.length > 4 ? ` and ${missing.length - 4} more` : ''}`);
       } else notes.push('Discussion not held yet');
       const parts = [p1, phase2, demo];
-      const complete = parts.every((x) => typeof x === 'number') && status !== 'Live';
+      const complete = parts.every((x) => typeof x === 'number') && status !== 'Live' && !missing.length;
       const cw = parts.some((x) => typeof x === 'number') ? round2(parts.reduce<number>((a, x) => a + (x ?? 0), 0)) : null;
       students.push({
         id, name: names[id] ?? '', group: team.number, ta, slot: slot?.draft ? 'Date to be announced' : slot?.start ?? null, location: slot ? locationOf(config, slot.start) : '',
         phase1: p1, phase2, demo, coursework: cw, module: cw === null ? null : round2((cw * D.coursework) / D.total),
         // wireless: the grade follows the module marks (out of 100, exam 40 to come): 40/60 is a D
-        grade: complete && cw !== null ? gradeOf(module === WIRELESS_MODULE ? (cw * D.coursework) / D.total : (cw / D.total) * 100) : '', status, complete, notes, categories, raw, deductions, discussion, items, p1Items,
+        grade: complete && cw !== null ? gradeOf(module === WIRELESS_MODULE ? (cw * D.coursework) / D.total : (cw / D.total) * 100) : '', status, complete, notes, missing, categories, raw, deductions, discussion, items, p1Items,
       });
     }
   }
@@ -151,6 +166,7 @@ export function buildSheet({ config, sessions, names, phase1, staff, now = new D
       group: g, ta: rows[0].ta, slot: rows[0].slot, location: rows[0].location, members: rows.length,
       status: statuses.length === 1 ? statuses[0] : 'Mixed',
       phase1: rows[0].phase1, phase2: avg(rows.map((r) => r.phase2)), demo: avg(rows.map((r) => r.demo)), coursework: avg(rows.map((r) => r.coursework)),
+      missing: rows.filter((r) => (r.status === 'Done' || r.status === 'Absent') && r.missing.length > 0).length,
     };
   });
 
@@ -159,6 +175,7 @@ export function buildSheet({ config, sessions, names, phase1, staff, now = new D
     categories: cats.map((g) => ({ name: g.name, max: g.max, part: isDemo(g.name) ? 'demo' : 'phase2' })),
     schemeMax: round2(cats.reduce((a, g) => a + g.max, 0)), students, groups,
     rubric: cats.flatMap((g) => g.indices.map((i) => ({ index: i, label: rubric[i].label, max: rubric[i].max, category: g.name, part: isDemo(g.name) ? 'demo' as const : 'phase2' as const, scope: scopeOf(rubric[i]) }))),
+    leftOut,
     phase1Criteria: wireless ? [{ ...PROPOSAL }] : P1_CRITERIA.map((c) => ({ id: c.id, label: c.label, max: c.max, section: P1_SECTIONS.find((x) => x.id === c.section)?.title ?? c.section })),
     summary: {
       students: students.length, complete: students.filter((r) => r.complete).length,
@@ -222,6 +239,8 @@ export function sheetWorkbook(sheet: Sheet, course = 'Mobile Development'): XShe
   const F = (f: string, v: string | number | null | undefined, s: Style): XCell => ({ v: v ?? null, f, s });
   /** a cell that shows the Final marks value, blank when it is blank there */
   const R = (i: number, c: number, v: string | number | null | undefined, s: Style): XCell => F(`IF(${ref(i, c)}="","",${ref(i, c)})`, v, s);
+  /** the letter from Final marks; without one, "Not complete" after the discussion and a dash before it */
+  const gradeCell = (r: StudentRow, i: number): XCell => F(`IF(${ref(i, GR)}="",IF(OR(${ref(i, 3)}="Done",${ref(i, 3)}="Absent"),"Not complete","—"),${ref(i, GR)})`, gradeText(r), gradeStyle(r.grade));
   const compCol = (index: number) => { const a = p2c.findIndex((c) => c.index === index); return a >= 0 ? R0 + a : D0 + dmc.findIndex((c) => c.index === index); };
 
   // Brief
@@ -246,13 +265,13 @@ export function sheetWorkbook(sheet: Sheet, course = 'Mobile Development'): XShe
     [C('Colour key', 'section'), C(null, 'section'), C(null, 'section')],
     [C(L.phase1, 'hp1'), C(L.phase2, 'hp2'), C(L.demo, 'hdemo')],
     [C('Grade A (70+)', 'gA'), C('Grade B (60–69)', 'gB'), C('Grade C (50–59)', 'gC')],
-    [C('Grade D (40–49)', 'gD'), C('Grade F (below 40)', 'gF'), C('Grade shows once all parts are in', 'pending')],
+    [C('Grade D (40–49)', 'gD'), C('Grade F (below 40)', 'gF'), C('Not complete: a part has no mark yet', 'pending')],
     [C('Done', 'done'), C('Discussing now', 'live'), C('Absent', 'absent')],
     [],
     [C(`${L.absent} Group marks apply to every member of the group.`, 'note')],
   ];
   if (linked) {
-    const row = (label: string) => brief.find((x) => x[0]?.v === label);
+    const row = (label: string) => brief.find((x) => typeof x[0] === 'object' && x[0]?.v === label);
     const done = row('Complete (all three parts)'); if (done) done[1] = F(`COUNTIF(${span(GR)},"?*")`, sheet.summary.complete, 'num');
     const av = row('Average coursework (complete)'); if (av) av[1] = F(`IFERROR(ROUND(AVERAGEIF(${span(GR)},"?*",${span(CW)}),2),"")`, sheet.summary.average, 'total');
     brief.push([], [C(`Every sheet reads its marks from "${MS}": change a mark there and the whole workbook updates.`, 'note')]);
@@ -266,8 +285,8 @@ export function sheetWorkbook(sheet: Sheet, course = 'Mobile Development'): XShe
   const cw = sheet.students.map((r, i) => [n(r, i + 1), t(r, r.id), t(r, r.name), n(r, r.group), t(r, r.ta), t(r, cairo(r.slot)), t(r, r.location),
     ...(linked
       ? [R(i, PX, r.phase1, 'p1'), R(i, FR, r.phase2, 'p2'), R(i, FD, r.demo, 'demo'), R(i, CW, r.coursework, 'total'),
-        F(`IF(${ref(i, CW)}="","",ROUND(${ref(i, CW)}*${d.coursework}/${d.total},2))`, r.module, 'module'), F(`IF(${ref(i, GR)}="","—",${ref(i, GR)})`, r.grade || '—', gradeStyle(r.grade))]
-      : [C(r.phase1, 'p1'), C(r.phase2, 'p2'), C(r.demo, 'demo'), C(r.coursework, 'total'), C(r.module, 'module'), C(r.grade || '—', gradeStyle(r.grade))]),
+        F(`IF(${ref(i, CW)}="","",ROUND(${ref(i, CW)}*${d.coursework}/${d.total},2))`, r.module, 'module'), gradeCell(r, i)]
+      : [C(r.phase1, 'p1'), C(r.phase2, 'p2'), C(r.demo, 'demo'), C(r.coursework, 'total'), C(r.module, 'module'), C(gradeText(r), gradeStyle(r.grade))]),
     C(r.status, statusStyle(r.status)), t(r, r.notes.join(' · '))]);
 
   // Complete export: every component of every part, per student
@@ -291,12 +310,12 @@ export function sheetWorkbook(sheet: Sheet, course = 'Mobile Development'): XShe
       ...p2c.map((c, k) => R(i, R0 + k, notHeld(r) ? null : r.items[c.index] ?? null, 'p2')), F(`IF(${ref(i, DED)}="","",-${ref(i, DED)})`, r.deductions ? -r.deductions : null, 'p2'), R(i, FR, r.phase2, 'total'),
       ...dmc.map((c, k) => R(i, D0 + k, notHeld(r) ? null : r.items[c.index] ?? null, 'demo')), R(i, FD, r.demo, 'total'),
       F(`IF(${ref(i, FP)}="","",${ref(i, FP)}-N(${ref(i, DED)}))`, r.discussion, 'num'), R(i, CW, r.coursework, 'total'),
-      F(`IF(${ref(i, CW)}="","",ROUND(${ref(i, CW)}*${d.coursework}/${d.total},2))`, r.module, 'module'), F(`IF(${ref(i, GR)}="","—",${ref(i, GR)})`, r.grade || '—', gradeStyle(r.grade)), t(r, r.notes.join(' · '))]
+      F(`IF(${ref(i, CW)}="","",ROUND(${ref(i, CW)}*${d.coursework}/${d.total},2))`, r.module, 'module'), gradeCell(r, i), t(r, r.notes.join(' · '))]
     : [t(r, r.id), t(r, r.name), n(r, r.group), C(r.status, statusStyle(r.status)),
     ...p1c.map((c) => C(r.p1Items[c.id] ?? null, 'p1')), C(r.phase1, 'total'),
     ...p2c.map((c) => C(notHeld(r) ? null : r.items[c.index] ?? null, 'p2')), C(r.deductions ? -r.deductions : null, 'p2'), C(r.phase2, 'total'),
     ...dmc.map((c) => C(notHeld(r) ? null : r.items[c.index] ?? null, 'demo')), C(r.demo, 'total'),
-    C(r.discussion, 'num'), C(r.coursework, 'total'), C(r.module, 'module'), C(r.grade || '—', gradeStyle(r.grade)), t(r, r.notes.join(' · '))]);
+    C(r.discussion, 'num'), C(r.coursework, 'total'), C(r.module, 'module'), C(gradeText(r), gradeStyle(r.grade)), t(r, r.notes.join(' · '))]);
 
   // Groups
   const grpHead: XCell[] = [C('Group', 'header'), C('TA', 'header'), C('Members', 'header'), C('Discussion', 'header'), C('Location', 'header'),
@@ -348,7 +367,8 @@ export function sheetWorkbook(sheet: Sheet, course = 'Mobile Development'): XShe
         fx(`IF(AND(${at(FR)}="",${at(FD)}=""),"",N(${at(FR)})+N(${at(FD)}))`),
         fx(`IF(AND(${at(PX)}="",${at(FT)}=""),"",N(${at(PX)})+N(${at(FT)}))`, r.coursework),
         fx(`IF(${at(CW)}="","",ROUND(${at(CW)}/${d.total}*100,1))`),
-        fx(`IF(OR(${at(PX)}="",${at(FT)}=""),"",IF(${at(CW)}>=70,"A",IF(${at(CW)}>=60,"B",IF(${at(CW)}>=50,"C",IF(${at(CW)}>=${pass},"D","F")))))`, r.grade || null),
+        // a letter only when every component has a mark (an absent student has none for the presentation)
+        fx(`IF(OR(${at(PX)}="",COUNT(${range(R0, RS - 1)})<${p2c.length},AND(${at(3)}<>"Absent",COUNT(${range(D0, DS - 1)})<${dmc.length})),"",IF(${at(CW)}>=70,"A",IF(${at(CW)}>=60,"B",IF(${at(CW)}>=50,"C",IF(${at(CW)}>=${pass},"D","F")))))`, r.grade || null),
         fx(`IF(${at(PX)}="","",MAX(0,ROUND((${pass}-${at(PX)})/${fpMax}*${rMax + dMax},1)))`)];
     });
     const last = first + sheet.students.length - 1;
@@ -376,6 +396,6 @@ export function sheetCsv(sheet: Sheet): string {
   const q = (v: unknown) => { const s = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const L = d.labels;
   const head = ['Student ID', 'Name', 'Group', 'TA', 'Discussion', 'Location', `${L.phase1} (/${d.phase1})`, `${L.phase2} (/${d.phase2})`, `${L.demo} (/${d.demo})`, `Coursework (/${d.total})`, `Of module (/${d.coursework})`, 'Grade', 'Status', 'Notes'];
-  return [head, ...sheet.students.map((r) => [r.id, r.name, r.group, r.ta, cairo(r.slot), r.location, r.phase1, r.phase2, r.demo, r.coursework, r.module, r.grade, r.status, r.notes.join(' · ')])]
+  return [head, ...sheet.students.map((r) => [r.id, r.name, r.group, r.ta, cairo(r.slot), r.location, r.phase1, r.phase2, r.demo, r.coursework, r.module, gradeText(r).replace('—', ''), r.status, r.notes.join(' · ')])]
     .map((row) => row.map(q).join(',')).join('\r\n') + '\r\n';
 }

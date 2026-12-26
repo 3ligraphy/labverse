@@ -36,7 +36,7 @@ const STEPS = [
       <ul>{FILES.map((f) => <li class="tr-file mono" data-at={f.at}>{f.name}</li>)}</ul>
     </div>
     <div class="tr-mid">
-      <pre class="stp-code" aria-label="One test">{LINES.map(([, at], i) => <span class="stp-ln" data-at={at} set:html={HL[i] || ' '} />)}</pre>
+      <pre class="stp-code" role="group" aria-label="One test">{LINES.map(([, at], i) => <span class="stp-ln" data-at={at} set:html={HL[i] || ' '} />)}</pre>
       <div class="tr-compare">
         <div class="tr-box stp-only" data-at="2-5:show"><small class="mono">received (your code gave)</small><code>{"{ ok: true, kind: "}<span class="tr-swap"><b class="tr-kind stp-only" data-at="2-3:show 5:show">'website'</b><b class="tr-kind tr-bad stp-only" data-at="4:show">'text'</b></span>{", … }"}</code></div>
         <div class="tr-box stp-only" data-at="3-5:show"><small class="mono">expected (the test says)</small><code>{"{ ok: true, kind: 'website', … }"}</code></div>
@@ -44,7 +44,7 @@ const STEPS = [
         <span class="tr-verdict tr-no stp-only" data-at="4:show">different → ✕ FAIL</span>
       </div>
     </div>
-    <div class="stp-console tr-out" aria-label="Output">
+    <div class="stp-console tr-out" role="group" aria-label="Output">
       <span>npm test</span>
       <span class="stp-only" data-at="1-5:show">Running 2 test files…</span>
       <span class="stp-only tr-g" data-at="3:show 5:show">✓ a website link is a website</span>
@@ -63,7 +63,7 @@ const STEPS = [
   .tr-file[data-now='found'] { border-color: var(--accent); color: var(--text); background: color-mix(in oklab, var(--accent) 14%, var(--bg-2)); }
   .tr-file[data-now='test'] { border-color: var(--accent); color: var(--text); font-weight: 700; }
   .tr-file[data-now='used'] { border-color: var(--ok); color: var(--text); }
-  .tr-file[data-now='skip'] { opacity: 0.4; text-decoration: line-through; }
+  .tr-file[data-now='skip'] { color: var(--text-3); border-style: dashed; text-decoration: line-through; }
   .tr-mid { display: grid; gap: 10px; min-width: 0; }
   .tr-compare { display: grid; gap: 8px; }
   .tr-box { display: grid; gap: 3px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg-2); }

@@ -45,12 +45,15 @@ const course = courseTitle(module);
         <button role="tab" aria-selected="true" data-cs-view="students">Students</button>
         <button role="tab" aria-selected="false" data-cs-view="groups">Groups</button>
       </div>
+      <button class="cs-btn" type="button" data-cs-gaps aria-pressed="false" hidden></button>
       <button class="cs-btn" type="button" data-cs-expand>Expand all</button>
+      <a class="cs-btn" data-cs-fill hidden href={`/admin/discussion?module=${encodeURIComponent(module)}#missing`}>Fill the missing marks</a>
     </div>
 
     <p class="cs-error" data-cs-error role="alert" hidden></p>
     <div class="cs-table-wrap"><table class="cs-table" data-cs-table></table></div>
     <p class="cs-foot" data-cs-foot></p>
+    <details class="cs-out" data-cs-out hidden><summary></summary><ul></ul></details>
     <p class="cs-toast" data-cs-toast role="status" hidden></p>
     <dialog class="cs-history" data-cs-history aria-labelledby="cs-h-title">
       <header><h2 id="cs-h-title">Change history</h2><button class="cs-btn" type="button" data-cs-history-close>Close</button></header>

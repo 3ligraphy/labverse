@@ -24,9 +24,9 @@ const VARIANTS = {
 <figure class="ac" data-ac data-reveal data-free aria-label="Live demo: Clerk vs BetterAuth sign-in">
   <div class="ac-head">
     <p class="ac-k mono">Live demo — sign-in flow</p>
-    <div class="ac-toggle" role="tablist" aria-label="Auth library">
-      <button type="button" class="ac-pill" data-ac-variant="clerk" aria-selected="true">Clerk</button>
-      <button type="button" class="ac-pill" data-ac-variant="betterauth" aria-selected="false">BetterAuth</button>
+    <div class="ac-toggle" role="group" aria-label="Auth library">
+      <button type="button" class="ac-pill" data-ac-variant="clerk" aria-pressed="true">Clerk</button>
+      <button type="button" class="ac-pill" data-ac-variant="betterauth" aria-pressed="false">BetterAuth</button>
     </div>
   </div>
 
@@ -78,7 +78,7 @@ const VARIANTS = {
         $('[data-ac-action]').textContent = v.action;
         $('[data-ac-update]').textContent = v.update;
         $('[data-ac-note]').textContent = v.note;
-        root.querySelectorAll<HTMLButtonElement>('[data-ac-variant]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.acVariant === current)));
+        root.querySelectorAll<HTMLButtonElement>('[data-ac-variant]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.acVariant === current)));
       };
 
       const play = () => {
@@ -135,7 +135,7 @@ const VARIANTS = {
   .ac-k { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); margin: 0 !important; }
   .ac-toggle { display: inline-flex; gap: 4px; padding: 3px; border-radius: var(--r-full); background: var(--bg-2); border: 1px solid var(--line); }
   .ac-pill { padding: 5px 12px; border-radius: var(--r-full); border: 0; background: transparent; font-size: 12.5px; font-weight: 600; color: var(--text-2); cursor: pointer; transition: background .2s var(--ease-out), color .2s; }
-  .ac-pill[aria-selected='true'] { background: var(--accent); color: var(--accent-ink); }
+  .ac-pill[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
 
   .ac-lane { position: relative; display: flex; gap: 10px; flex-wrap: wrap; }
   .ac-node { flex: 1; min-width: 130px; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--bg-2); transition: border-color .25s var(--ease-out), background .25s var(--ease-out); }

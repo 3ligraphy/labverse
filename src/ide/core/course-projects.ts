@@ -60,7 +60,7 @@ export default function CheckInScreen() {
             className="h-14 rounded-2xl border border-slate-200 bg-white px-4 text-base text-slate-900"
             value={studentId}
             onChangeText={setStudentId}
-            placeholder="236541"
+            placeholder="123456"
             placeholderTextColor="#94a3b8"
             keyboardType="number-pad"
           />

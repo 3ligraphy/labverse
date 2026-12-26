@@ -2,6 +2,7 @@
  * Sends progress events to the server (POST /api/lab/progress) for the instructor's /admin view.
  * If the network drops (campus Wi-Fi…), events wait in localStorage and are re-sent later.
  */
+import { idle } from '../../lib/lab/idle.ts';
 import { deviceId, getStudent, storage } from './store.ts';
 
 export type LabEvent = {
@@ -77,11 +78,12 @@ export function startTracker(lab: string) {
   window.addEventListener('online', () => void flushQueue());
   setInterval(() => void flushQueue(), 30_000);
   const seen = () => {
-    if (document.visibilityState === 'visible' && activeLab && getStudent()) track({ lab: activeLab, event: 'start' });
+    if (document.visibilityState === 'visible' && !idle.asleep && activeLab && getStudent()) track({ lab: activeLab, event: 'start' });
   };
   heartbeat = window.setInterval(seen, 300_000); // "still here" every 5 min (was 45 s); visibility changes still report at once
   document.addEventListener('visibilitychange', seen);
   window.addEventListener('lab:student', seen);
+  window.addEventListener('lab:wake', seen); // "Continue" after a pause (StillWorking.astro)
   seen();
   void flushQueue();
 }

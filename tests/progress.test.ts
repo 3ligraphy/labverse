@@ -16,7 +16,7 @@ import {
 } from '../src/lib/progress/core.ts';
 
 const DEVICE = 'dev-aaaaaaaaaaaaaaaaaaaa';
-const me = { name: 'Mariam Ahmed', studentId: '236541', deviceKey: DEVICE };
+const me = { name: 'Mariam Ahmed', studentId: '123456', deviceKey: DEVICE };
 
 const LAB: LabStructure = {
   lab: 'lab-02',
@@ -45,7 +45,7 @@ test('identity: only the name and the id are checked (the device never blocks)',
   const r = validateIdentity({ name: 'M1', studentId: '!!', deviceKey: 'x' });
   assert.equal(r.ok, false);
   if (!r.ok) assert.deepEqual(Object.keys(r.errors).sort(), ['name', 'studentId']);
-  const odd = validateIdentity({ name: 'Mariam Ahmed', studentId: '236541', deviceKey: 'x' });
+  const odd = validateIdentity({ name: 'Mariam Ahmed', studentId: '123456', deviceKey: 'x' });
   assert.ok(odd.ok && odd.value.deviceKey === 'unknown-device-0000');
   assert.equal(validateIdentity(null).ok, false);
 });
@@ -160,11 +160,11 @@ const ident = (key: string, device = DEVICE, name = 'Mariam Ahmed') => ({ name, 
 
 test('store: any device, and the name typed last is kept (no locks)', async () => {
   const s = new MemoryStore();
-  assert.equal(await s.touchStudent(ident('236541')), 'ok');
-  assert.equal(await s.touchStudent(ident('236541', DEVICE, 'Mariam A. Ahmed')), 'ok', 'a different spelling is accepted');
-  assert.equal((await s.studentData('lab-02', '236541')).student?.name, 'Mariam A. Ahmed');
-  assert.equal(await s.touchStudent(ident('236541', 'dev-bbbbbbbbbbbbbbbbbbbb')), 'ok', 'same student from another device');
-  assert.equal(await s.touchStudent(ident('236541')), 'ok', 'and back to the first device');
+  assert.equal(await s.touchStudent(ident('123456')), 'ok');
+  assert.equal(await s.touchStudent(ident('123456', DEVICE, 'Mariam A. Ahmed')), 'ok', 'a different spelling is accepted');
+  assert.equal((await s.studentData('lab-02', '123456')).student?.name, 'Mariam A. Ahmed');
+  assert.equal(await s.touchStudent(ident('123456', 'dev-bbbbbbbbbbbbbbbbbbbb')), 'ok', 'same student from another device');
+  assert.equal(await s.touchStudent(ident('123456')), 'ok', 'and back to the first device');
   assert.equal(await s.touchStudent(ident('999999')), 'ok', 'a shared PC can be used by another student');
 });
 

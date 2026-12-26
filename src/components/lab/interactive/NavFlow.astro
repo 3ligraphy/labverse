@@ -31,7 +31,7 @@ const STEPS = [
 ---
 <figure class="nf" data-nf data-reveal data-free>
   <div class="nf-grid">
-    <pre class="nf-code" aria-label="Navigation code">{CODE.map((l) => <span class="nf-l" data-s={l.s}>{l.t || ' '}</span>)}</pre>
+    <pre class="nf-code" role="group" aria-label="Navigation code">{CODE.map((l) => <span class="nf-l" data-s={l.s}>{l.t || ' '}</span>)}</pre>
 
     <div class="nf-stage">
       <div class="nf-phone" data-nf-phone>
@@ -121,7 +121,7 @@ const STEPS = [
   .nf-screen :global([data-nf-tap]) { position: relative; }
   .nf-screen :global(.nf-big) { margin-top: 30px; text-align: center; font-size: 18px; animation: nf-in .3s var(--ease-out); }
   .nf-screen :global(small) { text-align: center; font: 10.5px var(--font-mono); color: #059669; }
-  .nf-screen :global(.nf-load) { margin: auto; color: #94a3b8; font-size: 12px; }
+  .nf-screen :global(.nf-load) { margin: auto; color: #64748b; font-size: 12px; }
   .nf-param { position: absolute; left: 50%; bottom: 14px; translate: -50% 0; padding: 4px 8px; border-radius: 8px; background: #059669; color: #fff; font-size: 10.5px; white-space: nowrap; opacity: 0; }
   .nf[data-step='5'] .nf-param { animation: nf-fly 1.1s var(--ease-out) forwards; }
   .nf-info { display: grid; gap: 6px; min-width: 180px; flex: 1; }
@@ -136,10 +136,11 @@ const STEPS = [
   .nf-explain b { font-family: var(--font-mono); font-size: 14px; color: var(--accent-text); }
   .nf-explain p { margin: 0 !important; font-size: 14.5px; color: var(--text-2); }
   .nf-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-  .nf-dots { list-style: none; margin: 0 !important; padding: 0; display: flex; gap: 6px; }
+  .nf-dots { list-style: none; margin: 0 !important; padding: 0; display: flex; }
   .nf-dots li { margin: 0 !important; }
-  .nf-dots button { width: 10px; height: 10px; padding: 0; border-radius: 50%; border: 0; background: var(--line-2); cursor: pointer; }
-  .nf-dots button[aria-current='true'] { background: var(--accent-text); transform: scale(1.25); }
+  .nf-dots button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; } /* a finger-size button around a small dot */
+  .nf-dots button::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--line-2); }
+  .nf-dots button[aria-current='true']::before { background: var(--accent-text); transform: scale(1.25); }
   @media (max-width: 520px) { .nf-dots { display: none; } }
   @keyframes nf-fly { 0% { opacity: 0; transform: translateY(-150px) scale(.9); } 25% { opacity: 1; } 100% { opacity: 1; transform: translateY(0); } }
   @keyframes nf-in { from { opacity: 0; transform: translateX(16px); } }

@@ -76,7 +76,7 @@ export function createEditor(opts: {
     theme,
     EditorState.readOnly.of(readOnly),
     EditorView.editable.of(!readOnly),
-    EditorView.contentAttributes.of({ 'aria-label': 'Code editor', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' }),
+    EditorView.contentAttributes.of({ tabindex: '0', 'aria-label': 'Code editor. Press Escape, then Tab, to leave it.', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' }),
     EditorView.updateListener.of((u) => {
       if (u.docChanged) opts.onChange();
     }),

@@ -55,7 +55,7 @@ test('the compiled outline drives the existing progress tracker', () => {
   const c = compileLab(lab, 'kotlin--lab-01');
   const s = labStructure('kotlin--lab-01', 'Intro to Kotlin', c.outline, (id) => (c.exercises[id] ? { title: c.exercises[id].title, checks: c.exercises[id].checks.length } : null));
   assert.deepEqual(s.tasks, [{ n: '1.1', title: 'Install the JDK' }, { n: '1.2', title: 'Counter' }]);
-  assert.deepEqual(s.exercises, [{ id: 'kotlin--lab-01--e1', task: '1.2', title: 'Counter', checks: 1 }]);
+  assert.deepEqual(s.exercises, [{ id: 'kotlin--lab-01--e1', task: '1.2', part: '1', title: 'Counter', checks: 1 }]);
   assert.equal(s.hasSubmission, true);
 });
 

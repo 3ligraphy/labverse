@@ -1,4 +1,7 @@
 ---
+import Crumbs from '@/components/Crumbs.astro';
+import { course } from '@/site.config';
+/** The header of every Mobile Development page. `crumbs`: where the page is inside the course. */
 interface Props {
   eyebrow: string;
   title: string;
@@ -11,15 +14,7 @@ const { eyebrow, title, lead, crumbs = [] } = Astro.props;
   <div class="grid-bg" aria-hidden="true"></div>
   <div class="container">
     {crumbs.length > 0 && (
-      <nav class="crumbs" aria-label="Breadcrumb">
-        <a href="/">~</a>
-        {crumbs.map((c) => (
-          <>
-            <span aria-hidden="true">/</span>
-            {c.href ? <a href={c.href}>{c.label}</a> : <span aria-current="page">{c.label}</span>}
-          </>
-        ))}
-      </nav>
+      <Crumbs items={[{ label: course.name, href: '/mobile-development' }, ...crumbs]} />
     )}
     <p class="eyebrow" data-reveal>{eyebrow}</p>
     <h1 class="h-1 ph-title" data-reveal style="--d:60ms" set:html={title} />

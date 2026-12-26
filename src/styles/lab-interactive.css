@@ -8,8 +8,8 @@
   --cm-attr: #d2a8ff; --cm-fn: #d2a8ff; --cm-type: #ffa657; --cm-prop: #79c0ff; --cm-punc: #a9b1bc; --cm-var: #e6edf3;
 }
 :root[data-theme='light'] {
-  --cm-kw: #cf222e; --cm-str: #0a3069; --cm-com: #6e7781; --cm-num: #0550ae; --cm-tag: #116329;
-  --cm-attr: #8250df; --cm-fn: #8250df; --cm-type: #953800; --cm-prop: #0550ae; --cm-punc: #57606a; --cm-var: #1f2328;
+  --cm-kw: #b5202b; --cm-str: #0a3069; --cm-com: #4f5862; --cm-num: #0550ae; --cm-tag: #116329;
+  --cm-attr: #6a39c9; --cm-fn: #6a39c9; --cm-type: #953800; --cm-prop: #0550ae; --cm-punc: #4f5862; --cm-var: #1f2328;
 }
 /* coloured code built on the server (src/lab/ui/highlight-static.ts): the editor's colours */
 .tk-kw { color: var(--cm-kw); } .tk-str { color: var(--cm-str); } .tk-com { color: var(--cm-com); font-style: italic; }
@@ -31,10 +31,10 @@
 .ls p { margin: 0 !important; color: var(--text-2); }
 .ls form { display: grid; gap: 10px; }
 .ls form[hidden] { display: none; }
-@media (min-width: 720px) { .ls form { grid-template-columns: 1.4fr 1fr 0.7fr auto; align-items: end; } }
+@media (min-width: 720px) { .ls form { grid-template-columns: 1.4fr 1fr auto; align-items: end; } }
 .ls .ls-session { grid-column: 1 / -1; }
 /* outside a session the content stays fully readable; only the blocked controls look unavailable */
-[data-lab][data-session-access='readonly'] :is([data-exercise] button, [data-playground] button, [data-repo-submit] :is(input, button), [data-checkin] button, .task-done),
+[data-lab][data-session-access='readonly'] :is([data-exercise] button:not(.copy-btn), [data-playground] button:not(.copy-btn), [data-repo-submit] :is(input, button), [data-checkin] button, .task-done),
 [data-lab]:is([data-session-access='practice'], [data-session-access='staff']) :is([data-repo-submit] :is(input, button), [data-checkin] button) { opacity: 0.55; cursor: not-allowed !important; }
 [data-lab][data-session-access='readonly'] .cm-editor { cursor: not-allowed; }
 .lab-gate-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 10px 0 0; padding: 12px 14px; border-radius: var(--r-md); border: 1px solid color-mix(in oklab, var(--warn) 45%, var(--line)); background: color-mix(in oklab, var(--warn) 9%, var(--surface)); font-size: var(--fs-sm); color: var(--text); }
@@ -58,8 +58,14 @@
 /* the course database is down (src/lab/ui/start.ts): practice only, so the card is amber and says what still works */
 .ls.is-offline { border-color: color-mix(in oklab, var(--warn) 55%, var(--line)); background: color-mix(in oklab, var(--warn) 9%, var(--surface)); box-shadow: none; }
 .ls.is-offline [data-ls-status] { max-width: 68ch; color: var(--text); font-size: var(--fs-base); line-height: 1.55; }
+/* A lab can hold 20,000 elements, most of them coloured words in code. Code far from the screen is not laid out until the
+   student comes near; the sizes are a first guess, the browser remembers the real one. Only for boxes without animations:
+   Chrome keeps retrying an animation inside a box it skips, 60 times a second. */
+.lab-prose :is(.code-frame, .cw) { content-visibility: auto; contain-intrinsic-size: auto 340px; }
+.lab-prose .ct { content-visibility: auto; contain-intrinsic-size: auto 680px; }
+@media print { .lab-prose :is(.code-frame, .cw, .ct) { content-visibility: visible; } }
 /* ---------- sticky lab progress ---------- */
-.lp { position: fixed; z-index: 40; left: 0; right: 0; top: var(--nav-h); transform: translateY(-110%); opacity: 0; pointer-events: none; transition: transform var(--t-med) var(--ease-out), opacity var(--t-med); background: var(--glass); backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4); border-bottom: 1px solid var(--line); }
+.lp { position: fixed; z-index: 40; left: 0; right: 0; top: var(--nav-h); transform: translateY(-110%); opacity: 0; pointer-events: none; transition: transform var(--t-med) var(--ease-out), opacity var(--t-med); background: var(--bar); border-bottom: 1px solid var(--line); }
 .lp.is-on { transform: none; opacity: 1; pointer-events: auto; }
 .lp-in { display: flex; align-items: center; gap: 14px; min-height: 48px; padding-block: 6px; flex-wrap: wrap; }
 .lp-where { font-size: 12px; letter-spacing: 0.08em; color: var(--accent-text); text-transform: uppercase; white-space: nowrap; }
@@ -198,7 +204,7 @@ a.lp-ex[href]:hover, a.lp-ex[href]:focus-visible { color: var(--text); text-deco
 @media (max-width: 979px) {
   .wb-switch { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); justify-self: start; }
   .wb-switch button { padding: 6px 14px; border-radius: 9px; font-size: 13px; font-weight: 600; color: var(--text-3); }
-  .wb-switch button[aria-selected='true'] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+  .wb-switch button[aria-pressed='true'] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
   .wb[data-view='code'] .wb-run { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
   .wb[data-view='preview'] .wb-code { display: none; }
   .wb { position: relative; }
@@ -265,7 +271,7 @@ a.lp-ex[href]:hover, a.lp-ex[href]:focus-visible { color: var(--text); text-deco
 .ms { position: relative; display: grid; gap: 10px; padding: 34px 12px 10px; border-radius: 31px; background: #f8fafc; color: #0f172a; font-size: 13px; outline-offset: -3px; }
 .ms [data-zone] { position: relative; border-radius: 12px; }
 .ms-header { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.08); font-size: 15px; }
-.ms-search { padding: 10px 12px; background: #fff; border: 1px solid #e2e8f0; color: #94a3b8; }
+.ms-search { padding: 10px 12px; background: #fff; border: 1px solid #e2e8f0; color: #64748b; }
 .ms-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ms-card { display: grid; gap: 3px; padding: 10px; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.08); }
 .ms-img { height: 64px; border-radius: 9px; display: grid; place-items: center; font-size: 30px; background: #eef2ff; margin-bottom: 4px; }
@@ -354,6 +360,7 @@ a.lp-ex[href]:hover, a.lp-ex[href]:focus-visible { color: var(--text); text-deco
 .dp-tn { margin: 0 0 4px !important; display: flex; gap: 8px; align-items: baseline; font-size: 12.5px; color: var(--text-2); }
 .dp-tn b { color: var(--text); }
 .dp-scroll { overflow-x: auto; }
+.dp .dp-scroll > table { display: table; max-width: none; overflow: visible; contain: none; } /* the box around it scrolls, also on phones */
 .dp-table td { white-space: nowrap; }
 .dp-null, .dp-none { color: var(--text-2); font-style: italic; }
 .dp-files, .dp-log { list-style: none; margin: 0 !important; padding: 0 !important; display: grid; gap: 4px; font-size: 12.5px; }

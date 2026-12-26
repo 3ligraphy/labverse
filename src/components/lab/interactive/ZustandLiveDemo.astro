@@ -7,6 +7,7 @@
  */
 import { Code } from 'astro:components';
 import Device from '@/components/Device.astro';
+import { codeThemes } from '@/plugins/code-theme.mjs';
 
 const CODE = `// this is the exact create((set) => ({...})) shape
 // your real store.ts will use — try the buttons →
@@ -28,7 +29,7 @@ const PRODUCTS = [
   { id: 1, name: 'Sneakers', price: 59 },
   { id: 2, name: 'Mug', price: 12 },
 ];
-const themes = { light: 'github-light', dark: 'github-dark-default' } as const;
+const themes = codeThemes;
 ---
 <section class="zd" data-zd data-reveal aria-label="Live demo: Zustand cart">
   <header class="zd-head">
@@ -161,7 +162,7 @@ const themes = { light: 'github-light', dark: 'github-dark-default' } as const;
   .zd-shop { display: flex; flex-direction: column; gap: 6px; }
   .zd-buy { padding: 8px 10px; border-radius: 10px; border: 1px solid #e2e8f0; background: #f8fafc; color: #0f172a; font-size: 12.5px; font-weight: 600; text-align: left; }
   .zd-cart { flex: 1; min-height: 56px; display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 10px; border: 1px dashed #cbd5e1; }
-  .zd-empty { margin: auto !important; text-align: center; color: #94a3b8; font-size: 12px; }
+  .zd-empty { margin: auto !important; text-align: center; color: #64748b; font-size: 12px; }
   .zd-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; border-radius: 8px; background: #f1f5f9; font-size: 12px; color: #0f172a; }
   .zd-row button { color: #dc2626; font-weight: 700; border: 0; background: none; padding: 2px 4px; }
   .zd-foot { display: flex; align-items: center; justify-content: space-between; padding-top: 4px; border-top: 1px solid #e2e8f0; }

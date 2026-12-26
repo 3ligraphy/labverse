@@ -74,7 +74,7 @@ const pickable = (await hubData()).cards.filter((c) => a.can('module.build', c.s
   .bn-card.live { border-color: color-mix(in oklab, var(--mc) 60%, var(--line-2)); box-shadow: inset 4px 0 var(--mc); }
   .bn-card h3 { font-size: 1.05rem; } .bn-card p { color: var(--text-2); font-size: 13.5px; }
   .bn-state { align-self: start; padding: 3px 8px; border-radius: 999px; color: var(--text-3); background: var(--surface-2); font: 600 12px var(--font-mono); text-transform: uppercase; }
-  .bn-card.live .bn-state { color: #0b0d10; background: var(--mc); }
+  .bn-card.live .bn-state { color: #0b0d10; color: oklch(from var(--mc) clamp(0, (.6 - l) * 1000, 1) 0 0); background: var(--mc); }
   .bn-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
   .bn-delete { color: var(--danger); }
   @media (max-width: 650px) { .bn-cta { grid-template-columns: 1fr; } }

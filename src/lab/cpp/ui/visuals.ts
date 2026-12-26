@@ -65,10 +65,10 @@ function logicVisual(host: HTMLElement) {
 function streamsVisual(host: HTMLElement) {
   const stage = h('div', { class: 'cx-st' });
   const typed = h('input', { class: 'input mono cx-st-in', value: '3 5', 'aria-label': 'What the user types' }) as HTMLInputElement;
-  const buf = h('div', { class: 'cx-st-buf mono', 'aria-label': 'Keyboard buffer' });
+  const buf = h('div', { class: 'cx-st-buf mono', role: 'group', 'aria-label': 'Keyboard buffer' });
   const box1 = h('div', { class: 'cx-box', 'data-type': 'int' }, h('span', { class: 'cx-box-type mono' }, 'int'), h('span', { class: 'cx-box-name mono' }, 'num1'), h('span', { class: 'cx-val' }, '?'));
   const box2 = h('div', { class: 'cx-box', 'data-type': 'int' }, h('span', { class: 'cx-box-type mono' }, 'int'), h('span', { class: 'cx-box-name mono' }, 'num2'), h('span', { class: 'cx-val' }, '?'));
-  const screen = h('pre', { class: 'cx-st-screen mono', 'aria-label': 'Screen' });
+  const screen = h('pre', { class: 'cx-st-screen mono', role: 'group', 'aria-label': 'Screen' });
   const say = h('p', { class: 'cx-vis-say' });
   const drawBuf = (used = 0) => buf.replaceChildren(...[...`${typed.value}\n`].map((c, i) => h('span', { class: `cx-kb${i < used ? ' is-used' : ''}` }, kb(c))));
   drawBuf();

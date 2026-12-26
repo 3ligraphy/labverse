@@ -1,0 +1,49 @@
+---
+/**
+ * "Are you still working?": shown in the middle of a lab after 30 minutes without a click, a key or a scroll. Until
+ * "Continue" the lab is paused: no time is counted and the teaching team's live view gets no "still here" signal.
+ */
+---
+<dialog class="stw" data-still aria-labelledby="stw-t" aria-describedby="stw-d">
+  <form method="dialog">
+    <h2 id="stw-t">Are you still working?</h2>
+    <p id="stw-d">Nothing has happened here for 30 minutes, so your lab time is paused. Your work is saved.</p>
+    <button class="btn btn-primary btn-lg" autofocus>Continue</button>
+  </form>
+</dialog>
+<style>
+  .stw { width: min(440px, calc(100vw - 32px)); padding: 32px; border-radius: 20px; border: 1px solid var(--line-2); background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg); }
+  .stw::backdrop { background: rgb(6 8 11 / 0.72); }
+  .stw form { display: grid; gap: 14px; }
+  .stw h2 { font-size: var(--fs-lg); letter-spacing: -0.02em; }
+  .stw p { color: var(--text-2); }
+  .stw .btn { margin-top: 8px; justify-content: center; }
+</style>
+<script>
+  import { onPageLoad } from '@/scripts/page-load';
+  import { idle } from '@/lib/lab/idle';
+  const dialog = () => document.querySelector<HTMLDialogElement>('[data-still]');
+  const pause = () => {
+    const box = dialog();
+    if (!box) return; // not a lab page
+    window.dispatchEvent(new Event('lab:sleep'));
+    if (!box.open) box.showModal();
+  };
+  let listening = false;
+  onPageLoad(() => {
+    const box = dialog();
+    if (!box) return;
+    idle.wake(); // a lab that just opened
+    // the button and the Esc key both close it
+    box.addEventListener('close', () => {
+      idle.wake();
+      window.dispatchEvent(new Event('lab:wake'));
+    });
+    if (listening) return;
+    listening = true;
+    for (const ev of ['scroll', 'keydown', 'pointerdown', 'pointermove', 'wheel', 'touchstart']) window.addEventListener(ev, () => { if (idle.touch()) pause(); }, { passive: true });
+    const look = () => { if (document.visibilityState === 'visible' && idle.check()) pause(); };
+    window.setInterval(look, 30_000);
+    document.addEventListener('visibilitychange', look);
+  });
+</script>

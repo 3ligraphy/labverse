@@ -1,16 +1,16 @@
 ---
 /** Props flow from parent to child: same child component, different data → different cards. */
 const people = [
-  { name: 'Mariam', role: 'Student', c: '#7cb1ff' },
-  { name: 'Ali', role: 'Teaching assistant', c: '#ff8ad8' },
-  { name: 'Youssef', role: 'Instructor', c: '#c8ff4d' },
+  { name: 'Mariam', role: 'Student', c: '#7cb1ff', ink: '#1d4ed8' },
+  { name: 'Ali', role: 'Teaching assistant', c: '#ff8ad8', ink: '#a21caf' },
+  { name: 'Youssef', role: 'Instructor', c: '#c8ff4d', ink: '#4f7410' },
 ];
 ---
 <figure class="pf" data-reveal>
   <div class="pf-col">
     <p class="pf-k mono">PARENT · App</p>
     {people.map((p, i) => (
-      <code class="pf-call" style={`--i:${i};--c:${p.c}`}>&lt;ProfileCard name="<b>{p.name}</b>" role="<b>{p.role}</b>" /&gt;</code>
+      <code class="pf-call" style={`--i:${i};--c:${p.c};--ink:${p.ink}`}>&lt;ProfileCard name="<b>{p.name}</b>" role="<b>{p.role}</b>" /&gt;</code>
     ))}
   </div>
   <div class="pf-arrow" aria-hidden="true">
@@ -38,7 +38,7 @@ const people = [
   .pf-call, .pf-fn { display: block; padding: 8px 10px; border-radius: 10px; background: var(--code-bg); border: 1px solid var(--line); font-size: 12px; white-space: normal; overflow-wrap: anywhere; color: var(--text-2); }
   .pf-call { border-color: color-mix(in oklab, var(--c) 55%, var(--line)); opacity: 0; transform: translateX(-8px); }
   .pf-call b { color: var(--c); font-weight: 700; }
-  :global(:root[data-theme='light']) .pf-call b { filter: brightness(0.55); }
+  :global(:root[data-theme='light']) .pf-call b { color: var(--ink); }
   .pf-fn b { color: var(--accent-text); }
   .pf-arrow { position: relative; display: grid; justify-items: center; gap: 2px; color: var(--accent-text); }
   .pf-arrow span { font-size: 12px; letter-spacing: 0.1em; }
@@ -47,7 +47,7 @@ const people = [
   .pf.in .pf-arrow i { animation: pf-dot 2.4s linear infinite; }
   .pf.in .pf-arrow i:nth-of-type(2) { animation-delay: 0.8s; }
   .pf.in .pf-arrow i:nth-of-type(3) { animation-delay: 1.6s; }
-  @keyframes pf-dot { 0% { left: 0; opacity: 0; } 10% { opacity: 1; } 85% { opacity: 1; } 100% { left: 110px; opacity: 0; } }
+  @keyframes pf-dot { 0% { opacity: 0; } 10% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateX(110px); opacity: 0; } }
   @media (max-width: 859px) { .pf-arrow svg { transform: rotate(90deg); margin: 22px 0; } .pf-arrow i { display: none; } }
   .pf-cards { display: grid; gap: 6px; }
   .pf-card { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--bg-2); opacity: 0; transform: translateX(8px); }

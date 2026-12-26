@@ -99,8 +99,8 @@ const boxTitle = consoleTitle ?? (hasTerminal ? 'Output' : 'Console');
 
   <div class="ct-body">
     <div class="ct-codewrap">
-      <pre class="ct-code" tabindex="0" aria-label={`Code of ${file}`} data-ct-code>{html.map((l, i) => (
-        <span class:list={['ct-l', { add: added.includes(i + 1) }]} data-ct-line={i + 1}><i aria-hidden="true">{i + 1}</i><b class="ct-mark" aria-hidden="true">{added.includes(i + 1) ? '+' : ' '}</b><span set:html={l || ' '} />{'\n'}</span>
+      <pre class="ct-code" tabindex="0" role="group" aria-label={`Code of ${file}`} data-ct-code>{html.map((l, i) => (
+        <span class:list={['ct-l', { add: added.includes(i + 1), on: data[0]?.lines.includes(i + 1) }]} data-ct-line={i + 1}><i aria-hidden="true">{i + 1}</i><b class="ct-mark" aria-hidden="true">{added.includes(i + 1) ? '+' : ' '}</b><span set:html={l || ' '} />{'\n'}</span>
       ))}</pre>
     </div>
 
@@ -110,7 +110,7 @@ const boxTitle = consoleTitle ?? (hasTerminal ? 'Output' : 'Console');
         <div class="ct-device">
           {shots.map((s, i) => <img src={s.src} alt={s.alt} width="600" height="1242" loading="lazy" decoding="async" class:list={{ on: i === data[0].shot }} data-ct-shot={i} />)}
         </div>
-        <div class="ct-console" aria-label={boxTitle} data-ct-console data-title={boxTitle}>
+        <div class="ct-console" role="group" aria-label={boxTitle} data-ct-console data-title={boxTitle}>
           <span class="ct-console-k">{boxTitle}</span>
           {data[0].console.map((l) => <span class:list={[tone(l) && `t-${tone(l)}`]}>{l}</span>)}
         </div>
@@ -118,7 +118,7 @@ const boxTitle = consoleTitle ?? (hasTerminal ? 'Output' : 'Console');
     )}
     {hasTerminal && (
       <div class="ct-termside">
-        <div class="ct-console ct-term" aria-label={boxTitle} data-ct-console data-title={boxTitle}>
+        <div class="ct-console ct-term" role="group" aria-label={boxTitle} data-ct-console data-title={boxTitle}>
           <span class="ct-console-k">{boxTitle}</span>
           {data[0].console.map((l) => <span class:list={[tone(l) && `t-${tone(l)}`]}>{l}</span>)}
         </div>
@@ -153,6 +153,8 @@ const boxTitle = consoleTitle ?? (hasTerminal ? 'Output' : 'Console');
 </figure>
 
 <script>
+  import { whenNear } from '@/scripts/near';
+
   type Step = { lines: number[]; shot: number; console: string[] };
   // the same colours as on the server (see `tone` above)
   const tone = (line: string) =>
@@ -204,7 +206,8 @@ const boxTitle = consoleTitle ?? (hasTerminal ? 'Output' : 'Console');
         all.setAttribute('aria-expanded', String(!list.hidden));
         all.textContent = list.hidden ? 'Show every step' : 'Hide the list';
       });
-      show(0);
+      // the server drew the first step already; only its lines may still need scrolling into the box
+      whenNear([root], () => { if (at === 0) show(0); });
     });
   wire();
   document.addEventListener('astro:page-load', wire);
@@ -233,9 +236,10 @@ const boxTitle = consoleTitle ?? (hasTerminal ? 'Output' : 'Console');
   .ct-l i { display: inline-block; width: 3em; padding-right: 0.6em; text-align: right; font-style: normal; color: var(--text-3); user-select: none; }
   .ct-mark { display: inline-block; width: 1.4em; font-weight: 700; color: var(--ok); user-select: none; }
   .ct-l.add { background: color-mix(in oklab, var(--ok) 7%, transparent); }
-  .ct-code:has(.ct-l.on) .ct-l:not(.on) { opacity: 0.6; }
+  .ct-code:has(.ct-l.on) .ct-l:not(.on) > span { opacity: 0.85; } /* quieter than the lines of this step, still readable */
   .ct-l.on { opacity: 1; border-left-color: var(--accent); background: color-mix(in oklab, var(--accent) 16%, transparent); }
   .ct-l.on i { color: var(--accent-text); font-weight: 700; }
+  .ct-l:is(.on, .add) :global(.tk-com) { color: var(--text-2); } /* the grey of comments is too weak on a tinted line */
 
   .ct-phone { display: grid; gap: 8px; align-content: start; justify-items: center; padding: 14px 14px 16px; border-left: 1px solid var(--line); background: color-mix(in oklab, var(--bg-2) 70%, var(--surface)); }
   @media (max-width: 899px) { .ct-phone { border-left: 0; border-top: 1px solid var(--line); } }
@@ -244,7 +248,7 @@ const boxTitle = consoleTitle ?? (hasTerminal ? 'Output' : 'Console');
   .ct-device img { grid-area: 1 / 1; width: 100%; height: auto; opacity: 0; transform: scale(0.98); transition: opacity 0.35s var(--ease-out), transform 0.35s var(--ease-out); }
   .ct-device img.on { opacity: 1; transform: none; }
   .ct-console { width: 100%; display: grid; gap: 2px; min-height: 64px; padding: 8px 10px; border-radius: 10px; background: #0b0f17; color: #cbd5e1; font: 11.5px/1.5 var(--font-mono); overflow-wrap: anywhere; }
-  .ct-console :global(.ct-console-k) { color: #64748b; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .ct-console :global(.ct-console-k) { color: #94a3b8; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; }
   .ct-console :global(.t-ok) { color: #4ade80; }
   .ct-console :global(.t-bad) { color: #f87171; }
   .ct-console :global(.t-warn) { color: #fbbf24; }
@@ -273,9 +277,10 @@ const boxTitle = consoleTitle ?? (hasTerminal ? 'Output' : 'Console');
   .ct-text :global(code), .ct-h :global(code), .ct-onphone :global(code), .ct-list :global(code) { font-size: 0.88em; }
 
   .ct-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 12px clamp(16px, 2.6vw, 26px) 16px; }
-  .ct-dots { display: flex; gap: 6px; flex: 1; justify-content: center; min-width: 80px; }
-  .ct-dot { width: 9px; height: 9px; padding: 0; border: 0; border-radius: 50%; background: var(--line-2); cursor: pointer; transition: transform 0.2s, background 0.2s; }
-  .ct-dot[aria-current='step'] { background: var(--accent); transform: scale(1.25); }
+  .ct-dots { display: flex; flex-wrap: wrap; gap: 0; flex: 1; justify-content: center; min-width: 80px; }
+  .ct-dot { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; } /* a finger-size button around a small dot */
+  .ct-dot::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--line-2); transition: transform 0.2s, background 0.2s; }
+  .ct-dot[aria-current='step']::before { background: var(--accent); transform: scale(1.25); }
   .ct-dot:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
   .ct-all { border: 0; background: none; padding: 4px 2px; color: var(--accent-text); font: 600 13px var(--font-body); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
   @media (max-width: 560px) { .ct-dots { order: 3; flex-basis: 100%; } }
@@ -284,5 +289,5 @@ const boxTitle = consoleTitle ?? (hasTerminal ? 'Output' : 'Console');
   .ct-list .mono { font-size: 12px; color: var(--text-2); }
   .ct-list :global(p) { margin: 0 !important; font-size: 14.5px; line-height: 1.6; }
   .ct-list :global(ul) { margin: 0 !important; padding-left: 1.2em !important; }
-  @media (prefers-reduced-motion: reduce) { .ct-l, .ct-device img, .ct-dot { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .ct-l, .ct-device img, .ct-dot::before { transition: none; } }
 </style>

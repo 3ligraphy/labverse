@@ -67,7 +67,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
       </form>
     ) : (
       <>
-      <div class="adm-tabs" role="tablist" aria-label="Admin sections">
+      <div class="adm-tabs" role="group" aria-label="Choose the lab">
         <button role="tab" type="button" aria-selected="true" data-tab="att" hidden>Attendance</button>
         <label class="tab-filter" hidden><span>Faculty</span><select class="input" data-admin-faculty aria-label="Select faculty"></select></label>
         <label class="tab-filter" hidden><span>Module</span><select class="input" data-admin-module aria-label="Select module"></select></label>
@@ -108,15 +108,14 @@ import AdminShell from '@/components/admin/AdminShell.astro';
         <header class="board-head">
           <div>
             <p class="adm-k mono"><span data-att-lab>Selected lab</span> · attendance</p>
-            <h1 class="board-count"><b data-att-count>–</b> <span data-att-summary>students identified</span></h1>
+            <h1 class="board-count"><b data-att-count>–</b> <span data-att-summary>checked in</span></h1>
           </div>
             <div class="board-actions">
               <span class="live mono" data-att-live>loading…</span>
               <a class="btn btn-ghost btn-sm" data-session-insights href="/admin/progress">Session insights →</a>
           </div>
         </header>
-        <p class="muted small">Everyone who started this lab, and who checked in. Labs are always open, so this list adds up every session of the lab.</p>
-        <p class="muted small">Use Mark present to record attendance for a student yourself, for example when they were in the lab but did not check in.</p>
+        <p class="muted small">Everyone who started this lab, in all its sessions. Press Mark present for a student who was in the lab but did not check in.</p>
         <form class="session-create" data-add-attendance>
           <label><span>Student name</span><input class="input" name="name" required minlength="2" maxlength="60" autocomplete="off" placeholder="Full name" /></label>
           <label><span>Student ID</span><input class="input" name="studentId" required minlength="3" maxlength="20" pattern="[0-9]{5,9}" inputmode="numeric" autocomplete="off" placeholder="Student ID (digits)" /></label>
@@ -124,7 +123,15 @@ import AdminShell from '@/components/admin/AdminShell.astro';
         </form>
         <p class="muted small" data-add-attendance-context>Select a session to add attendance. Students do not need to have joined online.</p>
         <p class="session-message small" data-att-message role="status" aria-live="polite"></p>
-        <div class="table-wrap board-table">
+        <div class="att-tools">
+          <div class="att-filter" role="group" aria-label="Show students">
+            <button type="button" class="chip" data-att-filter="all" aria-pressed="true">Everyone <b data-att-n="all">0</b></button>
+            <button type="button" class="chip" data-att-filter="missing" aria-pressed="false">Not checked in <b data-att-n="missing">0</b></button>
+            <button type="button" class="chip" data-att-filter="present" aria-pressed="false">Checked in <b data-att-n="present">0</b></button>
+          </div>
+          <input class="input att-q" type="search" placeholder="Search name or ID" aria-label="Search students" data-att-q />
+        </div>
+        <div class="table-wrap board-table" data-att-table>
           <table class="table">
             <thead><tr><th scope="col">Name</th><th scope="col">Student ID</th><th scope="col">Group</th><th scope="col">Started</th><th scope="col">Last seen</th><th scope="col">Progress</th><th scope="col">Attendance</th></tr></thead>
             <tbody data-att-rows></tbody>
@@ -183,25 +190,29 @@ import AdminShell from '@/components/admin/AdminShell.astro';
   .live { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-2); font-size: 12px; color: var(--text-3); }
   .live::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
   .live.on { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 45%, transparent); }
-  .live.on::before { background: var(--ok); animation: pulse-ring 2s infinite; }
+  .live.on { position: relative; }
+  .live.on::before { background: var(--ok); }
+  .live.on::after { content: ''; position: absolute; left: 12px; top: calc(50% - 4px); width: 8px; height: 8px; border-radius: 50%; background: color-mix(in oklab, var(--ok) 55%, transparent); animation: pulse-ring 2s infinite; }
+  .att-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+  .att-filter { display: flex; flex-wrap: wrap; gap: 6px; }
+  .att-filter .chip { display: inline-flex; align-items: center; gap: 6px; }
+  .att-filter .chip b { font-variant-numeric: tabular-nums; }
+  .att-q { flex: 0 1 260px; height: 40px; padding: 0 12px; border-radius: 10px; font-size: 16px; }
+  .board-table[data-no-groups] :global(:is(th, td):nth-child(3)) { display: none; }
   .board-table .table { min-width: 0; }
-  /* phones: one card per student, each value with its column name */
+  /* phones: one short row per student: name, then ID and progress under it, attendance on the right */
   @media (max-width: 719px) {
-    .board-table { border: 0; overflow: visible; contain: none; }
-    .board-table .table, .board-table :global(tbody), .board-table :global(tr), .board-table :global(td) { display: block; }
+    .att-q { flex: 1 1 100%; }
+    .board-table .table, .board-table :global(tbody) { display: block; }
     .board-table :global(thead) { display: none; }
-    .board-table :global(tbody tr) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-bottom: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
-    .board-table :global(td) { padding: 0; border: 0; white-space: normal !important; font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
-    .board-table :global(td:first-child) { grid-column: 1 / -1; font-size: 15px; }
-    .board-table :global(td:not(:first-child)::before) { display: block; margin-bottom: 2px; font: 600 12px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
-    .board-table :global(td:nth-child(2)::before) { content: 'Student ID'; }
-    .board-table :global(td:nth-child(3)::before) { content: 'Group'; }
-    .board-table :global(td:nth-child(4)::before) { content: 'Started'; }
-    .board-table :global(td:nth-child(5)::before) { content: 'Last seen'; }
-    .board-table :global(td:nth-child(6)::before) { content: 'Progress'; }
-    .board-table :global(td:nth-child(7)::before) { content: 'Attendance'; }
-    .board-table :global(td[colspan]) { grid-column: 1 / -1; }
-    .board-table :global(td[colspan]::before) { content: none; }
+    .board-table :global(tbody tr) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; padding: 11px 14px; border-bottom: 1px solid var(--line); }
+    .board-table :global(tbody tr:last-child) { border-bottom: 0; }
+    .board-table :global(td) { padding: 0; border: 0; font-size: 13px; min-width: 0; }
+    .board-table :global(td:nth-child(1)) { grid-column: 1 / 3; font-size: 15px; overflow-wrap: anywhere; }
+    .board-table :global(td:nth-child(2)) { grid-row: 2; color: var(--text-2); }
+    .board-table :global(td:is(:nth-child(3), :nth-child(4), :nth-child(5))) { display: none; }
+    .board-table :global(td:nth-child(6)) { grid-row: 2; color: var(--text-3); }
+    .board-table :global(td:nth-child(7)) { grid-column: 3; grid-row: 1 / 3; }
   }
   /* :global — rows added live by the script don't carry this page's scoped attribute */
   .board-table :global(td), .board-table :global(th) { white-space: nowrap; }
@@ -212,7 +223,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
   :global(tr.fresh) { animation: row-in 2.2s var(--ease-out); }
   @keyframes row-in { 0% { background: var(--accent-soft); transform: translateY(-6px); opacity: 0; } 15% { opacity: 1; transform: none; } 100% { background: transparent; } }
   .empty-row { padding: 28px 16px; text-align: center; color: var(--text-3); font-size: 14px; }
-  @media (max-width: 700px) { .board-table :global(th:nth-child(3)), .board-table :global(td:nth-child(3)) { display: none; } }
+
 
   /* tabs */
   .adm-tabs { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; margin-bottom: 28px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); }
@@ -246,7 +257,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
   @media (max-width: 760px) {
     .adm-tabs { display: flex; flex-wrap: wrap; }
     .adm-tabs select { max-width: 100%; flex: 1 1 220px; }
-    .session-create, .session-list :global(.session-row) { grid-template-columns: 1fr; }
+    .session-create, .session-create[data-add-attendance], .session-list :global(.session-row) { grid-template-columns: 1fr; }
     .session-list :global(.session-meta), .session-list :global(.session-actions) { grid-column: 1; }
     .session-list :global(.danger) { margin-left: 0; }
   }
@@ -299,6 +310,8 @@ import AdminShell from '@/components/admin/AdminShell.astro';
 
   let timer: number | undefined;
   const pendingAttendance = new Set<string>();
+  type AttFilter = 'all' | 'missing' | 'present';
+  let attFilter: AttFilter = 'all';
   let labChoices: LabChoice[] = [];
   const picker = () => ({
     faculty: document.querySelector<HTMLSelectElement>('[data-admin-faculty]'),
@@ -310,9 +323,13 @@ import AdminShell from '@/components/admin/AdminShell.astro';
   const pct = (r: number | null) => (r === null ? '–' : `${Math.round(r * 100)}%`);
   const ago = (iso: string) => {
     const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));
-    return s < 60 ? 'now' : s < 3600 ? `${Math.round(s / 60)} min ago` : new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return s < 60 ? 'now' : s < 3600 ? `${Math.round(s / 60)} min ago` : clock(iso);
   };
-  const clock = (iso: string) => new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  /** “14:05” today, “9 Oct, 14:05” on any other day */
+  const clock = (iso: string) => {
+    const d = new Date(iso), time = { hour: '2-digit', minute: '2-digit' } as const;
+    return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString('en-GB', time) : d.toLocaleString('en-GB', { day: 'numeric', month: 'short', ...time });
+  };
 
   function sessionMessage(message: string, error = false) {
     const node = document.querySelector<HTMLElement>('[data-session-message]');
@@ -411,15 +428,29 @@ import AdminShell from '@/components/admin/AdminShell.astro';
     form.dataset.sessionId = sessionId;
     form.querySelector<HTMLButtonElement>('button')!.disabled = !sessionId || form.dataset.saving === '1';
     board.querySelector<HTMLElement>('[data-add-attendance-context]')!.textContent = 'id' in s.session
-      ? `Add attendance to ${s.session.time_slot} · ${s.session.ta_name}. Students do not need to have joined online.`
+      ? 'For a student who is not in the list: they are added and marked present.'
       : 'Create and select a session before adding attendance.';
     const checked = s.students.filter((student) => student.checkedInAt).length;
-    board.querySelector<HTMLElement>('[data-att-count]')!.textContent = String(s.students.length);
-    board.querySelector<HTMLElement>('[data-att-summary]')!.textContent = `${checked} checked in · ${'id' in s.session ? `${s.session.time_slot} · ${s.session.ta_name}` : 'no session selected'}`;
+    board.querySelector<HTMLElement>('[data-att-count]')!.textContent = String(checked);
+    board.querySelector<HTMLElement>('[data-att-summary]')!.textContent = `of ${s.students.length} ${s.students.length === 1 ? 'student' : 'students'} checked in`;
+    const total = { all: s.students.length, missing: s.students.length - checked, present: checked };
+    board.querySelectorAll<HTMLElement>('[data-att-n]').forEach((n) => { n.textContent = String(total[n.dataset.attN as AttFilter]); });
+    board.querySelectorAll<HTMLButtonElement>('[data-att-filter]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.attFilter === attFilter));
+      b.onclick = () => { attFilter = b.dataset.attFilter as AttFilter; renderAttendance(s); };
+    });
+    const search = board.querySelector<HTMLInputElement>('[data-att-q]')!;
+    search.oninput = () => renderAttendance(s);
+    const wanted = search.value.trim().toLowerCase();
+    const shown = s.students.filter((student) => (attFilter === 'all' || (attFilter === 'present') === Boolean(student.checkedInAt))
+      && (!wanted || student.name.toLowerCase().includes(wanted) || student.id.includes(wanted)));
+    // labs no longer ask for a group, and some labs have no questions: those parts only show where they say something
+    board.querySelector<HTMLElement>('[data-att-table]')!.toggleAttribute('data-no-groups', s.students.every((student) => !student.group || student.group === '—'));
+    const questions = s.structure.exercises.length > 0;
     board.querySelector<HTMLElement>('[data-att-lab]')!.textContent = s.structure.title;
     const insights = board.querySelector<HTMLAnchorElement>('[data-session-insights]')!;
     insights.href = `/admin/progress?lab=${encodeURIComponent(s.structure.lab)}${'id' in s.session ? `&session=${encodeURIComponent(s.session.id)}` : ''}`;
-    board.querySelector<HTMLTableSectionElement>('[data-att-rows]')!.innerHTML = [...s.students]
+    board.querySelector<HTMLTableSectionElement>('[data-att-rows]')!.innerHTML = shown
       .sort((a, b) => Date.parse(b.lastSeen) - Date.parse(a.lastSeen))
       .map((student) => `<tr>
         <td>${esc(student.name)}</td>
@@ -427,11 +458,13 @@ import AdminShell from '@/components/admin/AdminShell.astro';
         <td class="mono faint">${esc(student.group)}</td>
         <td class="mono faint">${clock(student.startedAt)}</td>
         <td class="mono faint">${ago(student.lastSeen)}</td>
-        <td class="mono">${student.percent}% · ${student.solved} solved</td>
+        <td class="mono">${student.percent}%${questions ? ` · ${student.solved} solved` : ''}</td>
         <td>${student.checkedInAt ? `<span class="att-state checked">✓ ${clock(student.checkedInAt)}</span>` : `<button class="btn btn-ghost btn-sm" type="button" data-mark-present="${esc(student.key)}" aria-label="Mark ${esc(student.name)} present" ${pendingAttendance.has(sessionId + ':' + student.key) ? 'disabled' : ''}>${pendingAttendance.has(sessionId + ':' + student.key) ? 'Saving…' : 'Mark present'}</button>`}</td>
       </tr>`)
       .join('');
-    board.querySelector<HTMLElement>('[data-att-empty]')!.hidden = s.students.length > 0;
+    const empty = board.querySelector<HTMLElement>('[data-att-empty]')!;
+    empty.hidden = shown.length > 0;
+    empty.textContent = s.students.length ? 'No student matches.' : 'No student has started this lab yet.';
     board.querySelectorAll<HTMLButtonElement>('[data-mark-present]').forEach((button) => {
       button.addEventListener('click', async () => {
         const studentKey = button.dataset.markPresent!;
@@ -542,7 +575,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
       renderSessionManager(stats);
       render(root, stats);
       live.classList.add('on');
-      live.textContent = `Updated ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+      live.textContent = `Updated ${new Date().toLocaleTimeString('en-GB')}`;
       attendanceLive?.classList.add('on');
       if (attendanceLive) attendanceLive.textContent = live.textContent;
     } catch (error) {

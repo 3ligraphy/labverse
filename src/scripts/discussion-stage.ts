@@ -28,9 +28,13 @@ const clock = (ms: number) => {
 };
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join('') || '#';
 
+/** a microphone can be used here (needs https and a browser that records) */
+const canRecord = () => typeof navigator.mediaDevices?.getUserMedia === 'function' && typeof MediaRecorder !== 'undefined';
+
 export function initStage() {
-  const root = document.querySelector<HTMLElement>('[data-stage]');
-  if (!root || root.dataset.ready) return;
+  const found = document.querySelector<HTMLElement>('[data-stage]');
+  if (!found || found.dataset.ready) return;
+  const root = found; // never null in the functions below
   root.dataset.ready = 'true';
   const module = root.dataset.stage!;
   const endpoint = `/api/discussion?module=${encodeURIComponent(module)}&stage`;
@@ -259,7 +263,7 @@ export function initStage() {
   }
   function renderMic() {
     const s = state;
-    const show = Boolean(s && s.status === 'live' && !readOnly() && navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined');
+    const show = Boolean(s && s.status === 'live' && !readOnly() && canRecord());
     micButton.hidden = !show;
     if (!show) return;
     micButton.dataset.on = micStream ? 'true' : 'false';
@@ -345,7 +349,7 @@ export function initStage() {
         tag.className = 'st-tag st-tag-ok';
         tag.textContent = asked(m) ? (s.stage?.scope === 'group' ? 'Group question' : 'Your turn') : 'Joined';
         li.append(tag);
-        if (!readOnly() && s.status !== 'finished' && navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined') li.append(voiceButton(m.id));
+        if (!readOnly() && s.status !== 'finished' && canRecord()) li.append(voiceButton(m.id));
       } else if (s.status !== 'finished' && !readOnly()) {
         const b = document.createElement('button');
         b.type = 'button';

@@ -6,7 +6,7 @@
  */
 import Base from '@/layouts/Base.astro';
 import { access } from '@/lib/accounts/access';
-import { moduleSlug, type Discussion } from '@/lib/discussion/core';
+import { moduleSlug, type Discussion, gradeText } from '@/lib/discussion/core';
 import { configFor, discussionKey, discussionRole } from '@/lib/discussion/server';
 import { courseTitle, loadSheet } from '@/lib/discussion/coursework-server';
 import { shareAllowed } from '@/lib/discussion/share';
@@ -22,7 +22,7 @@ const store = getFilesStore();
 let error = '';
 let session: Discussion | null = null;
 let rubric: { label: string; max: number }[] = [];
-let students: { id: string; name: string; coursework: number | null; grade: string; total: number }[] = [];
+let students: { id: string; name: string; coursework: number | null; grade: string; open: boolean; total: number }[] = [];
 if (!moduleSlug(module) || !Number.isInteger(group) || !store) error = 'This link is not valid.';
 else {
   const admin = discussionRole(await access(Astro.cookies), module) === 'admin';
@@ -32,7 +32,7 @@ else {
     rubric = config.rubric.map((c) => ({ label: c.label, max: c.max }));
     session = await store.getGroupData<Discussion>(`${discussionKey(module)}:group:${group}`);
     const sheet = await loadSheet(store, module);
-    students = sheet.students.filter((r) => r.group === group).map((r) => ({ id: r.id, name: r.name, coursework: r.coursework, grade: r.grade, total: sheet.distribution.total }));
+    students = sheet.students.filter((r) => r.group === group).map((r) => ({ id: r.id, name: r.name, coursework: r.coursework, grade: r.grade, open: gradeText(r) === 'Not complete', total: sheet.distribution.total }));
   }
 }
 if (error) Astro.response.status = 404;
@@ -58,7 +58,7 @@ const title = `${course} · Group ${group} · Discussion analysis`;
           <p class="dr-kicker">The British University in Egypt · {course} · Final project discussion</p>
           <h1>Group {group}: discussion analysis</h1>
           <ul class="dr-people">
-            {students.map((s) => <li><strong>{s.name || s.id}</strong> <span>{s.id}</span>{s.coursework !== null && <span class="dr-pill">Coursework {s.coursework} / {s.total}{s.grade ? ` · Grade ${s.grade}` : ''}</span>}</li>)}
+            {students.map((s) => <li><strong>{s.name || s.id}</strong> <span>{s.id}</span>{s.coursework !== null && <span class="dr-pill">Coursework {s.coursework} / {s.total}{s.grade ? ` · Grade ${s.grade}` : s.open ? ' so far · Not complete' : ''}</span>}</li>)}
           </ul>
           <p class="dr-meta">{session?.startedAt ? `Discussed ${when(session.startedAt)}${mins !== null ? ` · ${mins} min` : ''}` : 'Not discussed yet'} · Marked total {Math.round(marked * 100) / 100} / {maxTotal}</p>
           <nav class="dr-nav"><a href="#report">AI report</a><a href="#analysis">AI analysis</a><a href="#tapes">Tapes analysis</a><a href="#podcast">Podcast</a><a href="#marks">Marks</a><button type="button" onclick="print()">Print / PDF</button></nav>

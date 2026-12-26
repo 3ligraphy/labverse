@@ -71,7 +71,7 @@ const json = JSON.stringify(config).replace(/</g, '\\u003c');
       )}
     </aside>
 
-    <div class="cv-outline" data-cv-outline aria-label="Steps"></div>
+    <div class="cv-outline" data-cv-outline role="group" aria-label="Steps"></div>
 
     <div class="cv-stage" data-cv-stage>
       <div class="cv-world" data-cv-world>
@@ -84,7 +84,7 @@ const json = JSON.stringify(config).replace(/</g, '\\u003c');
 
     <aside class="cv-inspector cv-sheet" data-cv-inspector aria-label="Inspector"></aside>
 
-    <div class="cv-more cv-sheet" data-cv-more-sheet aria-label="More">
+    <div class="cv-more cv-sheet" data-cv-more-sheet role="group" aria-label="More">
       <div class="cv-sheet-head" data-cv-sheet-head><span class="cv-grab" aria-hidden="true"></span><b>More</b><button type="button" class="cv-x" data-cv-close aria-label="Close">✕</button></div>
       <div class="cv-more-grid">
         <a class="cv-more-item" href={config.previewHref} target="_blank" rel="noopener" data-cv-preview><span>↗</span>Preview</a>

@@ -205,7 +205,7 @@ function flips(scope: ParentNode) {
 }
 
 function topology(root: HTMLElement) {
-  const svg = $(root, '[data-topo-svg]')!, text = $(root, '[data-topo-text]')!;
+  const svg = $<SVGSVGElement>(root, '[data-topo-svg]')!, text = $(root, '[data-topo-text]')!;
   const node = (x: number, y: number, label: string, ap = false) =>
     `<g class="${ap ? 'ap' : 'dev'}"><circle cx="${x}" cy="${y}" r="${ap ? 26 : 20}"/><text x="${x}" y="${y + 4}" text-anchor="middle">${label}</text></g>`;
   const link = (a: [number, number], b: [number, number]) => `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/>`;
@@ -231,6 +231,10 @@ function topology(root: HTMLElement) {
   const show = (k: string) => { svg.innerHTML = views[k][0]; text.innerHTML = views[k][1]; };
   btns.forEach((b) => b.addEventListener('click', () => { press(btns, b); show(b.dataset.topo!); }));
   show('infra');
+  // the packet travels only while the drawing is on the screen
+  new IntersectionObserver((entries) => {
+    if (entries.at(-1)!.isIntersecting) svg.unpauseAnimations(); else svg.pauseAnimations();
+  }).observe(svg);
 }
 
 function hops(root: HTMLElement) {
@@ -605,13 +609,16 @@ export function initLecture() {
   const moving = anims.filter((a) => a.animated);
   if (moving.length && !reduced()) {
     const emCanvas = root.querySelector('[data-em] canvas')!;
-    let visible = false;
-    new IntersectionObserver(([en]) => { visible = en.isIntersecting; }).observe(emCanvas);
+    let next = 0;
     const loop = (t: number) => {
       if (!document.body.contains(root)) return; // page swapped away
-      if (visible) moving.forEach((a) => a.draw(t));
-      requestAnimationFrame(loop);
+      moving.forEach((a) => a.draw(t));
+      next = requestAnimationFrame(loop);
     };
-    requestAnimationFrame(loop);
+    // no loop at all while the wave is off the screen: an idle loop alone kept slow phones 100 % busy on this page
+    new IntersectionObserver((entries) => {
+      cancelAnimationFrame(next);
+      if (entries.at(-1)!.isIntersecting) next = requestAnimationFrame(loop);
+    }).observe(emCanvas);
   }
 }

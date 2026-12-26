@@ -10,11 +10,13 @@ import { DiscussionRequestError, discussionRequest } from './discussion-booking'
 import { speechInput, type SpeechInput } from './voice-chain';
 import { clipMeta, sampleVoice } from './voiceprint';
 import { createTapes } from './discussion-tapes';
+import { createMissing } from './discussion-missing';
+import { countMissing, markIn, missingMarks, scopeText } from '@/lib/discussion/missing';
 import { WEIGHTS, WIRELESS_MODULE } from '@/lib/wireless/project';
 
 /** total: the final mark after AI usage deductions; raw: the sum of the component marks */
 type BoardRow = { group: number; status: Discussion['status']; by: string; at: string; count: number; total: number; raw?: number; aiShare?: number | null; aiSource?: 'ta' | 'ai' | null; aiDeduction?: number; explainDeduction?: number; scores?: Record<string, number>; members?: { id: string; name?: string; total: number; raw: number; absent: boolean; aiDeduction?: number; explainDeduction?: number }[]; memberScores?: Record<string, Record<string, number>>; absent?: string[]; startedAt?: string; endedAt?: string; plannedMinutes?: number; lateReason?: string };
-type Board = { role: 'admin' | 'ta'; me: string; staff: StaffMember[]; ai: boolean; stt: boolean; config: Config; files: { id: string; title: string }[]; board: BoardRow[]; names?: Record<string, string> };
+type Board = { role: 'admin' | 'ta'; me: string; staff: StaffMember[]; ai: boolean; stt: boolean; config: Config; files: { id: string; title: string }[]; board: BoardRow[]; names?: Record<string, string>; /** entries in the hand-ins that are not students */ leftOut?: { group: number; id: string; name: string; why: string }[] };
 type Speech = {
   continuous: boolean; lang: string; start(): void; stop(): void;
   onresult: ((event: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
@@ -28,6 +30,8 @@ type Tab = 'talk' | 'project' | 'marks' | 'report' | 'upload' | 'tapes';
 
 /* ------------------------------------------------------------------ helpers */
 
+/** only the parts that exist: the browser's own replaceChildren(null) would print the word “null” */
+const present = (...parts: (Node | string | null | undefined | false)[]) => parts.filter((x): x is Node | string => Boolean(x));
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> | string = {}, ...children: (Node | string | null | undefined | false)[]) {
   const el = document.createElement(tag);
   if (typeof props === 'string') el.className = props;
@@ -273,11 +277,14 @@ export function initDiscussion() {
       return ra - rb || ta - tb || a - b;
     });
   }
+  /** the group passes the "Assigned TA" filter */
+  const byMarker = (n: number) => {
+    const who = marker.value;
+    return !who || (who === '__me' ? tasFor(n).includes(data!.me) : who === '__none' ? !tasFor(n).length : tasFor(n).includes(who));
+  };
   function visible() {
     const q = search.value.trim().replace(/^(?:group|g)\s*/i, '');
-    const who = marker.value;
-    return ordered().filter((n) => String(n).includes(q) && (filter === 'all' || phaseOf(n) === filter)
-      && (!who || (who === '__me' ? tasFor(n).includes(data!.me) : who === '__none' ? !tasFor(n).length : tasFor(n).includes(who))));
+    return ordered().filter((n) => String(n).includes(q) && (filter === 'all' || phaseOf(n) === filter) && byMarker(n));
   }
 
   /* ---------------------------------------------------------------- views */
@@ -334,12 +341,19 @@ export function initDiscussion() {
     }
   }
 
+  /** The newest data, also when a timed refresh is running: that one may have asked before the last change. */
+  async function refreshNow() {
+    while (polling) await new Promise((r) => setTimeout(r, 60));
+    await refresh();
+  }
+
   function renderAll() {
     if (!data) return;
     renderStats();
     renderMarkers();
     renderBoard();
     renderEmpty();
+    renderMissing();
     if (view === 'schedule') renderSchedule();
     if (isAdmin) renderSetup();
     if (group) renderHead();
@@ -404,7 +418,7 @@ export function initDiscussion() {
     if (focused) board.querySelector<HTMLElement>(`[data-group="${focused}"]`)?.focus({ preventScroll: true });
   }
   search.addEventListener('input', renderBoard);
-  marker.addEventListener('change', () => { seen.board = ''; renderBoard(); });
+  marker.addEventListener('change', () => { seen.board = ''; renderBoard(); renderMissing(); if (!get('missing').hidden) missing.render(); });
   function renderMarkers() {
     const d = data!;
     const count = (email: string) => d.config.teams.filter((t) => tasOf(t).includes(email)).length;
@@ -468,6 +482,69 @@ export function initDiscussion() {
     }
   }
 
+  /* ------------------------------------------------- marks nobody entered */
+  const missingList = () => missingMarks({ rubric: rubric(), teams: data?.config.teams ?? [], board: data?.board ?? [], names: data?.names ?? {} });
+  const missing = createMissing({
+    host: get('missing'),
+    list: missingList,
+    shown: byMarker,
+    scope: () => scopeText(marker.value, marker.selectedOptions[0]?.textContent ?? ''),
+    showAll: () => { marker.value = ''; seen.board = ''; renderBoard(); renderMissing(); },
+    tas: tasText,
+    overdue: (n) => { const slot = slotOf(n); return !slot || (!slot.draft && Date.parse(slotEnd(slot)) < Date.now()); },
+    leftOut: () => data?.leftOut ?? [],
+    now: (n, index, who) => markIn(rowOf(n), index, who),
+    save: async (n, index, score, who) => {
+      try {
+        await send({ action: 'score', index, score, previous: null, ...(who ? { member: who } : {}) }, n);
+        return null;
+      } catch (error) {
+        // someone else marked it first: the server kept that mark, so show it
+        if (!(error instanceof DiscussionRequestError) || error.status !== 409) throw error;
+        const theirs = markIn((await discussionRequest<{ session: Discussion | null }>(groupURL(n))).session, index, who);
+        if (theirs === null) throw error;
+        return theirs;
+      } finally { void refresh().catch(() => {}); }
+    },
+    refresh: refreshNow,
+    open: (n) => run(() => selectGroup(n)),
+    confirm: (title, text, ok) => ask(title, text, ok),
+    toast,
+    run,
+  });
+  /** the count on the rail and the note beside "Pick a group"; the list itself is drawn when it is opened */
+  function renderMissing() {
+    const held = data!.board.some((b) => b.status === 'finished');
+    const n = countMissing(missingList().filter((g) => g.state === 'done' && byMarker(g.group)));
+    const total = n.marks + n.parts;
+    root.querySelectorAll<HTMLElement>('.dz-miss-btn').forEach((b) => { b.hidden = !held; b.dataset.tone = total ? 'warn' : 'ok'; });
+    get('missing-count').textContent = String(total);
+    if (!get('missing').hidden) missing.sync();
+    get('missing-note').hidden = !total;
+    get('missing-title').textContent = n.students ? `${n.students} student${n.students === 1 ? ' has' : 's have'} parts with no mark` : `${n.parts} group part${n.parts === 1 ? ' has' : 's have'} no mark`;
+  }
+  async function openMissing() {
+    if (group) await closeGroup();
+    if (view !== 'sessions') setView('sessions', false);
+    root.dataset.open = 'missing';
+    get('empty').hidden = true;
+    get('missing').hidden = false;
+    history.replaceState(null, '', `${location.pathname}${location.search}#missing`);
+    missing.render();
+    get('missing').scrollTop = 0;
+    root.querySelector<HTMLElement>('#dz-miss-title')!.focus({ preventScroll: true });
+  }
+  function closeMissing() {
+    if (get('missing').hidden) return;
+    get('missing').hidden = true;
+    if (group) return;
+    get('empty').hidden = false;
+    delete root.dataset.open;
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+  root.querySelectorAll('[data-missing-open]').forEach((b) => b.addEventListener('click', () => run(openMissing)));
+  get('missing-close').addEventListener('click', closeMissing);
+
   /* ------------------------------------------------------------ one group */
   async function flushNotes() {
     window.clearTimeout(notesTimer);
@@ -503,6 +580,7 @@ export function initDiscussion() {
     root.dataset.open = 'true';
     get('workspace').hidden = false;
     get('empty').hidden = true;
+    get('missing').hidden = true;
     projectHost.replaceChildren();
     projectHost.dataset.shown = '';
     if (view !== 'sessions') setView('sessions', false);
@@ -872,7 +950,7 @@ export function initDiscussion() {
   const partTimers = new Map<number, number>();
   const partDirty = new Set<number>();
   /** per component: the saved answer the box last showed (the server keeps transcript text added since then) */
-  const partBase = new Map<number, string>();
+  const partBase = new Map<string, string>(); // `${component}:${member}` → the answer as last read
   function partChanged(i: number) {
     if (!session) return;
     if (!partDirty.has(i)) partOwner.set(i, ownerOf(i));
@@ -1890,7 +1968,7 @@ export function initDiscussion() {
       chip('Recommended grade', get('recommend').hidden ? null : get('recommend')),
       chip('Summary', advice.childElementCount ? advice : null),
       chip('Ask next', askNext, askNext?.parentElement?.querySelectorAll('li').length || undefined),
-    ].filter((x): x is HTMLElement => Boolean(x));
+    ].filter((x) => x !== null);
     // each category, then a numbered dot per component: filled = marked, ring = AI has something for it, bright = current page
     const cats = groupsOf(r).map((g) => h('div', 'dz-ai-navcat',
       chip(g.name, aiZone.querySelector(`#dz-ai-cat-${g.indices[0]}`) ?? aiZone.querySelector(`#dz-ai-part-${g.indices[0]}`), g.indices.length),
@@ -3047,7 +3125,7 @@ export function initDiscussion() {
     const scope = h('select', { class: 'input dz-scope-sel', 'data-scope': '', 'aria-label': 'Scope: one mark for the group, or one per member' }, h('option', { value: 'group', text: 'Group' }), h('option', { value: 'individual', text: 'Individual' })) as HTMLSelectElement;
     scope.value = c.label ? scopeOf(c) : 'group';
     const row = h('div', { class: 'dz-rubric-row', 'data-existing': String(existing) }, category, label, max, scope, guidance,
-      existing ? h('span', { class: 'dz-lock', title: 'Saved: marks are stored against this component', 'aria-label': 'Saved component', text: '🔒' })
+      existing ? h('span', { class: 'dz-lock', role: 'img', title: 'Saved: marks are stored against this component', 'aria-label': 'Saved component', text: '🔒' })
         : h('button', { class: 'dz-icon dz-icon-sm', 'aria-label': 'Remove component', title: 'Remove', text: '×', onclick: () => { row.remove(); rubricDirty = true; updateRubricTotal(); } }));
     return row;
   }
@@ -3315,7 +3393,7 @@ export function initDiscussion() {
     let drive: Drive = await discussionRequest<Drive>(driveApi).catch(() => ({ configured: false, connected: false }));
     const driveBox = h('div', 'dz-sheet-link dz-od');
     const paintDrive = () => {
-      driveBox.replaceChildren(
+      driveBox.replaceChildren(...present(
         h('div', 'dz-od-h', h('h3', { text: 'OneDrive copy' }), driveBadge(drive)),
         !drive.configured ? h('p', { class: 'dz-hint', text: 'Not set up on the server yet: add MS_CLIENT_ID and MS_CLIENT_SECRET (an app registration for personal Microsoft accounts) in Vercel.' })
           : !drive.connected ? h('p', { class: 'dz-hint', text: 'Connect your Microsoft account: the sheet is saved to OneDrive/LabVerse and re-uploaded about 15 seconds after any mark changes. Share its view-only link with the doctor.' })
@@ -3329,14 +3407,14 @@ export function initDiscussion() {
           drive.connected ? h('button', { class: 'btn btn-ghost btn-sm dz-reset', type: 'button', text: 'Disconnect', onclick: () => run(async () => {
             if (!(await ask('Disconnect OneDrive?', 'Uploads stop. The file and its link stay in your OneDrive until you delete them there.', 'Disconnect'))) return;
             drive = await discussionRequest<Drive>(driveApi, { action: 'disconnect' }); paintDrive(); void refreshDriveBadge();
-          }) }) : null) : null);
+          }) }) : null) : null));
     };
     paintDrive();
     const dialog = h('dialog', { class: 'dz-dialog dz-sheet-dialog' }) as HTMLDialogElement;
     const body = h('div', 'dz-sheet-body');
     const paint = (token: string | null, at: string | null) => {
       const url = token ? sheetPage(token) : '';
-      body.replaceChildren(
+      body.replaceChildren(...present(
         h('p', { class: 'dz-muted', text: 'Every student’s Phase 1 (/30), Phase 2 (/50) and Presentation & demo (/20), combined into the coursework mark (/100) and its 60% share of the module. Built from the saved marks every time it is opened, so it is always current.' }),
         h('div', 'dz-sheet-acts',
           h('a', { class: 'btn btn-primary btn-sm', href: `${sheetApi}&format=xlsx`, text: 'Download Excel' }),
@@ -3372,7 +3450,7 @@ export function initDiscussion() {
             }) }) : null,
             h('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: 'Change history', onclick: () => void openSheetChanges() }))) : null,
         driveBox,
-        h('div', 'dz-sheet-acts dz-sheet-close', h('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: 'Close', onclick: () => dialog.close() })));
+        h('div', 'dz-sheet-acts dz-sheet-close', h('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: 'Close', onclick: () => dialog.close() }))));
     };
     dialog.append(h('h2', { text: 'Coursework sheet' }), body);
     paint(link.token, link.at);
@@ -3457,6 +3535,7 @@ export function initDiscussion() {
     if (view === 'sessions' && group && (e.key === '[' || e.key === ']')) { e.preventDefault(); stepMember(e.key === ']' ? 1 : -1); }
     if (view === 'sessions' && group && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); flip(e.key === 'ArrowRight' ? 1 : -1); }
     if (e.key === 'Escape' && group && view === 'sessions') run(closeGroup);
+    else if (e.key === 'Escape') closeMissing();
   };
   document.addEventListener('keydown', onKey);
   const onUnload = (e: BeforeUnloadEvent) => { if (dirty || recording || uploads) { e.preventDefault(); e.returnValue = ''; } };
@@ -3469,6 +3548,7 @@ export function initDiscussion() {
     const m = /^group-(\d+)$/.exec(initial);
     if (initial === 'schedule' || initial === 'setup') setView(initial as View, false);
     else if (m && data?.config.teams.some((t) => t.number === Number(m[1]))) await selectGroup(Number(m[1]));
+    else if (initial === 'missing') await openMissing();
     else if (isAdmin && data && !readiness().filter((r) => r.key !== 'slots').some((r) => r.ok)) setView('setup');
   });
   const ticker = window.setInterval(() => { if (!document.hidden) void refresh().catch(() => {}); }, 15000);

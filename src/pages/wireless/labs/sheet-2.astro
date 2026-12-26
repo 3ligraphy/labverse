@@ -1,8 +1,10 @@
 ---
+import Crumbs from '@/components/Crumbs.astro';
 import Base from '@/layouts/Base.astro';
 import ClusterExplorer from '@/components/wireless/ClusterExplorer.astro';
 import { clusterTable, formulas, keyIdeas, questions } from '@/lib/wireless/sheet2';
 import { validClusterSizes } from '@/lib/wireless/core';
+import '@/styles/wireless-hero.css';
 import '@/styles/wireless-lab.css';
 
 Astro.response.headers.set('cache-control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=600');
@@ -12,10 +14,10 @@ const sortOrder = [4, 0, 2, 5, 1, 3];
 const sectorSizes = validClusterSizes(21).filter((n) => n > 1);
 ---
 <Base title="Wireless Networks · Week 4 Lab · Sheet 2" description="A no-login, interactive Sheet 2 session on the cellular concept: frequency reuse, cluster size N = i² + ij + j², reuse distance, its proof, and cell sectoring.">
-  <header class="wn-hero">
+  <header class="wn-hero" data-resume-lab="Sheet 2 · Cells, clusters & frequency reuse" data-resume-module="Wireless Networks">
     <div class="wn-air" aria-hidden="true"><i></i><i></i><i></i><span></span></div>
     <div class="container wn-hero-in">
-      <nav class="crumbs" aria-label="Breadcrumb"><a href="/">~</a><span aria-hidden="true">/</span><a href="/modules">modules</a><span aria-hidden="true">/</span><a href="/wireless">wireless</a><span aria-hidden="true">/</span><a href="/wireless#labs">labs</a><span aria-hidden="true">/</span><span aria-current="page">sheet-2</span></nav>
+      <Crumbs items={[{ label: 'Wireless Networks', href: '/wireless' }, { label: 'Labs', href: '/wireless#labs' }, { label: 'Sheet 2' }]} />
       <div class="wn-hero-grid">
         <div>
           <p class="wn-k mono"><span></span> WEEK 4 · LAB · SHEET 2 · NO SIGN-IN</p>

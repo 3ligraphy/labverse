@@ -156,7 +156,7 @@ export function createWebEditor(opts: { parent: HTMLElement; doc: string; label:
         // Ctrl/Cmd+Enter runs; Tab indents (Esc, then Tab, moves focus out: CodeMirror's escape hatch)
         keymap.of([{ key: 'Mod-Enter', run: () => { opts.onRun(); return true; } }, ...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
         theme,
-        EditorView.contentAttributes.of({ 'aria-label': opts.label, spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' }),
+        EditorView.contentAttributes.of({ tabindex: '0', 'aria-label': `${opts.label}. Press Escape, then Tab, to leave it.`, spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' }),
         EditorView.updateListener.of((u) => { if (u.docChanged && !silent) opts.onChange(); }),
       ],
     }),

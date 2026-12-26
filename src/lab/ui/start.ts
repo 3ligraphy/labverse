@@ -1,5 +1,5 @@
 /**
- * The session-aware Start Lab card. Guests type a name (letters) and a student ID (digits); the group is optional.
+ * The session-aware Start Lab card. Guests type a name (letters) and a student ID (digits).
  * Nothing else is checked: any device, shared lab PCs, the same ID again. Signed-in students never see the form:
  * they join the open session by themselves.
  */
@@ -13,10 +13,8 @@ import { OUTAGE } from '@/lib/outage';
 type PublicSession = { id: string; open: boolean; ta_name?: string; time_slot?: string };
 type PublicSessionResponse = PublicSession & { sessions?: PublicSession[]; practice?: boolean; selfPaced?: boolean };
 
-/** each student's last group, per student ID (a shared lab PC never hands one student's group to the next) */
-const groupKey = (id: string) => `lab:group:${id}`;
-const savedGroup = (id: string) => { try { return localStorage.getItem(groupKey(id)) ?? ''; } catch { return ''; } };
-const rememberGroup = (id: string, g: string) => { try { localStorage.setItem(groupKey(id), g); } catch { /* storage off */ } };
+/** the group this student typed in an earlier lab (labs no longer ask for it): it keeps going to the TA's list */
+const savedGroup = (id: string) => { try { return looseGroup(localStorage.getItem(`lab:group:${id}`) ?? ''); } catch { return ''; } };
 
 const GATED = '[data-exercise],[data-playground],[data-repo-submit],[data-checkin],[data-task-check]';
 const PASS_KEYS = /^(Tab|Escape|Shift|Control|Alt|Meta|CapsLock|Arrow\w+|Home|End|PageUp|PageDown|F\d{1,2})$/;
@@ -32,7 +30,6 @@ export function mountStart(lab: string) {
   const err = root.querySelector<HTMLElement>('[data-ls-error]')!;
   const nameIn = form.querySelector<HTMLInputElement>('[name="name"]')!;
   const idIn = form.querySelector<HTMLInputElement>('[name="studentId"]')!;
-  const groupIn = form.querySelector<HTMLInputElement>('[name="group"]')!;
   const sessionField = form.querySelector<HTMLElement>('[data-ls-session]')!;
   const sessionIn = form.querySelector<HTMLSelectElement>('[name="sessionId"]')!;
   const submit = form.querySelector<HTMLButtonElement>('[type="submit"]')!;
@@ -98,7 +95,7 @@ export function mountStart(lab: string) {
         go.textContent = 'Go to Start lab ↑';
         go.addEventListener('click', () => {
           root.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
-          (formBox.hidden ? root : nameIn.readOnly ? groupIn : nameIn).focus({ preventScroll: true });
+          (formBox.hidden ? root : nameIn.readOnly ? submit : nameIn).focus({ preventScroll: true });
         });
         note.append(go);
       }
@@ -129,7 +126,7 @@ export function mountStart(lab: string) {
       box.addEventListener('submit', async (event) => {
         event.preventDefault();
         go.disabled = true;
-        const problem = await join(account!.name, account!.id, looseGroup(groupIn.value), session?.open ? session.id : '');
+        const problem = await join(account!.name, account!.id, session?.open ? session.id : '');
         go.disabled = false;
         if (problem) msg.textContent = problem;
         else back();
@@ -149,7 +146,7 @@ export function mountStart(lab: string) {
       return { wrap, input };
     };
     const n = field('Full name', 'name', nameIn.value, { autocomplete: 'name', maxlength: '60', placeholder: 'e.g. Mariam Ahmed' });
-    const i = field('Student ID', 'studentId', idIn.value, { autocomplete: 'off', inputmode: 'numeric', maxlength: '11', placeholder: 'e.g. 236541' });
+    const i = field('Student ID', 'studentId', idIn.value, { autocomplete: 'off', inputmode: 'numeric', maxlength: '11', placeholder: 'e.g. 123456' });
     i.input.classList.add('mono');
     go.textContent = 'Start →';
     box.append(n.wrap, i.wrap, go, msg);
@@ -166,7 +163,7 @@ export function mountStart(lab: string) {
       idIn.value = id;
       msg.textContent = 'Starting…';
       go.disabled = true;
-      const problem = await join(name, id, looseGroup(groupIn.value), session?.open ? session.id : '');
+      const problem = await join(name, id, session?.open ? session.id : '');
       go.disabled = false;
       msg.textContent = problem ?? '';
       if (!problem) back();
@@ -181,13 +178,13 @@ export function mountStart(lab: string) {
       if (labRoot.dataset.sessionAccess === 'active') return;
       const target = event.target as HTMLElement | null;
       // the app walkthrough and the explanation visuals ([data-free]) record nothing, so they are always usable
-      if (!target || target.closest('[data-lab-start]') || target.closest('[data-gate-note]') || target.closest('a') || target.closest('[data-walkthrough],[data-free]')) return;
+      if (!target || target.closest('[data-lab-start]') || target.closest('[data-gate-note]') || target.closest('a,.copy-btn') || target.closest('[data-walkthrough],[data-free]')) return;
       // Practice and staff preview: exercises and demos work, but attendance and submissions still need a session.
       if (/^(practice|staff)$/.test(labRoot.dataset.sessionAccess ?? '') && !target.closest('[data-repo-submit],[data-checkin]')) return;
       // moving focus, scrolling and copying stay available, so keyboard users are never trapped
       if (event instanceof KeyboardEvent && (PASS_KEYS.test(event.key) || ((event.ctrlKey || event.metaKey) && /^[ac]$/i.test(event.key)))) return;
       // only what needs a session is held back: exercises, demos, editors, hand-in, check-in and Done ticks.
-      // Copy buttons, tabs and explanation visuals elsewhere on the page always work.
+      // Copy buttons always work; so do tabs and explanation visuals elsewhere on the page.
       if (target.closest('.cm-editor,[data-exercise],[data-playground],[data-demo],[data-repo-submit],[data-checkin],.task-done,[data-task-check]')) {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -231,7 +228,6 @@ export function mountStart(lab: string) {
     if (current && student) {
       signed.querySelector('[data-ls-name]')!.textContent = student.name;
       signed.querySelector('[data-ls-id]')!.textContent = student.id;
-      signed.querySelector('[data-ls-group]')!.textContent = student.group;
       const progress = getIdentity();
       const sharedDeviceId = deviceId();
       if (!progress || progress.sessionId !== student.sessionId || progress.deviceKey !== sharedDeviceId) {
@@ -301,8 +297,7 @@ export function mountStart(lab: string) {
     status.textContent = account
       ? (ALWAYS_OPEN ? `Opening the lab for ${account.name}…` : `Joining ${session.ta_name ? `${session.ta_name}’s` : 'the'} session as ${account.name}…`)
       : `Welcome back, ${who.name}. Opening the lab…`;
-    const group = account ? looseGroup(groupIn.value) : back && back.group !== '—' ? back.group : '';
-    const problem = await join(who.name, who.id, group, session.id);
+    const problem = await join(who.name, who.id, session.id);
     if (problem) {
       err.textContent = problem;
       autoTried.delete(session.id); // try again on the next status check
@@ -316,7 +311,8 @@ export function mountStart(lab: string) {
   });
 
   /** Joins the open session as this student. Returns an error sentence, or null when it worked. */
-  const join = async (name: string, id: string, group: string, sessionId: string): Promise<string | null> => {
+  const join = async (name: string, id: string, sessionId: string): Promise<string | null> => {
+    const group = savedGroup(id);
     try {
       const sharedDeviceId = deviceId();
       const response = await fetch('/api/lab/progress', {
@@ -334,7 +330,6 @@ export function mountStart(lab: string) {
       }
       setStudent({ name, id, group: group || '—', sessionId: joined });
       setProgressIdentity(name, id, group || '—', joined, sharedDeviceId);
-      if (group) rememberGroup(id, group);
       show();
       return null;
     } catch {
@@ -353,19 +348,16 @@ export function mountStart(lab: string) {
   });
   idIn.addEventListener('blur', () => { const id = cleanStudentId(idIn.value); if (id) hint(studentIdError(id), idIn); });
   nameIn.addEventListener('input', () => hint(/\d/.test(nameIn.value) ? nameError(cleanName(nameIn.value)) : null, nameIn));
-  groupIn.addEventListener('blur', () => { groupIn.value = looseGroup(groupIn.value); });
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const name = cleanName(nameIn.value);
     const id = cleanStudentId(idIn.value);
-    const group = looseGroup(groupIn.value);
     // the only checks: a name made of letters, and an ID made of digits
     const badName = nameError(name);
     if (badName) { hint(badName, nameIn); return nameIn.focus(); }
     const badId = studentIdError(id);
     if (badId) { hint(badId, idIn); return idIn.focus(); }
-    groupIn.value = group;
     if (!session?.open && !ALWAYS_OPEN) {
       err.textContent = 'Your TA has not started this session yet. You can read the lab content for now.';
       return;
@@ -373,7 +365,7 @@ export function mountStart(lab: string) {
     err.textContent = 'Checking…';
     submit.disabled = true;
     // with sessions off no session is needed: the server puts the student in the lab
-    const problem = await join(name, id, group, session?.open ? session.id : '');
+    const problem = await join(name, id, session?.open ? session.id : '');
     err.textContent = problem ?? '';
     submit.disabled = !ALWAYS_OPEN && !session?.open;
   });
@@ -385,7 +377,6 @@ export function mountStart(lab: string) {
     if (student) {
       nameIn.value = student.name;
       idIn.value = student.id;
-      groupIn.value = student.group;
     }
     show();
     nameIn.focus();
@@ -406,7 +397,6 @@ export function mountStart(lab: string) {
     idIn.value = u.studentId;
     nameIn.readOnly = idIn.readOnly = true;
     nameIn.title = idIn.title = 'From your account';
-    groupIn.value = savedGroup(cleanStudentId(u.studentId));
     const note = document.createElement('p');
     note.className = 'ls-acct';
     note.textContent = ALWAYS_OPEN

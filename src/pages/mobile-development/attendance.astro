@@ -10,7 +10,7 @@ import { OUTAGE } from '@/lib/outage';
     <div class="container att-wrap">
       <div class="att-card" data-att>
         <div class="att-head">
-          <span class="att-badge mono"><span class="att-dot"></span>{course.code} · Attendance</span>
+          <span class="att-badge mono"><span class="att-dot glow-dot"></span>{course.code} · Attendance</span>
           <h1 class="att-title">Check in</h1>
           <p class="att-sub">Type your name and student ID, then press <b>Submit</b>.</p>
         </div>
@@ -25,7 +25,7 @@ import { OUTAGE } from '@/lib/outage';
           </label>
           <label class="fld">
             <span class="fld-l">Student ID</span>
-            <input class="input fld-i mono" name="studentId" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="12" required placeholder="e.g. 236541" />
+            <input class="input fld-i mono" name="studentId" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="12" required placeholder="e.g. 123456" />
             <span class="fld-e" data-err="studentId"></span>
           </label>
           <p class="form-e" data-err="form" role="alert"></p>
@@ -58,11 +58,11 @@ import { OUTAGE } from '@/lib/outage';
   .att-grid { position: absolute; inset: 0; mask-image: radial-gradient(ellipse 60% 55% at 50% 45%, #000 15%, transparent 75%); }
   .att-glow { position: absolute; left: 50%; top: 42%; width: 760px; height: 760px; translate: -50% -50%; border-radius: 50%; background: radial-gradient(circle, var(--accent-glow), transparent 62%); opacity: 0.35; filter: blur(30px); }
   .att-wrap { display: grid; justify-items: center; }
-  .att-card { width: min(100%, 480px); padding: clamp(24px, 5vw, 36px); border-radius: var(--r-xl); border: 1px solid var(--line-2); background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: var(--shadow-lg); animation: att-in 700ms var(--ease-out) both; }
+  .att-card { width: min(100%, 480px); padding: clamp(24px, 5vw, 36px); border-radius: var(--r-xl); border: 1px solid var(--line-2); background: var(--glass); backdrop-filter: blur(14px); box-shadow: var(--shadow-lg); animation: att-in 700ms var(--ease-out) both; }
   @keyframes att-in { from { opacity: 0; transform: translateY(14px) scale(0.98); } }
   .att-head { display: grid; gap: 10px; margin-bottom: 28px; }
   .att-badge { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent-text); }
-  .att-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: pulse-ring 2s infinite; }
+  .att-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
   .att-title { font-size: clamp(2.6rem, 2rem + 3vw, 3.6rem); letter-spacing: -0.045em; font-weight: 700; }
   .att-sub { color: var(--text-2); }
   .is-done .att-sub { display: none; }

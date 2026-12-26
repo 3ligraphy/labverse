@@ -10,11 +10,12 @@ import { unified } from '@astrojs/markdown-remark';
 import mdx from '@astrojs/mdx';
 import vercel from '@astrojs/vercel';
 import rehypeCallouts from './src/plugins/rehype-callouts.mjs';
+import { codeThemes } from './src/plugins/code-theme.mjs';
 import runner from './src/integrations/runner.mjs';
 import { labRuntime } from './scripts/lab-runtime.mjs';
 
 export default defineConfig({
-  site: 'https://mobdev.vercel.app',
+  site: 'https://labverse-indol.vercel.app',
   prefetch: { prefetchAll: true, defaultStrategy: 'hover' },
   // Each module has its own address: the built-in course is /mobile-development, builder modules /<slug>.
   // The old addresses (shared in chats, QR codes and bookmarks) forward to the new ones.
@@ -62,7 +63,7 @@ export default defineConfig({
   },
   markdown: {
     shikiConfig: {
-      themes: { light: 'github-light', dark: 'github-dark-default' },
+      themes: codeThemes,
       defaultColor: false,
       wrap: false,
       transformers: [

@@ -10,11 +10,12 @@ import { Code } from 'astro:components';
 import Device from '../Device.astro';
 import { inline } from '@/lib/content';
 import { getPlayground, type Walkthrough } from '@/lib/playgrounds';
+import { codeThemes } from '@/plugins/code-theme.mjs';
 
 interface Props { ex: string }
 const { ex } = Astro.props;
 const def = getPlayground<Walkthrough>(ex);
-const themes = { light: 'github-light', dark: 'github-dark-default' } as const;
+const themes = codeThemes;
 const titled = (title: string) => [{ pre(node: any) { node.properties['data-title'] = title; } }];
 const json = JSON.stringify({ id: ex, files: def.files, checks: [] }).replace(/</g, '\\u003c');
 

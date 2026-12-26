@@ -5,7 +5,8 @@
  */
 import { neon } from '@neondatabase/serverless';
 import { Pool } from 'pg';
-import { OPEN_LAB, TIME_GAP_CAP, type Activity, type Best, type Identity, type StatsRaw } from './core.ts';
+import { OPEN_LAB, type Activity, type Best, type Identity } from './core.ts';
+import { TIME_GAP_CAP, type StatsRaw } from './stats.ts';
 import { POOL_OPTIONS } from '../db-driver.ts';
 
 export type StudentRow = { student_key: string; student_id: string; name: string; device_key: string | null; created_at: string; last_seen: string; group_name?: string; session_started_at?: string };
@@ -160,7 +161,8 @@ export class MemoryStore implements ProgressStore {
   async joinSession(sessionId: string, studentKey: string, group: string) {
     const key = `${sessionId}|${studentKey}`;
     const previous = this.memberships.get(key);
-    this.memberships.set(key, { session_id: sessionId, student_key: studentKey, group_name: group, joined_at: previous?.joined_at ?? this.stamp() });
+    // a student who joins again without a group keeps the one they gave before
+    this.memberships.set(key, { session_id: sessionId, student_key: studentKey, group_name: !group || group === '—' ? previous?.group_name || group : group, joined_at: previous?.joined_at ?? this.stamp() });
   }
   async isSessionStudent(sessionId: string, studentKey: string) {
     return this.memberships.has(`${sessionId}|${studentKey}`);
@@ -423,7 +425,7 @@ export class MemoryStore implements ProgressStore {
         attended: [...this.checkins.values()].filter((c) => c.session_id === x.id).length })),
       best: [...groups.values()].map((g) => {
         const top = [...g].sort((a, b) => b.passed - a.passed || b.id - a.id)[0];
-        // time on the question, as in the SQL version (core.ts TIME_GAP_CAP)
+        // time on the question, as in the SQL version (stats.ts TIME_GAP_CAP)
         const mine = att.filter((a) => a.lab === top.lab && a.student_key === top.student_key).sort((a, b) => a.id - b.id);
         let seconds = 0;
         for (const [i, a] of g.entries()) {
@@ -431,7 +433,7 @@ export class MemoryStore implements ProgressStore {
           const prev = i ? g[i - 1] : mine[mine.findIndex((b) => b.id === a.id) - 1];
           if (prev) seconds += Math.min((Date.parse(a.created_at) - Date.parse(prev.created_at)) / 1000, TIME_GAP_CAP);
         }
-        return { lab: top.lab, student_key: top.student_key, exercise: top.exercise, passed: top.passed, total: top.total, attempts: g.length, first_ok: g[0].passed >= g[0].total, seconds: Math.round(seconds) };
+        return { lab: top.lab, student_key: top.student_key, exercise: top.exercise, passed: top.passed, total: top.total, attempts: g.length, first_ok: g[0].passed >= g[0].total, seconds: Math.round(seconds), last: g[g.length - 1].created_at };
       }),
       tasks: [...done].map(([k, set]) => ({ lab: k.split('|')[0], student_key: k.split('|')[1], done: set.size })),
       subs: [...this.subs.values()].filter((x) => x.session_id && labOf.has(x.session_id)).map((x) => ({ lab: x.lab, student_key: x.student_key })),
@@ -595,7 +597,7 @@ export class NeonStore implements ProgressStore {
   async joinSession(sessionId: string, studentKey: string, group: string) {
     await this.q(
       `insert into ${this.v2.members} (session_id, student_key, group_name) values ($1, $2, $3)
-       on conflict (session_id, student_key) do update set group_name = excluded.group_name`,
+       on conflict (session_id, student_key) do update set group_name = case when excluded.group_name in ('', '—') then ${this.v2.members}.group_name else excluded.group_name end`,
       [sessionId, studentKey, group],
     );
   }
@@ -731,10 +733,10 @@ export class NeonStore implements ProgressStore {
                 (select count(*) from ${v.members} m where m.session_id = s.id)::int as joined,
                 (select count(*) from ${v.checkins} c where c.session_id = s.id)::int as attended
               from ${v.sessions} s where s.lab = any($1)`, [labs]),
-      // time on each question (core.ts TIME_GAP_CAP): the gap before the first Check comes from the student's previous
+      // time on each question (stats.ts TIME_GAP_CAP): the gap before the first Check comes from the student's previous
       // Check in the lab, the rest from Check to Check on this question, each gap capped, until it was solved
       this.q(`with a as (
-                select lab, student_key, exercise, passed, total, id,
+                select lab, student_key, exercise, passed, total, id, created_at,
                   extract(epoch from created_at - lag(created_at) over (partition by lab, student_key order by id)) as gap_any,
                   extract(epoch from created_at - lag(created_at) over (partition by lab, student_key, exercise order by id)) as gap_same,
                   coalesce(bool_or(total > 0 and passed >= total) over (partition by lab, student_key, exercise order by id
@@ -743,7 +745,7 @@ export class NeonStore implements ProgressStore {
               select lab, student_key, exercise, max(passed) as passed, (array_agg(total order by passed desc, id desc))[1] as total,
                 count(*)::int as attempts, (array_agg(passed >= total order by id))[1] as first_ok,
                 coalesce(round(sum(case when gap_same is null then least(coalesce(gap_any, 0), $2) else least(gap_same, $2) end)
-                  filter (where not solved_before)), 0)::int as seconds
+                  filter (where not solved_before)), 0)::int as seconds, max(created_at) as last
               from a group by lab, student_key, exercise`, [labs, TIME_GAP_CAP]),
       this.q(`select lab, student_key, (count(distinct task) filter (where done))::int as done from ${v.tasks} where lab = any($1) group by lab, student_key`, [labs]),
       this.q(`select distinct lab, student_key from ${v.subs} where lab = any($1)`, [labs]),
@@ -756,7 +758,7 @@ export class NeonStore implements ProgressStore {
     ]);
     return {
       sessions: sessions.map((r) => ({ id: r.id, lab: r.lab, ta_name: r.ta_name, time_slot: r.time_slot, opens_at: iso(r.opens_at)!, joined: Number(r.joined), attended: Number(r.attended) })),
-      best: best.map((r) => ({ lab: r.lab, student_key: r.student_key, exercise: r.exercise, passed: Number(r.passed), total: Number(r.total), attempts: Number(r.attempts), first_ok: Boolean(r.first_ok), seconds: Number(r.seconds) })),
+      best: best.map((r) => ({ lab: r.lab, student_key: r.student_key, exercise: r.exercise, passed: Number(r.passed), total: Number(r.total), attempts: Number(r.attempts), first_ok: Boolean(r.first_ok), seconds: Number(r.seconds), last: iso(r.last) ?? undefined })),
       tasks: tasks.map((r) => ({ lab: r.lab, student_key: r.student_key, done: Number(r.done) })),
       subs: subs.map((r) => ({ lab: r.lab, student_key: r.student_key })),
       members: members.map((r) => ({ lab: r.lab, student_key: r.student_key, group_name: r.group_name, name: r.name ?? undefined, student_id: r.student_id ?? undefined })),

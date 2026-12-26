@@ -1,14 +1,17 @@
 ---
 /**
- * /admin/stats — one module's statistics, across every lab session: attendance, progress, hard exercises,
- * groups and when students work. Data: buildStats (src/lib/progress/server.ts); the charts are drawn below as SVG.
+ * /admin/stats — one module's statistics: every lab in one table, then the chosen lab's scores, where students stop,
+ * who may need help and how its questions work. Numbers: buildStats (src/lib/progress/server.ts, rules in stats.ts);
+ * the chosen lab is drawn in the browser by src/scripts/stats.ts.
  */
+import '@/styles/stats.css';
 import Base from '@/layouts/Base.astro';
 import AdminShell from '@/components/admin/AdminShell.astro';
 import { isAdmin } from '@/lib/attendance/server';
 import { access } from '@/lib/accounts/access';
 import { canOnLab } from '@/lib/accounts/labscope';
 import { buildStats, progressSetup } from '@/lib/progress/server';
+import { span, times } from '@/lib/progress/stats-text';
 import { ADMIN_MODULE_COOKIE } from '@/scripts/admin-module';
 import { hubData } from '@/lib/accounts/hub';
 import ModulePicker from '@/components/admin/ModulePicker.astro';
@@ -24,95 +27,154 @@ const pickable = (await hubData()).cards.filter((c) => a.can('module.progress', 
 const stats = allowed && progressSetup().database
   ? await buildStats(module, (lab) => canOnLab(a, 'module.progress', lab)).catch((e) => { console.error('[stats] failed', e); return null; })
   : null;
+const labs = stats?.labs ?? [];
+const t = stats?.totals;
+// opens on ?lab=…, or else on the newest lab a few students have worked on
+const chosen = labs.find((l) => l.lab === Astro.url.searchParams.get('lab')) ?? labs.findLast((l) => l.tried >= 5) ?? [...labs].sort((x, y) => y.students - x.students)[0];
+const ledSessions = stats?.sessions.some((s) => s.ta !== 'Open lab' && s.joined > 0) ?? false;
+const api = `/api/admin/progress/stats?module=${encodeURIComponent(module)}`;
 ---
 <Base title="Statistics" noindex>
   <AdminShell active="stats">
-    <section class="st container" data-st>
+    <section class="st container" data-st data-module={module}>
       <header class="st-head">
-        <h1>Statistics</h1>
-        <p class="muted">Every lab session of this module so far. Hover or tap a bar for its numbers; each chart can also show its table.</p>
-        <ModulePicker modules={pickable} current={module} href="/admin/stats?module=__M__" />
+        <div>
+          <h1>Statistics</h1>
+          <p class="muted">How each lab is going, who may need help, and which questions work.</p>
+        </div>
+        <div class="st-tools">
+          <ModulePicker modules={pickable} current={module} href="/admin/stats?module=__M__" />
+          {labs.length > 0 && <a class="btn btn-ghost" href={api} download>Download Excel</a>}
+        </div>
       </header>
 
       {!allowed ? (
         <p class="st-note">You don’t follow lab progress in this module. Pick another module in the menu.</p>
-      ) : !stats ? (
+      ) : !stats || !t ? (
         <p class="st-note">Statistics need the progress database. Open <a href="/admin/progress">Lab progress</a> for setup.</p>
-      ) : !stats.labs.length ? (
+      ) : !chosen ? (
         <p class="st-note">This module has no published labs yet.</p>
       ) : (
         <>
           <dl class="st-tiles">
-            <div><dt>Students</dt><dd data-n>{stats.totals.students}</dd><span>joined at least one session</span></div>
-            <div><dt>Sessions run</dt><dd>{stats.totals.sessions}</dd><span>across {stats.labs.length} {stats.labs.length === 1 ? 'lab' : 'labs'}</span></div>
-            {stats.totals.attendanceTaken
-              ? <div><dt>Attendance</dt><dd>{stats.totals.attendancePct}<small>%</small></dd><span>of joined students checked in</span></div>
-              : <div><dt>Attendance</dt><dd>—</dd><span>no check-in taken in these labs yet</span></div>}
-            <div><dt>Checks run</dt><dd>{stats.totals.checks}</dd><span>{stats.totals.solved} exercises solved</span></div>
-            <div><dt>First-try pass</dt><dd>{stats.totals.firstTryPct}<small>%</small></dd><span>exercises right on the first Check</span></div>
+            <div><dt>Students</dt><dd>{t.students}</dd><dd class="sub">started at least one lab</dd></div>
+            <div><dt>Questions solved</dt><dd>{t.solved.toLocaleString('en-GB')}</dd><dd class="sub">with {t.checks.toLocaleString('en-GB')} Checks</dd></div>
+            <div><dt>Right the first time</dt><dd>{t.firstTryPct}%</dd><dd class="sub">of the questions they tried</dd></div>
+            {t.attendanceTaken && <div><dt>Attendance</dt><dd>{t.attendancePct}%</dd><dd class="sub">in the sessions with a TA</dd></div>}
           </dl>
 
-          <div class="st-grid">
-            <figure class="st-card wide">
-              <figcaption><h2>Attendance by session</h2><p>Students who joined each TA-led session, and how many checked in. Labs that are open any time have no check-in, so they are not shown here.</p></figcaption>
-              <div class="st-legend" aria-hidden="true"><span><i class="k1"></i>Joined</span><span><i class="k2"></i>Checked in</span></div>
-              <div class="st-chart" data-chart="sessions"></div>
-              <details><summary>Show as table</summary><div data-table="sessions"></div></details>
-            </figure>
+          <section class="st-card" aria-labelledby="st-labs">
+            <header><h2 id="st-labs">Labs</h2><p>Choose a lab to see its details below. The bar shows the middle half of the class, the line is the middle student.</p></header>
+            <table class="st-table st-labs">
+              <thead><tr><th scope="col">Lab</th><th scope="col" class="n">Started</th><th scope="col" class="n">Finished</th><th scope="col">Scores, 0 to 100%</th><th scope="col" class="n">Time on questions</th><th scope="col" class="n">Right first time</th><th scope="col">Hardest question</th></tr></thead>
+              <tbody>
+                {labs.map((l) => (
+                  <tr data-lab-row={l.lab} class:list={{ on: l.lab === chosen.lab, idle: !l.students }}>
+                    <td class="q" data-label="Lab">{l.students ? <a href={`/admin/stats?module=${encodeURIComponent(module)}&lab=${encodeURIComponent(l.lab)}#lab`} aria-current={l.lab === chosen.lab ? 'true' : undefined}>{l.title}</a> : l.title}</td>
+                    {l.students ? (
+                      <>
+                        <td class="n" data-label="Started">{l.students}</td>
+                        <td class="n" data-label="Finished">{l.finished}</td>
+                        <td class="w-box" data-label="Scores">
+                          <span class="st-box" aria-hidden="true" style={`--a:${l.scores!.q1}%;--b:${l.scores!.q3 - l.scores!.q1}%;--m:${l.scores!.median}%`} data-tip={`Middle student: ${l.scores!.median}%\nHalf of the class is between ${l.scores!.q1}% and ${l.scores!.q3}%\nLowest ${l.scores!.min}%, highest ${l.scores!.max}%`}><i /><b /></span>
+                          <span class="num">{l.scores!.median}%</span>
+                        </td>
+                        <td class="n" data-label="Time spent">{l.time ? span(l.time.median) : '–'}</td>
+                        <td class="n" data-label="Right first time">{l.tried ? `${l.firstTryPct}%` : '–'}</td>
+                        <td class="hard" data-label="Hardest question">{l.hardest ? <><b class="mono">{l.hardest.label}</b> {l.hardest.title}</> : '–'}</td>
+                      </>
+                    ) : <td colspan="6" class="none">Nobody has started it yet</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
 
-            <figure class="st-card">
-              <figcaption><h2>Average progress by lab</h2><p>Mean score of the students in each lab.</p></figcaption>
-              <div class="st-chart" data-chart="labs"></div>
-              <details><summary>Show as table</summary><div data-table="labs"></div></details>
-            </figure>
-
-            <figure class="st-card">
-              <figcaption><h2>Groups</h2><p>Average progress per group, over all its labs.</p></figcaption>
-              <div class="st-chart" data-chart="groups"></div>
-              <details><summary>Show as table</summary><div data-table="groups"></div></details>
-            </figure>
-
-            <div class="st-filter wide">
-              <label><span>Lab</span><select class="input" data-lab></select></label>
-              <p class="muted" data-lab-sum></p>
-            </div>
-
-            <figure class="st-card">
-              <figcaption><h2>Progress spread</h2><p>How many students reached each score band in this lab.</p></figcaption>
-              <div class="st-chart" data-chart="spread"></div>
-              <details><summary>Show as table</summary><div data-table="spread"></div></details>
-            </figure>
-
-            <figure class="st-card">
-              <figcaption><h2>Students in this lab</h2><p>Each student’s score, best first. Hover a bar for their ID, group, solved questions and Checks.</p></figcaption>
-              <div class="st-chart" data-chart="people"></div>
-              <button type="button" class="btn btn-ghost btn-sm st-more" data-more-people hidden></button>
-              <details><summary>Show as table</summary><div data-table="people"></div></details>
-            </figure>
-
-            <figure class="st-card wide">
-              <figcaption><h2>Question difficulty</h2><p>Share of the lab’s students who solved each question. 2.2·3 means task 2.2, its third question. Hover a bar for the time it took.</p></figcaption>
-              <label class="st-sort"><span>Order</span>
-                <select class="input" data-ex-sort><option value="lab">As in the lab</option><option value="hard">Hardest first</option></select>
+          <section class="st-lab" id="lab" aria-labelledby="st-lab-h">
+            <header>
+              <h2 id="st-lab-h">One lab in detail</h2>
+              <label class="st-pick"><span>Lab</span>
+                <select class="input" data-lab>{labs.map((l) => <option value={l.lab} selected={l.lab === chosen.lab}>{l.title}</option>)}</select>
               </label>
-              <div class="st-chart" data-chart="exercises"></div>
-              <button type="button" class="btn btn-ghost btn-sm st-more" data-more-ex hidden></button>
-              <details><summary>Show as table</summary><div data-table="exercises"></div></details>
-            </figure>
+              <p data-lab-sum aria-live="polite"></p>
+            </header>
+            <div class="st-grid" data-lab-body>
+              <figure class="st-card">
+                <figcaption><h3>Scores</h3><p data-score-sum></p></figcaption>
+                <div class="st-chart" data-chart="scores"></div>
+                <details><summary>Show as table</summary><div data-table="scores"></div></details>
+              </figure>
 
-            <figure class="st-card wide">
-              <figcaption><h2>Where students give up</h2><p>Questions students tried but never solved, the most given-up first, and how long they kept trying before they stopped. Time on a question runs from the question before to the last try; a gap longer than 15 minutes counts as a break.</p></figcaption>
-              <div class="st-chart" data-chart="giveup"></div>
-              <button type="button" class="btn btn-ghost btn-sm st-more" data-more-quit hidden></button>
-            </figure>
+              <figure class="st-card" data-needs-questions>
+                <figcaption><h3>Where students stop</h3><p data-drop></p></figcaption>
+                <div class="st-legend" aria-hidden="true"><span><i class="k-solved"></i>Solved all of it</span><span><i class="k-tried"></i>Tried it</span><span><i class="k-rest"></i>Did not get there</span></div>
+                <ol class="st-parts" data-parts></ol>
+                <details><summary>Show as table</summary><div data-table="parts"></div></details>
+              </figure>
 
-            <figure class="st-card wide">
-              <figcaption><h2>When students work</h2><p>Checks by weekday and hour (Cairo time), all labs. Darker means busier.</p></figcaption>
-              <div class="st-chart" data-chart="heat"></div>
-              <details><summary>Show as table</summary><div data-table="heat"></div></details>
-            </figure>
-          </div>
-          <script type="application/json" data-st-data set:html={JSON.stringify(stats)} />
+              <section class="st-card wide" aria-labelledby="st-people">
+                <header>
+                  <h3 id="st-people">Students</h3>
+                  <a class="st-csv" data-csv="students" href={api} download>Download CSV</a>
+                  <p>“May need help” means a question is still wrong after 3 or more Checks, or the score is under half of the middle student’s. Open a name to see their answers.</p>
+                  <div class="st-seg" role="group" aria-label="Which students">
+                    <button type="button" data-who="help" aria-pressed="true">May need help <span></span></button>
+                    <button type="button" data-who="all" aria-pressed="false">Everyone <span></span></button>
+                  </div>
+                </header>
+                <div data-people></div>
+                <button type="button" class="btn btn-ghost btn-sm st-more" data-more="people" hidden></button>
+              </section>
+
+              <section class="st-card wide" data-needs-questions aria-labelledby="st-questions">
+                <header>
+                  <h3 id="st-questions">Questions</h3>
+                  <a class="st-csv" data-csv="questions" href={api} download>Download CSV</a>
+                  <p>2.2·3 is task 2.2, third question. Time runs from the Check before, and a break counts as 15 minutes at most.</p>
+                  <div class="st-filter">
+                    <label class="st-pick"><span>Order</span>
+                      <select class="input" data-q-order>
+                        <option value="hard">Hardest first</option>
+                        <option value="lab">As in the lab</option>
+                        <option value="first">Fewest right the first time</option>
+                        <option value="time">Longest time first</option>
+                        <option value="quit">Most gave up first</option>
+                        <option value="apart">Least useful for telling students apart</option>
+                      </select>
+                    </label>
+                    <label class="st-pick"><span>Part</span><select class="input" data-q-part></select></label>
+                  </div>
+                </header>
+                <div class="st-legend" aria-hidden="true"><span><i class="k-solved"></i>Solved it</span><span><i class="k-tried"></i>Tried it</span><span><i class="k-rest"></i>Did not try it</span></div>
+                <div data-questions></div>
+                <button type="button" class="btn btn-ghost btn-sm st-more" data-more="questions" hidden></button>
+                <details>
+                  <summary>What “Tells students apart” means</summary>
+                  <p>A good question is one that students who do well on the rest of the lab get right the first time, while the others don’t. “Check it” means the opposite happened: read its wording and its checks again. With a small class it is a hint, not a proof.</p>
+                </details>
+              </section>
+            </div>
+          </section>
+
+          <section class="st-lab" aria-labelledby="st-all">
+            <header><h2 id="st-all">All labs together</h2></header>
+            <div class="st-grid">
+              <figure class="st-card wide">
+                <figcaption><h3>When students work</h3><p>Checks by weekday and hour. Darker means busier.</p></figcaption>
+                <div class="st-chart" data-chart="heat"></div>
+                <details><summary>Show as table</summary><div data-table="heat"></div></details>
+              </figure>
+              {ledSessions && (
+                <figure class="st-card wide">
+                  <figcaption><h3>Attendance in the sessions with a TA</h3><p>Students who joined each session, and how many checked in. Labs that are open any time have no check-in.</p></figcaption>
+                  <div class="st-legend" aria-hidden="true"><span><i class="k1"></i>Joined</span><span><i class="k2"></i>Checked in</span></div>
+                  <div class="st-chart" data-chart="sessions"></div>
+                  <details><summary>Show as table</summary><div data-table="sessions"></div></details>
+                </figure>
+              )}
+            </div>
+          </section>
+          <script type="application/json" data-st-data set:html={JSON.stringify(stats).replaceAll('<', '\\u003c')} />
         </>
       )}
       <div class="st-tip" role="tooltip" data-tipbox hidden></div>
@@ -120,325 +182,8 @@ const stats = allowed && progressSetup().database
   </AdminShell>
 </Base>
 
-<style is:global>
-  .st {
-    --s1: #2a78d6; --s2: #eb6834; --seq0: #edf3fb;
-    --h1: #cde2fb; --h2: #9ec5f4; --h3: #6da7ec; --h4: #3987e5; --h5: #256abf; --h6: #184f95;
-    min-height: 80dvh; padding-top: calc(var(--nav-h) + 44px); padding-bottom: 100px; display: grid; gap: 22px; align-content: start;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:where(:not([data-theme='light'])) .st { --s1: #3987e5; --s2: #d95926; --seq0: #1d2530; --h1: #104281; --h2: #184f95; --h3: #256abf; --h4: #3987e5; --h5: #6da7ec; --h6: #9ec5f4; }
-  }
-  :root[data-theme='dark'] .st { --s1: #3987e5; --s2: #d95926; --seq0: #1d2530; --h1: #104281; --h2: #184f95; --h3: #256abf; --h4: #3987e5; --h5: #6da7ec; --h6: #9ec5f4; }
-
-  .st-head h1 { font-size: var(--fs-xl); letter-spacing: -.04em; text-wrap: balance; }
-  .st-head p { max-width: 70ch; margin-top: 6px; }
-  .st-note { padding: 18px; border-radius: var(--r-lg); border: 1px solid var(--line-2); background: var(--surface); }
-
-  .st-tiles { display: flex; flex-wrap: wrap; gap: 1px; margin: 0; border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; background: var(--line); }
-  .st-tiles > div { flex: 1 1 170px; display: grid; gap: 2px; align-content: start; padding: 16px 18px; background: var(--surface); }
-  .st-tiles dt { font-size: 13px; font-weight: 600; color: var(--text-2); }
-  .st-tiles dd { margin: 0; font-family: var(--font-display); font-size: 2rem; letter-spacing: -.03em; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--text); }
-  .st-tiles dd small { font-size: 1rem; color: var(--text-3); margin-left: 2px; }
-  .st-tiles span { font-size: 12.5px; color: var(--text-3); }
-
-  .st-grid { display: grid; gap: 16px; }
-  @media (min-width: 1100px) { .st-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } .st-grid .wide { grid-column: 1 / -1; } }
-  .st-card { margin: 0; display: grid; gap: 12px; align-content: start; padding: 18px 20px; border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--surface); min-width: 0; }
-  .st-card h2 { font-size: var(--fs-lg); letter-spacing: -.02em; }
-  .st-card figcaption p { margin-top: 2px; font-size: 13.5px; color: var(--text-2); max-width: 65ch; }
-  .st-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--text-2); }
-  .st-legend span { display: inline-flex; align-items: center; gap: 6px; }
-  .st-legend i { width: 10px; height: 10px; border-radius: 3px; }
-  .st-legend .k1 { background: var(--s1); }
-  .st-legend .k2 { background: var(--s2); }
-  .st-chart { position: relative; min-height: 80px; }
-  .st-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
-  .st-chart text { font-family: var(--font-sans, inherit); }
-  .st-chart .ax { fill: var(--text-3); font-size: 11.5px; }
-  .st-chart .lb { fill: var(--text-2); font-size: 12.5px; }
-  .st-chart .vl { fill: var(--text); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .st-chart .grid { stroke: var(--line); stroke-width: 1; }
-  .st-chart .base { stroke: var(--line-2); stroke-width: 1; }
-  .st-chart [data-tip] { cursor: default; transition: opacity 120ms; }
-  .st-chart.hovering [data-tip]:not(.hot) { opacity: .45; }
-  .st-chart .empty { padding: 26px 0; text-align: center; color: var(--text-3); font-size: 14px; }
-  .st-card details { font-size: 13px; }
-  .st-card summary { cursor: pointer; color: var(--text-3); width: max-content; }
-  .st-card summary:hover { color: var(--text); }
-  .st-card table { width: 100%; margin-top: 8px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-  .st-card th, .st-card td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; }
-  .st-card th { font-weight: 600; color: var(--text-2); }
-  .st-card td.n, .st-card th.n { text-align: right; }
-  .st-card details > div { overflow-x: auto; }
-
-  .st-filter { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 18px; padding-top: 6px; }
-  .st-filter label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: var(--text-2); }
-  .st-filter select { height: 40px; padding: 0 12px; border-radius: 10px; min-width: min(320px, 100%); }
-  .st-filter p { font-size: 14px; padding-bottom: 10px; }
-
-  .st-chart .at { fill: var(--text-2); font-size: 12px; font-weight: 600; }
-  .st-more { justify-self: start; }
-  .st-sort { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-2); }
-  .st-card .st-sort select { width: auto; height: 34px; padding: 0 10px; border-radius: 8px; }
-  .st-scale { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; font-size: 12px; color: var(--text-3); }
-  .st-scale i { width: 22px; height: 12px; border-radius: 3px; }
-  .st-scale span { margin: 0 4px; }
-  .st-scale .st-scale-n { margin-left: 12px; color: var(--text-2); }
-  .st-tip { position: fixed; z-index: 300; pointer-events: none; max-width: 260px; padding: 8px 10px; border-radius: 10px; background: var(--text); color: var(--bg); font-size: 12.5px; line-height: 1.45; box-shadow: var(--shadow-lg); }
-  .st-tip b { display: block; font-size: 13px; }
-</style>
-
 <script>
   import { onPageLoad } from '@/scripts/page-load';
-
-  type Exercise = { id: string; task: string; title: string; tried: number; solvedPct: number; avgTries: number; firstTryPct: number; solveSec?: number; gaveUp?: number; giveUpSec?: number };
-  type Person = { name: string; id: string; group: string; percent: number; solved: number; tries: number; seconds?: number };
-  type Stats = {
-    totals: { attendanceTaken?: boolean };
-    sessions: { id: string; lab: string; ta: string; slot: string; at: string; joined: number; attended: number }[];
-    labs: { lab: string; title: string; students: number; sessions: number; avgPercent: number; finished: number; spread: number[]; exercises: Exercise[]; people: Person[] }[];
-    groups: { group: string; entries: number; avgPercent: number }[];
-    heat: number[][];
-  };
-  /** the permanent session of a lab that is open any time: it never takes attendance */
-  const OPEN_LAB = 'Open lab';
-  const NS = 'http://www.w3.org/2000/svg';
-  const svg = (tag: string, attrs: Record<string, string | number> = {}, text?: string) => {
-    const el = document.createElementNS(NS, tag);
-    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
-    if (text != null) el.textContent = text;
-    return el;
-  };
-  const esc = (s: string) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-  /** a bar with 4px rounded ends away from the baseline */
-  const barPath = (x: number, y: number, w: number, h: number, horizontal: boolean) => {
-    const r = Math.min(4, horizontal ? h / 2 : w / 2, horizontal ? w : h);
-    if (h <= 0 || w <= 0) return '';
-    return horizontal
-      ? `M${x},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h - r}Q${x + w},${y + h} ${x + w - r},${y + h}H${x}Z`
-      : `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
-  };
-  /** a top value that splits into four whole-number steps (0, 1, 2, 3, 4 · 0, 2, 4, 6, 8 · …) */
-  const niceMax = (v: number) => {
-    const raw = Math.max(1, v / 4);
-    const p = 10 ** Math.floor(Math.log10(raw));
-    return 4 * [1, 2, 3, 4, 5, 6, 8, 10].map((m) => m * p).find((m) => m >= raw)!;
-  };
-  const table = (head: string[], rows: (string | number)[][], numeric: number[] = []) =>
-    `<table><thead><tr>${head.map((h, i) => `<th${numeric.includes(i) ? ' class="n"' : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows
-      .map((r) => `<tr>${r.map((c, i) => `<td${numeric.includes(i) ? ' class="n"' : ''}>${esc(String(c))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-  const empty = (el: HTMLElement, text: string) => void (el.innerHTML = `<p class="empty">${esc(text)}</p>`);
-  /** 45s · 4m 05s · 1h 12m */
-  const dur = (sec = 0) => sec < 60 ? `${sec}s` : sec < 3600 ? `${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, '0')}s` : `${Math.floor(sec / 3600)}h ${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}m`;
-  type Scale = { max: number; ticks: number[]; tick: (v: number) => string; value: (v: number) => string };
-  const PERCENT: Scale = { max: 100, ticks: [0, 25, 50, 75, 100], tick: (v) => `${v}%`, value: (v) => `${v}%` };
-
-  /** vertical bars, one or two series side by side, with both axes titled */
-  function vBars(el: HTMLElement, cats: string[], series: { color: string; values: number[] }[], tip: (i: number) => string, axis: { x: string; y: string }) {
-    const W = Math.max(280, el.clientWidth), H = 250, L = 52, B = 50, T = 10;
-    const max = niceMax(Math.max(1, ...series.flatMap((s) => s.values)));
-    const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${axis.y} by ${axis.x}` });
-    for (let k = 0; k <= 4; k++) {
-      const y = T + ((H - T - B) * k) / 4;
-      root.append(svg('line', { x1: L, x2: W, y1: y, y2: y, class: k === 4 ? 'base' : 'grid' }), svg('text', { x: L - 8, y: y + 4, 'text-anchor': 'end', class: 'ax' }, String(Math.round(max - (max * k) / 4))));
-    }
-    root.append(
-      svg('text', { x: 12, y: T + (H - T - B) / 2, 'text-anchor': 'middle', class: 'at', transform: `rotate(-90 12 ${T + (H - T - B) / 2})` }, axis.y),
-      svg('text', { x: L + (W - L) / 2, y: H - 4, 'text-anchor': 'middle', class: 'at' }, axis.x));
-    const slot = (W - L) / cats.length;
-    const bw = Math.min(36, Math.max(4, (slot * 0.7 - 2 * (series.length - 1)) / series.length));
-    const every = Math.ceil(cats.length / Math.max(1, Math.floor((W - L) / 58)));
-    cats.forEach((c, i) => {
-      const g = svg('g', { 'data-tip': tip(i), tabindex: 0 });
-      const groupW = bw * series.length + 2 * (series.length - 1);
-      const x0 = L + slot * i + (slot - groupW) / 2;
-      g.append(svg('rect', { x: L + slot * i, y: T, width: slot, height: H - T - B, fill: 'transparent' }));
-      series.forEach((s, j) => {
-        const h = ((H - T - B) * s.values[i]) / max;
-        const d = barPath(x0 + j * (bw + 2), H - B - h, bw, h, false);
-        if (d) g.append(svg('path', { d, fill: s.color }));
-      });
-      root.append(g);
-      if (i % every === 0) root.append(svg('text', { x: L + slot * i + slot / 2, y: H - B + 17, 'text-anchor': 'middle', class: 'ax' }, c));
-    });
-    el.replaceChildren(root);
-  }
-
-  /** horizontal bars on a 0–100 % scale with the value at the end of each bar and a titled axis */
-  function hBars(el: HTMLElement, rows: { label: string; value: number; tip: string; text?: string }[], axisTitle: string, scale: Scale = PERCENT, color = 'var(--s1)') {
-    if (!rows.length) return empty(el, 'No data yet.');
-    const W = Math.max(280, el.clientWidth);
-    const labelW = Math.min(Math.round(W * 0.45), 300), row = 28, T = 4, B = 40, H = T + rows.length * row + B, R = 44;
-    const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': axisTitle });
-    const x = (v: number) => labelW + ((W - labelW - R) * Math.min(v, scale.max)) / scale.max;
-    for (const v of scale.ticks) root.append(svg('line', { x1: x(v), x2: x(v), y1: T, y2: H - B, class: v === 0 ? 'base' : 'grid' }), svg('text', { x: x(v), y: H - B + 16, 'text-anchor': 'middle', class: 'ax' }, scale.tick(v)));
-    root.append(svg('text', { x: x(scale.max / 2), y: H - 6, 'text-anchor': 'middle', class: 'at' }, axisTitle));
-    rows.forEach((r, i) => {
-      const y = T + i * row;
-      const g = svg('g', { 'data-tip': r.tip, tabindex: 0 });
-      const fit = Math.floor((labelW - 12) / 6.6); // ~6.6px per character at 12.5px
-      const label = r.label.length > fit ? `${r.label.slice(0, fit - 1)}…` : r.label;
-      g.append(svg('rect', { x: 0, y, width: W, height: row, fill: 'transparent' }), svg('text', { x: labelW - 10, y: y + row / 2 + 4, 'text-anchor': 'end', class: 'lb' }, label));
-      const d = barPath(x(0), y + 6, x(r.value) - x(0), row - 12, true);
-      if (d) g.append(svg('path', { d, fill: color }));
-      g.append(svg('text', { x: x(r.value) + 6, y: y + row / 2 + 4, class: 'vl' }, r.text ?? scale.value(r.value)));
-      root.append(g);
-    });
-    el.replaceChildren(root);
-  }
-
-  /** weekday × hour, one blue ramp light → dark, with its scale */
-  function heat(el: HTMLElement, grid: number[][]) {
-    const used = grid.flatMap((r) => r.map((n, h) => (n ? h : -1))).filter((h) => h >= 0);
-    const from = Math.min(8, ...used), to = Math.max(20, ...used);
-    const hours = Array.from({ length: to - from + 1 }, (_, i) => from + i);
-    const max = Math.max(1, ...grid.flat());
-    const steps = ['var(--h1)', 'var(--h2)', 'var(--h3)', 'var(--h4)', 'var(--h5)', 'var(--h6)'];
-    const step = (n: number) => Math.min(5, Math.floor((n / max) * 6));
-    const W = Math.max(320, el.clientWidth), L = 40, T = 4, B = 44;
-    const cw = (W - L) / hours.length, ch = Math.min(30, Math.max(18, cw * 0.8)), H = T + 7 * ch + B;
-    const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Checks by weekday and hour' });
-    grid.forEach((row, d) => {
-      root.append(svg('text', { x: L - 8, y: T + d * ch + ch / 2 + 4, 'text-anchor': 'end', class: 'ax' }, DAYS[d]));
-      hours.forEach((hr, i) => {
-        const n = row[hr];
-        root.append(svg('rect', {
-          x: L + i * cw + 1, y: T + d * ch + 1, width: Math.max(1, cw - 2), height: ch - 2, rx: 3,
-          fill: n ? steps[step(n)] : 'var(--seq0)',
-          'data-tip': `<b>${DAYS[d]} ${String(hr).padStart(2, '0')}:00–${String(hr).padStart(2, '0')}:59</b>${n} ${n === 1 ? 'Check' : 'Checks'}`,
-        }));
-      });
-    });
-    const every = cw < 26 ? 3 : cw < 40 ? 2 : 1;
-    hours.forEach((hr, i) => i % every === 0 && root.append(svg('text', { x: L + i * cw + cw / 2, y: T + 7 * ch + 16, 'text-anchor': 'middle', class: 'ax' }, String(hr).padStart(2, '0'))));
-    root.append(svg('text', { x: L + (W - L) / 2, y: H - 4, 'text-anchor': 'middle', class: 'at' }, 'Hour of the day (Cairo time)'));
-    el.replaceChildren(root);
-    // the scale: what light and dark mean, in Checks per hour
-    const bound = (k: number) => Math.ceil((k * max) / 6);
-    const legend = document.createElement('div');
-    legend.className = 'st-scale';
-    legend.innerHTML = `<span>Fewer</span>${steps.map((c, k) => `<i style="background:${c}" title="${k === 0 ? 1 : bound(k)}–${bound(k + 1)} Checks"></i>`).join('')}<span>More</span><span class="st-scale-n">1 – ${max} Checks in an hour</span>`;
-    el.append(legend);
-  }
-
-  onPageLoad(() => {
-    const root = document.querySelector<HTMLElement>('[data-st]');
-    const raw = root?.querySelector('[data-st-data]')?.textContent;
-    if (!root || !raw || root.dataset.wired) return;
-    root.dataset.wired = '1';
-    const d = JSON.parse(raw) as Stats;
-    const $ = (s: string) => root.querySelector<HTMLElement>(s)!;
-    const pick = $('[data-lab]') as HTMLSelectElement;
-    const sortEx = $('[data-ex-sort]') as HTMLSelectElement;
-    const busiest = [...d.labs].sort((a, b) => b.students - a.students)[0];
-    pick.replaceChildren(...d.labs.map((l) => new Option(l.title, l.lab, false, l.lab === busiest?.lab)));
-    let allEx = false;
-    let allPeople = false;
-    let allQuit = false;
-    const SHOW = 20;
-
-    const drawAll = () => {
-      const labTitle = (id: string) => d.labs.find((l) => l.lab === id)?.title ?? id;
-      // attendance only means something for TA sessions with a check-in; the open labs' permanent session has none
-      const sessions = d.sessions.filter((s) => s.ta !== OPEN_LAB).slice(-16);
-      if (sessions.length) vBars($('[data-chart="sessions"]'), sessions.map((s) => day(s.at)), [
-        { color: 'var(--s1)', values: sessions.map((s) => s.joined) },
-        { color: 'var(--s2)', values: sessions.map((s) => s.attended) },
-      ], (i) => {
-        const s = sessions[i];
-        return `<b>${esc(labTitle(s.lab))}</b>${esc(day(s.at))} · ${esc(s.slot)} · ${esc(s.ta)}<br>${s.joined} joined · ${s.attended} checked in${s.joined ? ` (${Math.round((100 * s.attended) / s.joined)}%)` : ''}`;
-      }, { x: 'Session date', y: 'Students' });
-      else empty($('[data-chart="sessions"]'), 'No TA-led sessions yet. Labs that are open any time have no check-in.');
-      $('[data-table="sessions"]').innerHTML = table(['Date', 'Lab', 'Time slot', 'TA', 'Joined', 'Checked in'], d.sessions.map((s) => [day(s.at), labTitle(s.lab), s.slot, s.ta, s.joined, s.ta === OPEN_LAB ? '—' : s.attended]), [4, 5]);
-
-      hBars($('[data-chart="labs"]'), d.labs.map((l) => ({ label: l.title, value: l.avgPercent, tip: `<b>${esc(l.title)}</b>${l.students} students · ${l.sessions} sessions<br>average ${l.avgPercent}% · ${l.finished} at 80%+` })), 'Average score of its students');
-      $('[data-table="labs"]').innerHTML = table(['Lab', 'Students', 'Sessions', 'Average', '80%+'], d.labs.map((l) => [l.title, l.students, l.sessions, `${l.avgPercent}%`, l.finished]), [1, 2, 3, 4]);
-
-      hBars($('[data-chart="groups"]'), d.groups.map((g) => ({ label: g.group, value: g.avgPercent, tip: `<b>${esc(g.group)}</b>average ${g.avgPercent}% over ${g.entries} lab ${g.entries === 1 ? 'entry' : 'entries'}` })), 'Average score of the group');
-      $('[data-table="groups"]').innerHTML = table(['Group', 'Lab entries', 'Average'], d.groups.map((g) => [g.group, g.entries, `${g.avgPercent}%`]), [1, 2]);
-
-      const lab = d.labs.find((l) => l.lab === pick.value) ?? d.labs[0];
-      $('[data-lab-sum]').textContent = `${lab.students} students · ${lab.sessions} ${lab.sessions === 1 ? 'session' : 'sessions'} · average ${lab.avgPercent}%`;
-      const bands = lab.spread.map((_, i) => (i === 9 ? '90–100' : `${i * 10}–${i * 10 + 9}`));
-      vBars($('[data-chart="spread"]'), bands, [{ color: 'var(--s1)', values: lab.spread }], (i) => `<b>${bands[i]}%</b>${lab.spread[i]} ${lab.spread[i] === 1 ? 'student' : 'students'}`, { x: 'Score in this lab (%)', y: 'Students' });
-      $('[data-table="spread"]').innerHTML = table(['Score', 'Students'], bands.map((b, i) => [`${b}%`, lab.spread[i]]), [1]);
-
-      // students, best first
-      const people = lab.people ?? [];
-      const shownPeople = allPeople ? people : people.slice(0, SHOW);
-      hBars($('[data-chart="people"]'), shownPeople.map((p) => ({
-        label: `${p.name}${p.id ? ` · ${p.id}` : ''}`, value: p.percent,
-        tip: `<b>${esc(p.name)}</b>${p.id ? `ID ${esc(p.id)}` : ''}${p.group ? ` · ${esc(p.group)}` : ''}<br>score ${p.percent}% · ${p.solved} solved · ${p.tries} Checks<br>time on the questions: ${dur(p.seconds)}`,
-      })), 'Score in this lab');
-      const morePeople = $('[data-more-people]') as HTMLButtonElement;
-      morePeople.hidden = people.length <= SHOW;
-      morePeople.textContent = allPeople ? `Show the top ${SHOW}` : `Show all ${people.length} students`;
-      $('[data-table="people"]').innerHTML = table(['Student', 'ID', 'Group', 'Score', 'Solved', 'Checks', 'Time'], people.map((p) => [p.name, p.id, p.group || '—', `${p.percent}%`, p.solved, p.tries, dur(p.seconds)]), [3, 4, 5, 6]);
-
-      // each question: its task number and its place in the task (2.2·3 = task 2.2, third question)
-      const count = new Map<string, number>();
-      const named = lab.exercises.map((e) => { const k = (count.get(e.task) ?? 0) + 1; count.set(e.task, k); return { ...e, label: `${e.task || '–'}·${k} ${e.title}` }; });
-      const ordered = sortEx.value === 'hard' ? [...named].sort((a, b) => a.solvedPct - b.solvedPct || b.avgTries - a.avgTries) : named;
-      const shownEx = allEx ? ordered : ordered.slice(0, SHOW);
-      hBars($('[data-chart="exercises"]'), shownEx.map((e) => ({
-        label: e.label, value: e.solvedPct,
-        tip: `<b>${esc(e.label)}</b>${e.solvedPct}% of the lab’s students solved it · ${e.tried} tried<br>${e.avgTries} Checks on average · ${e.firstTryPct}% right the first time<br>time to solve: ${dur(e.solveSec)} (median)${e.gaveUp ? `<br>${e.gaveUp} gave up after ${dur(e.giveUpSec)} (median)` : ''}`,
-      })), 'Students who solved it');
-      const moreEx = $('[data-more-ex]') as HTMLButtonElement;
-      moreEx.hidden = named.length <= SHOW;
-      moreEx.textContent = allEx ? `Show the first ${SHOW}` : `Show all ${named.length} questions`;
-      $('[data-table="exercises"]').innerHTML = table(['Question', 'Solved', 'Tried', 'Avg Checks', 'First try', 'Time to solve', 'Gave up', 'Time before giving up'],
-        ordered.map((e) => [e.label, `${e.solvedPct}%`, e.tried, e.avgTries, `${e.firstTryPct}%`, e.solveSec ? dur(e.solveSec) : '—', e.gaveUp ?? 0, e.gaveUp ? dur(e.giveUpSec) : '—']), [1, 2, 3, 4, 5, 6, 7]);
-
-      // where they give up: tried, never solved — and how long they kept trying first
-      const quit = named.filter((e) => (e.gaveUp ?? 0) > 0).sort((a, b) => (b.gaveUp ?? 0) - (a.gaveUp ?? 0) || (b.giveUpSec ?? 0) - (a.giveUpSec ?? 0));
-      const shownQuit = allQuit ? quit : quit.slice(0, 15);
-      const top = niceMax(Math.max(1, ...shownQuit.map((e) => Math.ceil((e.giveUpSec ?? 0) / 60))));
-      if (shownQuit.length) hBars($('[data-chart="giveup"]'), shownQuit.map((e) => ({
-        label: e.label, value: (e.giveUpSec ?? 0) / 60, text: `${dur(e.giveUpSec)} · ${e.gaveUp} gave up`,
-        tip: `<b>${esc(e.label)}</b>${e.gaveUp} of ${e.tried} who tried it gave up<br>they kept trying for ${dur(e.giveUpSec)} (median) first`,
-      })), 'Minutes of trying before giving up (median)', { max: top, ticks: [0, top / 4, top / 2, (3 * top) / 4, top], tick: (v) => `${v}m`, value: (v) => `${Math.round(v)}m` }, 'var(--s2)');
-      else empty($('[data-chart="giveup"]'), 'Nobody has given up on a question in this lab.');
-      const moreQuit = $('[data-more-quit]') as HTMLButtonElement;
-      moreQuit.hidden = quit.length <= 15;
-      moreQuit.textContent = allQuit ? 'Show the top 15' : `Show all ${quit.length} questions`;
-
-      heat($('[data-chart="heat"]'), d.heat);
-      $('[data-table="heat"]').innerHTML = table(['Day', ...Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0'))], d.heat.map((r, i) => [DAYS[i], ...r]), Array.from({ length: 24 }, (_, i) => i + 1));
-    };
-    drawAll();
-    pick.addEventListener('change', () => { allEx = false; allPeople = false; allQuit = false; drawAll(); });
-    $('[data-more-quit]').addEventListener('click', () => { allQuit = !allQuit; drawAll(); });
-    sortEx.addEventListener('change', drawAll);
-    $('[data-more-ex]').addEventListener('click', () => { allEx = !allEx; drawAll(); });
-    $('[data-more-people]').addEventListener('click', () => { allPeople = !allPeople; drawAll(); });
-    let last = root.clientWidth;
-    const ro = new ResizeObserver(() => { if (Math.abs(root.clientWidth - last) > 8) { last = root.clientWidth; drawAll(); } });
-    ro.observe(root);
-
-    // one tooltip for every chart: hover, focus or tap a mark
-    const tipBox = $('[data-tipbox]');
-    const show = (mark: Element | null, x: number, y: number) => {
-      root.querySelectorAll('.hot').forEach((m) => m.classList.remove('hot'));
-      root.querySelectorAll('.hovering').forEach((c) => c.classList.remove('hovering'));
-      if (!mark) return void (tipBox.hidden = true);
-      mark.classList.add('hot');
-      mark.closest('.st-chart')?.classList.add('hovering');
-      tipBox.innerHTML = mark.getAttribute('data-tip')!;
-      tipBox.hidden = false;
-      const w = tipBox.offsetWidth, h = tipBox.offsetHeight;
-      tipBox.style.left = `${Math.min(innerWidth - w - 8, Math.max(8, x + 14))}px`;
-      tipBox.style.top = `${y - h - 12 < 8 ? y + 18 : y - h - 12}px`;
-    };
-    root.addEventListener('pointermove', (e) => show((e.target as Element).closest?.('.st-chart [data-tip]') ?? null, e.clientX, e.clientY));
-    root.addEventListener('pointerleave', () => show(null, 0, 0));
-    root.addEventListener('focusin', (e) => {
-      const m = (e.target as Element).closest?.('.st-chart [data-tip]');
-      if (m) { const r = m.getBoundingClientRect(); show(m, r.left + r.width / 2, r.top); }
-    });
-    root.addEventListener('focusout', () => show(null, 0, 0));
-  });
+  import { initStats } from '@/scripts/stats';
+  onPageLoad(initStats);
 </script>
