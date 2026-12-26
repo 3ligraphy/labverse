@@ -83,6 +83,7 @@ if (!(await access(Astro.cookies)).can('platform.settings')) return Astro.redire
 
 <script>
   import { onPageLoad } from '@/scripts/page-load';
+  import { safeFetch } from '@/scripts/net';
   import { guardUnsaved } from '@/scripts/unsaved';
   type Kit = 'core' | 'mobile' | 'web';
   type NodeInfo = { type: string; kit: Kit; label: string; hint: string; glyph: string; color: string };
@@ -104,7 +105,7 @@ if (!(await access(Astro.cookies)).can('platform.settings')) return Astro.redire
     const box = root.querySelector<HTMLElement>('[data-groups]')!;
     const q = root.querySelector<HTMLInputElement>('[data-q]')!;
 
-    const res = await fetch('/api/admin/platform/components', { cache: 'no-store' });
+    const res = await safeFetch('/api/admin/platform/components', { cache: 'no-store' });
     const data = (await res.json().catch(() => ({}))) as Data & { error?: string };
     if (!res.ok) { box.innerHTML = `<p class="cmp-err" role="alert">${esc(data.error ?? 'Could not load the modules.')}</p>`; return; }
 

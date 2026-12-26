@@ -228,6 +228,7 @@ if (!file) return Astro.redirect('/admin/project', 303);
 
 <script>
   import { onPageLoad } from '@/scripts/page-load';
+  import { RELOAD, answer, notLoaded, plain, safeFetch } from '@/scripts/net';
   import { buildGroups, emptyPlan, ideasAsChoices, randomIdea, type Canon, type Group, type Plan, type Student } from '@/lib/project-files/groups';
   import type { IdeaDetails } from '@/lib/project-files/idea-details';
   import type { DocText } from '@/scripts/doc-text';
@@ -237,6 +238,8 @@ if (!file) return Astro.redirect('/admin/project', 303);
 
   const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  /** the reason, ending in what to do (some reasons already say it) */
+  const tryAgain = (error: unknown) => { const why = plain(error, 'It did not work.'); return /try again/i.test(why) ? why : `${why} Try again.`; };
   const when = (iso: string) => (iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
 
   onPageLoad(() => {
@@ -350,7 +353,7 @@ if (!file) return Astro.redirect('/admin/project', 303);
         if (el) { el.className = `fb-idea-msg ${err ? 'err' : 'ok'}`; el.textContent = text; }
       };
       try {
-        const res = await fetch(`/api/admin/project/feedback?file=${encodeURIComponent(fileId)}`, {
+        const res = await safeFetch(`/api/admin/project/feedback?file=${encodeURIComponent(fileId)}`, {
           method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'choice', key: g.key, idea: name, mode }),
         });
         if (res.status === 401) return location.reload();
@@ -360,7 +363,7 @@ if (!file) return Astro.redirect('/admin/project', 303);
       } catch (error) {
         if (before) plan.choices[g.key] = before; else delete plan.choices[g.key];
         redrawIdeas(g);
-        note(`${error instanceof Error ? error.message : 'Could not save.'} Try again.`, true);
+        note(tryAgain(error), true);
       }
     };
 
@@ -396,13 +399,11 @@ if (!file) return Astro.redirect('/admin/project', 303);
     /** Each hand-in's text, read once per visit. */
     const docs = new Map<string, Promise<DocText>>();
     const textOf = async (e: Entry): Promise<DocText> => {
-      if (!docs.has(e.id)) docs.set(e.id, import('@/scripts/doc-text').then(({ readDocText }) => readDocText(e.url)).catch((err) => ({ error: String(err?.message ?? err) })));
+      if (!docs.has(e.id)) docs.set(e.id, import('@/scripts/doc-text').then(({ readDocText }) => readDocText(e.url)).catch((err) => ({ error: plain(err, 'The file could not be read.') })));
       const doc = await docs.get(e.id)!;
       if ('error' in doc) docs.delete(e.id); // try again next time
       return doc;
     };
-    /** The page's code changed since it was opened (a deploy, or the dev server restarted): only a reload helps. */
-    const STALE = /dynamically imported module|importing a module script failed/i;
     /** The group's hand-ins, the ones whose file named this idea first. */
     const sourcesFor = (g: Group, name: string) => {
       const mine = entries.filter((e) => g.entries.includes(e.id));
@@ -432,13 +433,13 @@ if (!file) return Astro.redirect('/admin/project', 303);
           if (details) { found = { details, entry: e }; break; }
         }
       } catch (error) {
-        firstError = String((error as Error)?.message ?? error);
+        firstError = plain(error, 'The proposal could not be read.');
       }
       if (dFor?.g !== g || dFor.name !== name) return; // another idea was opened meanwhile
       const source = found?.entry ?? sourcesFor(g, name)[0];
       if (source) { dOpen.href = source.url; dOpen.hidden = false; dOpen.textContent = `Open ${source.name.split(' ')[0]}'s proposal ↗`; }
-      if (!found && STALE.test(firstError)) {
-        dBody.innerHTML = '<p class="fb-d-empty">This page was updated after you opened it, so it can’t read the proposal. Reload the page and open the details again.</p><p><button type="button" class="btn btn-primary btn-sm" data-d-reload>Reload page</button></p>';
+      if (!found && firstError === RELOAD) {
+        dBody.innerHTML = `<p class="fb-d-empty">${RELOAD}</p><p><button type="button" class="btn btn-primary btn-sm" data-d-reload>Reload page</button></p>`;
         dBody.querySelector('[data-d-reload]')!.addEventListener('click', () => location.reload());
         return;
       }
@@ -524,7 +525,7 @@ if (!file) return Astro.redirect('/admin/project', 303);
       const status = el?.querySelector<HTMLElement>('[data-status]');
       const text = texts.get(g.key) ?? '';
       try {
-        const res = await fetch(`/api/admin/project/feedback?file=${encodeURIComponent(fileId)}`, {
+        const res = await safeFetch(`/api/admin/project/feedback?file=${encodeURIComponent(fileId)}`, {
           method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: g.key, text, entries: g.entries }),
         });
         if (res.status === 401) return location.reload();
@@ -534,7 +535,7 @@ if (!file) return Astro.redirect('/admin/project', 303);
         if (status && !pending.has(g.key)) { status.className = 'ok'; status.innerHTML = savedLine(g.key); }
         return true;
       } catch (error) {
-        if (status) { status.className = 'err'; status.textContent = `${error instanceof Error ? error.message : 'Could not save.'} Keep this tab open and try again.`; }
+        if (status) { status.className = 'err'; status.textContent = `${plain(error, 'Could not save.')} Your text is still here: keep this tab open.`; }
         return false;
       }
     };
@@ -633,7 +634,7 @@ if (!file) return Astro.redirect('/admin/project', 303);
       releaseBtn.dataset.armed = '';
       releaseBtn.disabled = true;
       try {
-        const res = await fetch(`/api/admin/project/feedback?file=${encodeURIComponent(fileId)}`, {
+        const res = await safeFetch(`/api/admin/project/feedback?file=${encodeURIComponent(fileId)}`, {
           method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'release', published: next }),
         });
         if (res.status === 401) return location.reload();
@@ -644,7 +645,7 @@ if (!file) return Astro.redirect('/admin/project', 303);
         say(next ? 'Published: each student can now look up their own result on the Project page.' : 'Hidden: students no longer see the results.');
       } catch (error) {
         releaseBtn.disabled = false;
-        say(`${error instanceof Error ? error.message : 'Could not save.'} Try again.`, true);
+        say(tryAgain(error), true);
       }
     });
 
@@ -712,10 +713,9 @@ if (!file) return Astro.redirect('/admin/project', 303);
     seenRefresh.addEventListener('click', async () => {
       seenRefresh.disabled = true;
       try {
-        const res = await fetch(`/api/admin/project/feedback?file=${encodeURIComponent(fileId)}`, { cache: 'no-store' });
+        const res = await safeFetch(`/api/admin/project/feedback?file=${encodeURIComponent(fileId)}`, { cache: 'no-store' });
         if (res.status === 401) return location.reload();
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? 'Could not load.');
+        const data = await answer<any>(res, 'Could not load the feedback.');
         // only the lookups are refreshed, so feedback being typed is left alone
         setViews(data.views);
         renderSeen();
@@ -728,7 +728,7 @@ if (!file) return Astro.redirect('/admin/project', 303);
         });
         say('Updated who checked their result.');
       } catch (error) {
-        say(`${error instanceof Error ? error.message : 'Could not load.'} Try again.`, true);
+        say(tryAgain(error), true);
       } finally {
         seenRefresh.disabled = false;
       }
@@ -736,10 +736,9 @@ if (!file) return Astro.redirect('/admin/project', 303);
 
     async function load() {
       try {
-        const res = await fetch(`/api/admin/project/feedback?file=${encodeURIComponent(fileId)}`, { cache: 'no-store' });
+        const res = await safeFetch(`/api/admin/project/feedback?file=${encodeURIComponent(fileId)}`, { cache: 'no-store' });
         if (res.status === 401) return location.reload();
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? 'Could not load.');
+        const data = await answer<any>(res, 'Could not load the feedback.');
         entries = data.entries;
         plan = data.plan;
         canon = data.canon ?? null;
@@ -760,8 +759,8 @@ if (!file) return Astro.redirect('/admin/project', 303);
         renderSeen();
         live.textContent = `${plural(groups.length, 'group')} · loaded ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
       } catch (error) {
-        live.textContent = error instanceof Error ? error.message : 'Could not load.';
-        cards.innerHTML = `<p class="muted">${esc(live.textContent)}</p>`;
+        live.textContent = 'Not loaded';
+        cards.innerHTML = `<p class="muted">${notLoaded(error, 'Could not load the feedback.')}</p>`;
       }
     }
 

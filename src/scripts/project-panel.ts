@@ -7,7 +7,8 @@
  * Plus the App builds box: the build list for the builder and the upload of the build ZIPs it makes.
  * The repo is looked for in the hand-in here, once per hand-in version, and saved for every TA.
  */
-import { upload } from '@vercel/blob/client';
+import { uploadFile } from '@/scripts/blob-upload';
+import { notDownloaded, plain, safeFetch } from '@/scripts/net';
 import { builderFault, findRepo } from '@/lib/previews/core';
 import { loadPdfjs, renderPdf, unzip } from '@/scripts/doc-text';
 import { appSource, type AppSource } from '@/scripts/app-source';
@@ -32,8 +33,8 @@ const store = {
 const bytesCache = new Map<string, Promise<Uint8Array>>();
 function bytesOf(url: string): Promise<Uint8Array> {
   if (!bytesCache.has(url)) {
-    bytesCache.set(url, fetch(url).then(async (r) => {
-      if (!r.ok) throw new Error(`Download failed (${r.status})`);
+    bytesCache.set(url, fetch(url).catch((error) => { throw new Error(plain(error)); }).then(async (r) => {
+      if (!r.ok) throw new Error(notDownloaded(r.status));
       return new Uint8Array(await r.arrayBuffer());
     }));
     bytesCache.get(url)!.catch(() => bytesCache.delete(url));
@@ -230,7 +231,7 @@ export function createProjectPanel(host: HTMLElement, opts: { item: () => string
       tell(`Opened in a new tab (${src.files.size} files from ${src.from === 'repo' ? 'GitHub' : 'the hand-in ZIP'}).`);
     } catch (error) {
       tab.fail();
-      tell(`Could not open the code: ${error instanceof Error ? error.message : 'unknown error'}.`, true);
+      tell(`The code could not be opened. ${plain(error)}`, true);
     } finally {
       btn.disabled = false;
     }
@@ -245,13 +246,13 @@ export function createProjectPanel(host: HTMLElement, opts: { item: () => string
     btn.disabled = true;
     tell('Starting the build…');
     try {
-      const res = await fetch('/api/admin/previews/build-now', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ item: data.list.item, entry: h.entry }) });
+      const res = await safeFetch('/api/admin/previews/build-now', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ item: data.list.item, entry: h.entry }) });
       const out = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(out.error ?? `the site answered ${res.status}`);
+      if (!res.ok) throw new Error(out.error ?? 'The server had a problem. Try again in a moment.');
       requested.add(h.entry);
       tell('Build started: the app shows here in a few minutes. Press Refresh to check.');
     } catch (error) {
-      tell(`Could not start the build: ${error instanceof Error ? error.message : 'unknown error'}`, true);
+      tell(`The build did not start. ${plain(error)}`, true);
       btn.disabled = false;
     }
   }
@@ -327,7 +328,7 @@ export function createProjectPanel(host: HTMLElement, opts: { item: () => string
       console.warn('[project] could not look for the repo', error);
     }
     try {
-      await fetch('/api/admin/previews', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'repo', item: loaded.list.item, entry: h.entry, repo: repo ?? '', found: true }) });
+      await safeFetch('/api/admin/previews', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'repo', item: loaded.list.item, entry: h.entry, repo: repo ?? '', found: true }) });
       const cur = loaded.info[h.entry] ?? { repo: null, repoBy: null, checked: '', build: null };
       loaded.info[h.entry] = { ...cur, repo: cur.repoBy === 'staff' ? cur.repo : repo, repoBy: cur.repoBy === 'staff' ? 'staff' : repo ? 'found' : null, checked: h.updatedAt };
       const e = loaded.list.entries.find((x) => x.entry === h.entry);
@@ -368,7 +369,7 @@ export function createProjectPanel(host: HTMLElement, opts: { item: () => string
       }
     } catch (error) {
       if (!body.isConnected || tab !== 'report' || shown !== h.entry) return;
-      body.innerHTML = `${more}<p class="mk-proj-note">The report could not be opened (${esc(error instanceof Error ? error.message : 'error')}). <a href="${esc(h.url)}" target="_blank" rel="noopener">Download the hand-in</a></p>`;
+      body.innerHTML = `${more}<p class="mk-proj-note">The report could not be opened. ${esc(plain(error, ''))} <a href="${esc(h.url)}" target="_blank" rel="noopener">Download the hand-in</a></p>`;
     }
   }
 
@@ -386,7 +387,7 @@ export function createProjectPanel(host: HTMLElement, opts: { item: () => string
       body.innerHTML = `${more}${head}<p class="small faint">${names.length} files (node_modules left out)</p><ul class="mk-proj-files">${names.slice(0, 400).map((n) => `<li class="mono">${esc(n)}</li>`).join('')}</ul>`;
     } catch (error) {
       if (!body.isConnected || tab !== 'files' || shown !== h.entry) return;
-      body.innerHTML = `${more}<p class="mk-proj-note">The hand-in could not be read (${esc(error instanceof Error ? error.message : 'error')}).</p>`;
+      body.innerHTML = `${more}<p class="mk-proj-note">The hand-in could not be read. ${esc(plain(error, ''))}</p>`;
     }
   }
 
@@ -410,7 +411,7 @@ export function createProjectPanel(host: HTMLElement, opts: { item: () => string
       previewFile();
     } catch (error) {
       if (!body.isConnected || tab !== 'source' || shown !== h.entry) return;
-      body.innerHTML = `${more}<p class="mk-proj-note">${esc(error instanceof Error ? error.message : 'Could not read the source.')}</p>`;
+      body.innerHTML = `${more}<p class="mk-proj-note">${esc(plain(error, 'Could not read the source.'))}</p>`;
     }
   }
 
@@ -434,7 +435,7 @@ export function createProjectPanel(host: HTMLElement, opts: { item: () => string
     if (!f || !data) return;
     e.preventDefault();
     const h = handIns(group).find((x) => x.entry === shown) ?? handIns(group)[0];
-    const r = await fetch('/api/admin/previews', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'repo', item: data.list.item, entry: h.entry, repo: (f.elements.namedItem('repo') as HTMLInputElement).value }) });
+    const r = await safeFetch('/api/admin/previews', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'repo', item: data.list.item, entry: h.entry, repo: (f.elements.namedItem('repo') as HTMLInputElement).value }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { f.insertAdjacentHTML('beforeend', `<p class="small mk-proj-err">${esc(j.error ?? 'Could not save.')}</p>`); return; }
     data.info[h.entry] = { ...(data.info[h.entry] ?? { build: null, checked: h.updatedAt }), repo: j.repo, repoBy: j.repo ? 'staff' : null, checked: h.updatedAt } as Info;
@@ -487,13 +488,13 @@ export function wireAppBuilds(box: HTMLElement, panel: ReturnType<typeof createP
         if (!/^[a-z0-9]{20}$/.test(String(man.key ?? ''))) throw new Error('not a build ZIP from the builder');
         let res: Response;
         if (d.upload === 'blob') {
-          const blob = await upload(`${d.folder}/previews/${man.key}.zip`, file, { access: 'public', handleUploadUrl: '/api/admin/previews/upload', contentType: 'application/zip' });
-          res = await fetch('/api/admin/previews', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'build', item: d.list.item, url: blob.url, pathname: blob.pathname, size: file.size }) });
+          const blob = await uploadFile(`${d.folder}/previews/${man.key}.zip`, file, { access: 'public', handleUploadUrl: '/api/admin/previews/upload', contentType: 'application/zip' });
+          res = await safeFetch('/api/admin/previews', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'build', item: d.list.item, url: blob.url, pathname: blob.pathname, size: file.size }) });
         } else {
           const form = new FormData();
           form.set('item', d.list.item);
           form.set('file', file);
-          res = await fetch('/api/admin/previews', { method: 'POST', body: form });
+          res = await safeFetch('/api/admin/previews', { method: 'POST', body: form });
         }
         const j = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(j.error ?? 'could not save');

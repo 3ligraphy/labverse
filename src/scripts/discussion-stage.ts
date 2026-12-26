@@ -372,9 +372,12 @@ export function initStage() {
     try {
       for (const m of s.members.filter((x) => !x.joined && !x.absent)) await discussionRequest(endpoint, { action: 'join', id: m.id });
       await load();
-    } catch (e) { b.title = (e as Error).message; }
+      b.textContent = 'Join all present';
+    } catch (e) {
+      b.textContent = 'Not everyone joined · try again';
+      b.title = (e as Error).message;
+    }
     b.disabled = false;
-    b.textContent = 'Join all present';
   });
 
   function render() {

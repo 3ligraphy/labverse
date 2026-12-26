@@ -1,4 +1,5 @@
 import type { Slot } from '@/lib/discussion/core';
+import { safeFetch } from './net';
 
 export const formatSlot = (slot: Slot) => `${new Date(slot.start).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} · ${slot.minutes} min`;
 
@@ -11,13 +12,13 @@ export class DiscussionRequestError extends Error {
 }
 
 export async function discussionRequest<T>(url: string, body?: object | Blob, headers: Record<string, string> = {}): Promise<T> {
-  const response = await fetch(url, body === undefined ? { cache: 'no-store' } : {
+  const response = await safeFetch(url, body === undefined ? { cache: 'no-store' } : {
     method: 'POST',
     headers: { 'content-type': body instanceof Blob ? body.type : 'application/json', ...headers },
     body: body instanceof Blob ? body : JSON.stringify(body),
   });
-  const data = await response.json();
-  if (!response.ok) throw new DiscussionRequestError(data.error || 'Request failed.', response.status);
+  const data = await response.json().catch(() => null);
+  if (!response.ok || data === null) throw new DiscussionRequestError(data?.error || 'The server had a problem. Try again in a moment.', response.status);
   return data;
 }
 

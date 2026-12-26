@@ -9,6 +9,7 @@ import { HELPERS, LEVELS, RULES, explain, suggest, type Answers, type Question }
 import { canEdit, draftDiffers, myRow, type MarkingDoc, type Marker } from '@/lib/marking/doc';
 import { parseMarkingFile, type ParsedRow } from '@/lib/marking/xlsx-read';
 import { createProjectPanel, wireAppBuilds } from '@/scripts/project-panel';
+import { answer as readAnswer, notLoaded, safeFetch } from '@/scripts/net';
 import { autoMark, groupsMarkedBy, readEvidence, taPattern, type AutoMark } from '@/lib/marking/automark';
 
 type Group = { number: number; members: { id: string; name: string }[]; idea: string };
@@ -74,10 +75,8 @@ export function initMarking(root: HTMLElement) {
   };
 
   async function api(body?: object) {
-    const r = await fetch('/api/admin/marking', body ? { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
-    const j = await r.json().catch(() => ({ error: 'The server did not answer.' }));
-    if (!r.ok) throw new Error(j.error ?? 'Something went wrong.');
-    return j;
+    const r = await safeFetch('/api/admin/marking', body ? { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
+    return readAnswer<any>(r, 'The server did not answer. Try again in a moment.');
   }
   async function load() {
     try {
@@ -85,7 +84,9 @@ export function initMarking(root: HTMLElement) {
       if (!buildsWired) { buildsWired = true; wireAppBuilds($('[data-mk-builds]'), project); }
       render();
     } catch (error) {
-      say((error as Error).message, 'err');
+      if (data) return say((error as Error).message, 'err');
+      $('[data-mk-role]').textContent = 'The marks are not loaded.';
+      $('[data-mk-rows]').innerHTML = `<tr><td colspan="9" class="faint">${notLoaded(error)}</td></tr>`;
     }
   }
   const me = () => data.me as Marker;

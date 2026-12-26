@@ -9,15 +9,12 @@
 import type { APIRoute } from 'astro';
 import { clientIp } from '@/lib/attendance/server';
 import { getProgressStore, json } from '@/lib/progress/server';
-import { ID_RE, canSubmit, describeTypes, extensionsFor, isBlobUrl, isLate, matchesSignature, maxBytes, needsGroup, parseEntry, pastCutoff, safeFileName, typeForName } from '@/lib/project-files/core';
+import { HAND_IN_LIMITS, ID_RE, canSubmit, describeTypes, extensionsFor, handInThrottle, isBlobUrl, isLate, matchesSignature, maxBytes, needsGroup, parseEntry, pastCutoff, safeFileName, typeForName } from '@/lib/project-files/core';
 import { isLocked } from '@/lib/accounts/enrolment';
 import { deleteStored, entryFolder, getFilesStore, saveLocal, storageMode, verifyUpload } from '@/lib/project-files/server';
 import { loadCanon } from '@/lib/project-files/course-groups';
 
 export const prerender = false;
-
-const WRITES_PER_WINDOW = 30;
-const WINDOW_SEC = 10 * 60;
 
 export const GET: APIRoute = async ({ params, url }) => {
   const store = getFilesStore();
@@ -39,8 +36,9 @@ export const GET: APIRoute = async ({ params, url }) => {
 export const POST: APIRoute = async ({ params, request, clientAddress }) => {
   const store = getFilesStore();
   if (!store) return json({ error: 'Submissions are not available yet.' }, 503);
-  const tries = (await getProgressStore()?.hit(`submit:${clientIp(request, clientAddress)}`, WINDOW_SEC).catch(() => 0)) ?? 0;
-  if (tries > WRITES_PER_WINDOW) return json({ error: 'Too many attempts. Wait a few minutes and try again.' }, 429);
+  const tries = (await getProgressStore()?.hit(`submit:${clientIp(request, clientAddress)}`, HAND_IN_LIMITS.windowSec).catch(() => 0)) ?? 0;
+  const wait = handInThrottle({ network: tries, student: 0 }); // tries per student are counted when the upload starts (upload.ts)
+  if (wait) return json({ error: wait }, 429);
 
   try {
     const file = await store.get(params.id ?? '');

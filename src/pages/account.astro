@@ -141,6 +141,7 @@ const knownYear = settings.years.includes(user.profile.year);
 
 <script>
   import { onPageLoad } from '@/scripts/page-load';
+  import { safeFetch } from '@/scripts/net';
   import { wireStudyFields } from '@/scripts/study-fields';
   onPageLoad( () => {
     const studyForm = document.querySelector<HTMLFormElement>('[data-pr-form="study"]');
@@ -156,7 +157,7 @@ const knownYear = settings.years.includes(user.profile.year);
         const body = kind === 'study'
           ? { ...(fd.get('faculty') ? { faculty: fd.get('faculty') } : {}), year: fd.get('year'), specialization: fd.get('specialization'), modules: fd.getAll('modules') }
           : Object.fromEntries(fd);
-        const r = await fetch('/api/auth/me', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+        const r = await safeFetch('/api/auth/me', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
         const d = await r.json().catch(() => ({}));
         msg.className = `pr-msg ${r.ok ? 'ok' : 'err'}`;
         msg.textContent = r.ok ? (kind === 'password' ? 'Password changed.' : 'Saved.') : d.error ?? 'Could not save.';
@@ -167,8 +168,9 @@ const knownYear = settings.years.includes(user.profile.year);
         }
       });
     });
-    document.querySelector('[data-pr-out]')?.addEventListener('click', async () => {
-      await fetch('/api/auth/logout', { method: 'POST' });
+    document.querySelector('[data-pr-out]')?.addEventListener('click', async (e) => {
+      const r = await safeFetch('/api/auth/logout', { method: 'POST' });
+      if (!r.ok) { (e.target as HTMLElement).textContent = 'Still signed in · try again'; return; }
       location.href = '/';
     });
   });

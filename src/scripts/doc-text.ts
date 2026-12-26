@@ -1,4 +1,5 @@
 import { pdfTextRows } from '../lib/project-files/pdf-text.ts';
+import { OFFLINE, fileGone, notDownloaded, notFetched, plain } from './net.ts';
 
 /**
  * Reads the text of a student's hand-in in the admin's browser, line by line, so the groups page can find the
@@ -11,7 +12,8 @@ import { pdfTextRows } from '../lib/project-files/pdf-text.ts';
 
 const READABLE = ['pdf', 'docx', 'pptx'];
 
-export type DocText = { lines: string[] } | { error: string };
+/** `again`: the file could not be fetched just now, so nothing is known about it. Never store that as its result. */
+export type DocText = { lines: string[] } | { error: string; again?: true };
 
 const extOf = (url: string) => (/\.([a-z0-9]+)(?:$|[?#])/i.exec(new URL(url, location.href).pathname)?.[1] ?? '').toLowerCase();
 
@@ -30,23 +32,23 @@ export async function readDocText(url: string): Promise<DocText> {
       try {
         return clean(await zipDocLines(inside));
       } catch (error) {
-        return failed('ZIP', error);
+        return unreadable('ZIP', error);
       }
     }
   }
   let bytes: Uint8Array;
   try {
     const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) return { error: `Download failed (${res.status}).` };
+    if (!res.ok) return { error: notDownloaded(res.status), ...(fileGone(res.status) ? {} : { again: true }) };
     bytes = new Uint8Array(await res.arrayBuffer());
-  } catch {
-    return { error: 'Download failed.' };
+  } catch (error) {
+    return { error: plain(error, OFFLINE), again: true };
   }
   try {
     return clean(await linesOf(ext, bytes));
   } catch (error) {
     console.warn('[doc-text] could not read', url, error);
-    return failed(ext.toUpperCase(), error);
+    return unreadable(ext.toUpperCase(), error);
   }
 }
 
@@ -54,7 +56,8 @@ const clean = (lines: string[]): DocText => {
   const cleaned = lines.map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
   return cleaned.length ? { lines: cleaned } : { error: 'No readable text found. Image-only documents need OCR; check the members and ideas manually.' };
 };
-const failed = (kind: string, error: unknown): DocText => {
+export const unreadable = (kind: string, error: unknown): DocText => {
+  if (notFetched(error)) return { error: plain(error), again: true };
   const why = error instanceof Error && error.message ? ` (${error.message.slice(0, 120)})` : '';
   return { error: `The ${kind} file could not be read${why}.` };
 };
@@ -138,7 +141,7 @@ export async function loadPdfjs() {
  */
 export async function renderPdf(url: string, box: HTMLElement, maxPages = 20): Promise<number> {
   const res = await fetch(url, { cache: 'no-store' });
-  if (!res.ok) throw new Error(`Download failed (${res.status}).`);
+  if (!res.ok) throw new Error(notDownloaded(res.status));
   const pdfjs = await loadPdfjs();
   const task = pdfjs.getDocument({ data: new Uint8Array(await res.arrayBuffer()) });
   const doc = await task.promise;

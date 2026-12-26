@@ -115,7 +115,8 @@ const mode = storageMode();
 
 <script>
   import { onPageLoad } from '@/scripts/page-load';
-  import { upload } from '@vercel/blob/client';
+  import { plain, safeFetch } from '@/scripts/net';
+  import { uploadFile } from '@/scripts/blob-upload';
 
   const CLASS_SIZE = 200;
   const FREE_MB = 1024;
@@ -194,18 +195,18 @@ const mode = storageMode();
           const body = new FormData();
           for (const [k, v] of Object.entries(settings)) body.set(k, Array.isArray(v) ? v.join(',') : String(v));
           body.set('file', pdf!);
-          res = await fetch(url, { method: 'PATCH', body });
+          res = await safeFetch(url, { method: 'PATCH', body });
         } else {
           if (hasPdf) {
             const name = pdf!.name.replace(/[^\w.-]+/g, '-');
-            const blob = await upload(`${root.dataset.folder}/${name.toLowerCase().endsWith('.pdf') ? name : `${name}.pdf`}`, pdf!, {
+            const blob = await uploadFile(`${root.dataset.folder}/${name.toLowerCase().endsWith('.pdf') ? name : `${name}.pdf`}`, pdf!, {
               access: 'public', contentType: 'application/pdf', handleUploadUrl: '/api/admin/project/upload',
               onUploadProgress: ({ percentage }) => { bar.value = percentage; },
             });
             settings.attachmentUrl = blob.url;
             say('Saving…');
           }
-          res = await fetch(url, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(settings) });
+          res = await safeFetch(url, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(settings) });
         }
         if (res.status === 401) return location.reload();
         const data = await res.json().catch(() => ({}));
@@ -215,7 +216,7 @@ const mode = storageMode();
         sessionStorage.removeItem('ann:cache');
         setTimeout(() => location.reload(), 900);
       } catch (error) {
-        say(error instanceof Error ? error.message : 'Could not save.', 'err');
+        say(plain(error, 'Could not save. Try again.'), 'err');
         save.disabled = false;
       } finally {
         bar.hidden = true;

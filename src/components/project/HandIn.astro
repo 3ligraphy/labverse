@@ -167,7 +167,8 @@ const fmt = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 
 
 <script>
   import { onPageLoad } from '@/scripts/page-load';
-  import { upload } from '@vercel/blob/client';
+  import { plain, safeFetch } from '@/scripts/net';
+  import { uploadFile } from '@/scripts/blob-upload';
   import { enablePreviewButtons, openPreview } from '@/scripts/file-preview';
   import { TEAM_NUMBER_ERROR, notATeamNumber } from '@/lib/project-files/core';
 
@@ -281,6 +282,8 @@ const fmt = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 
     for (const ev of ['dragenter', 'dragover']) drop.addEventListener(ev, () => drop.classList.add('over'));
     for (const ev of ['dragleave', 'drop']) drop.addEventListener(ev, () => drop.classList.remove('over'));
 
+    /** Uploaded, but the save after it got no answer: the next press repeats only the save, not the whole upload. */
+    let ready: { file: File; studentId: string; url: string } | null = null;
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const name = field('name').value.replace(/\s+/g, ' ').trim();
@@ -302,23 +305,33 @@ const fmt = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 
       submit.disabled = true;
       bar.hidden = false; bar.value = 0;
       say('Uploading…');
+      // an upload that loses the connection halfway goes on by itself: say so, or it only looks stuck
+      const offline = () => say('No connection. Keep this page open: the upload goes on by itself when you are back online.', 'warn');
+      const online = () => say('Back online. Uploading…');
+      window.addEventListener('offline', offline);
+      window.addEventListener('online', online);
       try {
         let res: Response;
         if (card.dataset.mode === 'blob') {
-          const blob = await upload(`${card.dataset.folder}/${studentId.toLowerCase()}.${ext}`, file, {
-            access: 'public',
-            contentType: mime,
-            handleUploadUrl: '/api/submissions/upload',
-            clientPayload: JSON.stringify({ fileId: id }),
-            onUploadProgress: ({ percentage }) => { bar.value = percentage; },
-          });
+          if (ready?.file !== file || ready.studentId !== studentId) {
+            ready = null;
+            const blob = await uploadFile(`${card.dataset.folder}/${studentId.toLowerCase()}.${ext}`, file, {
+              access: 'public',
+              contentType: mime,
+              handleUploadUrl: '/api/submissions/upload',
+              clientPayload: JSON.stringify({ fileId: id, studentId }),
+              onUploadProgress: ({ percentage }) => { bar.value = percentage; },
+            });
+            ready = { file, studentId, url: blob.url };
+          }
           say('Saving…');
-          res = await fetch(`/api/submissions/${encodeURIComponent(id)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...who, url: blob.url }) });
+          res = await safeFetch(`/api/submissions/${encodeURIComponent(id)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...who, url: ready.url }) });
+          if (res.status < 500) ready = null; // saved, or refused: then the server removed the file
         } else {
           const fd = new FormData();
           Object.entries(who).forEach(([k, v]) => fd.set(k, v));
           fd.set('file', file);
-          res = await fetch(`/api/submissions/${encodeURIComponent(id)}`, { method: 'POST', body: fd });
+          res = await safeFetch(`/api/submissions/${encodeURIComponent(id)}`, { method: 'POST', body: fd });
         }
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error ?? 'Could not save your submission.');
@@ -327,8 +340,10 @@ const fmt = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 
         fileIn.value = ''; pick(null);
         showDone(data.at, data.late, data.replaced, typeof data.group === 'number' ? data.group : null, group);
       } catch (error) {
-        say(error instanceof Error ? error.message : 'Upload failed. Check your connection and try again.', 'err');
+        say(`${plain(error, 'The upload failed. Try again.')} ${ready ? 'Your file is uploaded: press the button again, only the last step is left.' : 'Your file is not handed in yet.'}`, 'err');
       } finally {
+        window.removeEventListener('offline', offline);
+        window.removeEventListener('online', online);
         submit.disabled = false;
         bar.hidden = true;
       }

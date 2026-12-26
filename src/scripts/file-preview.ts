@@ -12,6 +12,7 @@
  * openPreview(items, index) shows one overlay with previous/next through `items` (← → keys), Esc to close.
  */
 import { loadPdfjs, officeLines, unzip } from './doc-text.ts';
+import { notDownloaded, plain } from './net.ts';
 
 export type PreviewItem = {
   /** what the file is, e.g. the student's name or the brief's title */
@@ -164,8 +165,8 @@ async function show() {
 
 async function bytesOf(item: PreviewItem): Promise<Uint8Array> {
   if (item.file) return new Uint8Array(await item.file.arrayBuffer());
-  const res = await fetch(item.url!, { cache: 'no-store' });
-  if (!res.ok) throw new Error(`The file could not be downloaded (${res.status}).`);
+  const res = await fetch(item.url!, { cache: 'no-store' }).catch((error) => { throw new Error(plain(error)); });
+  if (!res.ok) throw new Error(notDownloaded(res.status));
   return new Uint8Array(await res.arrayBuffer());
 }
 

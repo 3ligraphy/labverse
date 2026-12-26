@@ -10,6 +10,19 @@ export const MAX_PDF_BYTES = 20 * 1024 * 1024;
 /** Student hand-ins: default and ceiling per file (Vercel Blob's free plan holds 1 GB in all). */
 export const DEFAULT_MAX_MB = 4;
 export const MAX_MB_LIMIT = 25;
+/**
+ * Hand-in limits. A whole class hands in from one campus network (one public IP), so the network ceiling is high and only
+ * stops floods, like the sign-in one (AUTH_LIMITS); one student ID needs a few tries at most.
+ */
+export const HAND_IN_LIMITS = { perNetwork: 300, perStudent: 20, windowSec: 10 * 60 } as const;
+
+/** Why a hand-in has to wait, or null. Counts are tries in the last ten minutes. */
+export function handInThrottle(counts: { network: number; student: number }): string | null {
+  if (counts.student > HAND_IN_LIMITS.perStudent) return 'Too many tries with this student ID. Wait ten minutes and try again.';
+  if (counts.network > HAND_IN_LIMITS.perNetwork) return 'Too many hand-ins from this network at once. Wait ten minutes and try again.';
+  return null;
+}
+
 /** The built-in course: its items live on /mobile-development/project and ask for a project group number. */
 export const COURSE_MODULE = 'mobile-development';
 /** How long a newly published item is announced (banner + NEW badge). */

@@ -382,11 +382,13 @@ if (!file) return Astro.redirect('/admin/project', 303);
 
 <script>
   import { onPageLoad } from '@/scripts/page-load';
+  import { answer, notLoaded, plain, safeFetch } from '@/scripts/net';
   import { readDocText, renderPdf } from '@/scripts/doc-text';
+  import { guardUnsaved } from '@/scripts/unsaved';
   import { playBox } from '@/scripts/box-shuffle';
   import {
     SCAN_VERSION, TEAM_SIZE, MIN_TEAM_SIZE, assignRandom, autoNumber, buildGroups, cleanTeam, numberGroup, conflicts, emptyPlan, extractIdeas, findStudents, documentStudents, groupsCsv, openSeats, parseRoster,
-    normId, randomIdea, unassigned, lastHandIn, sortGroups, ideasAsChoices, SORTS, type Canon, type Group, type Plan, type Sort, type Student,
+    normId, randomIdea, unassigned, lastHandIn, sortGroups, ideasAsChoices, needsReading, SORTS, type Canon, type Group, type Plan, type Sort, type Student,
   } from '@/lib/project-files/groups';
   import { notATeamNumber, type Entry } from '@/lib/project-files/core';
 
@@ -416,6 +418,8 @@ if (!file) return Astro.redirect('/admin/project', 303);
     const proposalLink = () => (canon ? `<a href="/admin/project/${encodeURIComponent(canon.source)}/groups">${esc(canon.title)}</a>` : '');
     const counts = new Map<string, number>();
     let scanning = false;
+    /** Hand-ins whose file could not be downloaded in this visit: not read, so nothing about them may be stored, dropped or numbered. */
+    const lost = new Set<string>();
 
     /* Sorting and "new since your last visit" — remembered in this browser only. */
     const store = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
@@ -434,24 +438,36 @@ if (!file) return Astro.redirect('/admin/project', 303);
 
     /* ------------------------------------------------------------- saving */
     let saveTimer: ReturnType<typeof setTimeout> | undefined;
+    let unsaved = false;
     const save = () => {
-      clearTimeout(saveTimer);
+      unsaved = true;
       live.textContent = 'saving…';
+      send(500);
+    };
+    const send = (wait: number) => {
+      clearTimeout(saveTimer);
       saveTimer = setTimeout(async () => {
+        const body = JSON.stringify({ plan });
+        let again = false; // no connection or a busy server: it may work in a moment; a refusal stays one
         try {
-          const res = await fetch(`/api/admin/project/groups?file=${encodeURIComponent(fileId)}`, {
-            method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ plan }),
+          const res = await safeFetch(`/api/admin/project/groups?file=${encodeURIComponent(fileId)}`, {
+            method: 'PUT', headers: { 'content-type': 'application/json' }, body,
           });
           if (res.status === 401) return location.reload();
+          again = res.status >= 500 || res.status === 429;
           if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? 'Could not save.');
+          if (body === JSON.stringify({ plan })) unsaved = false; // nothing was changed while it was on its way
           live.classList.add('on');
           live.textContent = `saved · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
         } catch (error) {
           live.classList.remove('on');
-          live.textContent = error instanceof Error ? error.message : 'Could not save.';
+          live.textContent = `${again ? 'Not saved yet, tries again by itself' : 'Not saved'} · ${plain(error, 'Could not save.')}`;
+          unsaved = again;
+          if (again && root.isConnected) send(10_000);
         }
-      }, 500);
+      }, wait);
     };
+    guardUnsaved(() => unsaved && root.isConnected);
 
     /* ------------------------------------------------------------ rendering */
     const clashIds = () => new Set(conflicts(groups).map((c) => c.id));
@@ -474,12 +490,14 @@ if (!file) return Astro.redirect('/admin/project', 303);
     }
 
     function renderWarnings() {
-      const scanned = entries.filter((e) => plan.scans[e.id]?.updatedAt === e.updated_at && plan.scans[e.id]?.v === SCAN_VERSION);
-      const failed = entries.filter((e) => plan.scans[e.id]?.error);
+      const scanned = entries.filter((e) => !needsReading(plan.scans[e.id], e));
+      const failed = scanned.filter((e) => plan.scans[e.id]?.error);
+      const missed = scanning ? [] : entries.filter((e) => lost.has(e.id));
       $('[data-gp-scan-sum]').textContent = entries.length
         ? `${scanned.length} of ${plural(entries.length, 'file')} read · ${plural(groups.length, 'group')} · ${groups.reduce((n, g) => n + g.ideas.length, 0)} ideas found.`
         : 'No hand-ins yet.';
       const items: string[] = [];
+      if (missed.length) items.push(`<li>${plural(missed.length, 'file')} could not be downloaded just now (${missed.slice(0, 6).map((e) => esc(e.name)).join(', ')}${missed.length > 6 ? '…' : ''}). Nothing was changed for ${missed.length === 1 ? 'it' : 'them'}: what was read before and the chosen ideas stay. <button class="gp-link" type="button" data-gp-missed>Read ${missed.length === 1 ? 'it' : 'them'} again</button></li>`);
       const unnumbered = groups.filter((g) => !g.numbered);
       const codes = entries.filter((e) => notATeamNumber(e.group_name)).length;
       if (canon) {
@@ -629,9 +647,10 @@ if (!file) return Astro.redirect('/admin/project', 303);
     /* ------------------------------------------------------- reading files */
     async function scan(force = false) {
       if (scanning) return;
-      const todo = entries.filter((e) => force || plan.scans[e.id]?.updatedAt !== e.updated_at || plan.scans[e.id]?.v !== SCAN_VERSION);
+      const todo = entries.filter((e) => force || lost.has(e.id) || needsReading(plan.scans[e.id], e));
       if (!todo.length) return;
       scanning = true;
+      lost.clear();
       const bar = $('[data-gp-scan-bar]');
       const progress = bar.querySelector('progress')!;
       const text = $('[data-gp-scan-text]');
@@ -643,7 +662,8 @@ if (!file) return Astro.redirect('/admin/project', 303);
       const worker = async () => {
         for (let e = queue.shift(); e; e = queue.shift()) {
           const doc = await readDocText(e.url);
-          plan.scans[e.id] = 'error' in doc
+          if ('error' in doc && doc.again) lost.add(e.id);
+          else plan.scans[e.id] = 'error' in doc
             ? { updatedAt: e.updated_at, v: SCAN_VERSION, ids: [], ideas: [], error: doc.error }
             : { updatedAt: e.updated_at, v: SCAN_VERSION, members: documentStudents(doc.lines), ids: [...new Set([...findStudents(doc.lines.join('\n'), roster), ...documentStudents(doc.lines).map((s) => s.id)])].slice(0, 20), ideas: extractIdeas(doc.lines) };
           progress.value = ++done;
@@ -659,8 +679,8 @@ if (!file) return Astro.redirect('/admin/project', 303);
         // Choices for ideas that no longer exist (a re-submitted file) are dropped (the proposal only: other items use its ideas).
         render();
         if (!canon) {
-          for (const g of groups) if (plan.choices[g.key]?.idea && !g.ideas.includes(plan.choices[g.key].idea)) plan.choices[g.key].idea = '';
-          if (plan.autoAll) drawAll(false);
+          for (const g of groups) if (plan.choices[g.key]?.idea && !g.ideas.includes(plan.choices[g.key].idea) && !g.entries.some((id) => lost.has(id))) plan.choices[g.key].idea = '';
+          if (plan.autoAll && !lost.size) drawAll(false);
         }
         render();
         numberNew();
@@ -670,7 +690,7 @@ if (!file) return Astro.redirect('/admin/project', 303);
 
     /** The platform's group numbers: once every file is read, groups still without a number get one at random. */
     function numberNew() {
-      const pending = entries.some((e) => plan.scans[e.id]?.updatedAt !== e.updated_at || plan.scans[e.id]?.v !== SCAN_VERSION);
+      const pending = lost.size > 0 || entries.some((e) => needsReading(plan.scans[e.id], e));
       if (canon || scanning || pending || !roster.length || !groups.some((g) => !g.numbered)) return;
       const titles = new Map(groups.map((g) => [g.key, g.title]));
       const moves = autoNumber(groups, plan);
@@ -681,10 +701,9 @@ if (!file) return Astro.redirect('/admin/project', 303);
 
     async function load() {
       try {
-        const res = await fetch(`/api/admin/project/groups?file=${encodeURIComponent(fileId)}`, { cache: 'no-store' });
+        const res = await safeFetch(`/api/admin/project/groups?file=${encodeURIComponent(fileId)}`, { cache: 'no-store' });
         if (res.status === 401) return location.reload();
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? 'Could not load.');
+        const data = await answer<any>(res, 'Could not load the groups.');
         entries = data.entries;
         roster = data.roster;
         plan = data.plan;
@@ -700,7 +719,8 @@ if (!file) return Astro.redirect('/admin/project', 303);
         numberNew();
       } catch (error) {
         live.classList.remove('on');
-        live.textContent = error instanceof Error ? error.message : 'Could not load.';
+        live.textContent = 'Not loaded';
+        $('[data-gp-rows]').innerHTML = `<tr><td colspan="5" class="muted">${notLoaded(error, 'Could not load the groups.')}</td></tr>`;
       }
     }
 
@@ -719,7 +739,7 @@ if (!file) return Astro.redirect('/admin/project', 303);
       const out = $('[data-gp-roster-msg]');
       const parsed = parseRoster($<HTMLTextAreaElement>('[data-gp-roster-text]').value);
       if (!parsed.students.length) { out.textContent = 'No students found. Each line needs a name and an ID.'; return; }
-      const res = await fetch('/api/admin/project/groups', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ roster: parsed.students }) });
+      const res = await safeFetch('/api/admin/project/groups', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ roster: parsed.students }) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { out.textContent = data.error ?? 'Could not save.'; return; }
       roster = data.roster;
@@ -729,6 +749,9 @@ if (!file) return Astro.redirect('/admin/project', 303);
       await scan(true);
     });
     $('[data-gp-rescan]').addEventListener('click', () => scan(true));
+    const readMissed = async () => { if (lost.size && !scanning && root.isConnected) await scan(); };
+    $('[data-gp-warn]').addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-gp-missed]')) void readMissed(); });
+    window.addEventListener('online', () => void readMissed());
 
     /* ----------------------------------------------------- random members */
     const assignMsg = $('[data-gp-assign-msg]');
@@ -927,7 +950,7 @@ if (!file) return Astro.redirect('/admin/project', 303);
       if (!roster.some((st) => st.id === id)) {
         if (name.length < 2) { form.sname.focus(); return note(`${id} is not in the class list. Type their name too, and they are added to it.`); }
         const next = [...roster, { id, name }];
-        const res = await fetch('/api/admin/project/groups', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ roster: next }) });
+        const res = await safeFetch('/api/admin/project/groups', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ roster: next }) });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) return note(data.error ?? 'Could not add them to the class list.');
         roster = data.roster;

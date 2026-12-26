@@ -15,7 +15,7 @@ import { ALL_SESSIONS, ALWAYS_OPEN, LAB_DONE, OPEN_LAB, exerciseStats, labStruct
 import { moduleStats } from './stats';
 import { NeonStore, type ProgressStore, type Session } from './store';
 import { looseGroup } from '@/lib/identity';
-import { buildRegister } from '@/lib/attendance/weekly';
+import { buildRegister, quietNote } from '@/lib/attendance/weekly';
 import { driverFor } from '@/lib/db-driver';
 import { publishedLabSources } from '@/lib/platform/server';
 import { splitLabKey } from '@/lib/platform/core';
@@ -387,5 +387,6 @@ export async function buildRegisterFor(moduleSlug: string, allow: (lab: string) 
   ]);
   const { cards } = await hubData().catch(() => ({ cards: [] as Awaited<ReturnType<typeof hubData>>['cards'] }));
   const moduleTitle = cards.find((c) => c.slug === moduleSlug)?.title ?? choices[0]?.moduleTitle ?? moduleSlug;
-  return { module: moduleSlug, moduleTitle, labs: choices.map((c) => ({ id: c.id, title: c.title })), register: buildRegister(raw, excuses, titles), updatedAt: new Date().toISOString() };
+  const register = buildRegister(raw, excuses, titles);
+  return { module: moduleSlug, moduleTitle, labs: choices.map((c) => ({ id: c.id, title: c.title })), register, note: quietNote(register), updatedAt: new Date().toISOString() };
 }

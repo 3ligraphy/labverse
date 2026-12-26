@@ -242,3 +242,33 @@ export function buildRegister(raw: AttendanceRaw, excuses: Excuse[], labTitles: 
     },
   };
 }
+
+/* ---------------------------------------------------- weeks that say little */
+
+/**
+ * With labs open any time, a week counts as soon as one student checks in, and everyone else is absent in it. When
+ * fewer than 1 in 10 checked in and no TA ran a session, that tells more about the check-in button than about the
+ * students. The numbers stay as they are, but the page and the Excel file say it next to the warnings.
+ */
+export const QUIET_SHARE = 0.1;
+export const quietWeeks = (reg: Register): WeekInfo[] => reg.weeks.filter((w) => w.over && w.present < reg.students.length * QUIET_SHARE
+  && w.sessions.every((s) => isPermanentSession({ ta_name: s.ta, closes_at: s.closesAt })));
+
+/** Students per level (good standing, warning 1, warning 2, barred) if these weeks did not count. */
+export function levelsWithout(reg: Register, keys: string[]): [number, number, number, number] {
+  const n: [number, number, number, number] = [0, 0, 0, 0];
+  for (const s of reg.students) n[levelFor(reg.weeks.filter((w) => !keys.includes(w.key) && s.cells[w.key]?.status === 'absent').length)]++;
+  return n;
+}
+
+const joined = (parts: string[]) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`);
+
+/** What staff should know about the quiet weeks before they warn or bar anyone; '' when there are none. */
+export function quietNote(reg: Register): string {
+  const quiet = quietWeeks(reg);
+  if (!quiet.length) return '';
+  const now = reg.totals.barred;
+  const then = levelsWithout(reg, quiet.map((w) => w.key))[3];
+  const change = now === then ? '' : ` Without ${quiet.length === 1 ? 'this week' : 'these weeks'} ${then ? `${then} student${then === 1 ? '' : 's'}` : 'nobody'} would be barred; now ${now} ${now === 1 ? 'is' : 'are'}.`;
+  return `Only a few of the ${reg.students.length} students checked in: ${joined(quiet.map((w) => `${w.present} in ${w.label.toLowerCase()}`))}. Labs are open any time, so students can work without checking in.${change}`;
+}

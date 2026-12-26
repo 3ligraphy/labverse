@@ -252,6 +252,7 @@ const short: Record<string, string> = { discussion: 'Discussion', 'question-bank
 
 <script>
   import { onPageLoad } from '@/scripts/page-load';
+  import { safeFetch } from '@/scripts/net';
   /** The red badge on "Password requests": how many students are waiting for a TA (refreshed every minute). */
   let badgeTimer = 0;
   const refreshBadge = async () => {
@@ -303,7 +304,8 @@ const short: Record<string, string> = { discussion: 'Discussion', 'question-bank
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sheet.hidden) show(false); });
     }
     document.querySelectorAll('[data-ash-out]').forEach((b) => b.addEventListener('click', async () => {
-      await fetch('/api/auth/logout', { method: 'POST' });
+      const r = await safeFetch('/api/auth/logout', { method: 'POST' });
+      if (!r.ok) { b.textContent = 'Still signed in · try again'; return; }
       location.href = '/';
     }));
   });

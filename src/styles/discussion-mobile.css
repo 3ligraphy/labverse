@@ -21,6 +21,17 @@
   .dz-step > header > div { min-width: 0; }
 }
 
+/* tablets: the whole page scrolls. One slim row stays on top (group, timer, buttons) and the members' names right under it */
+@media (min-width: 721px) and (max-width: 1100px) {
+  .dz-ws-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 10px; height: 76px; padding: 8px 12px; }
+  .dz-ws-head .dz-clock { order: 0; }
+  .dz-ws-id { gap: 4px; }
+  .dz-ws-meta { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 88%, transparent); }
+  .dz-ws-meta::-webkit-scrollbar { display: none; }
+  .dz-ws-meta > * { flex: none; }
+  .dz-col { --stick: 174px; }
+}
+
 @media (max-width: 720px) {
   .dz {
     --bar: calc(62px + env(safe-area-inset-bottom));
@@ -142,8 +153,10 @@
   .dz-ask .dz-link { margin-left: auto; }
   .dz-presence { gap: 6px; }
   .dz-mic-here { height: 40px; margin-left: 0; padding: 0 14px; }
-  .dz-members { top: 0; padding: 8px; margin-left: -4px; margin-right: -4px; }
-  .dz-mem { min-height: 40px; padding: 6px 12px; }
+  .dz-mem-bar, .dz-mem-more { padding: 8px; margin-left: -4px; margin-right: -4px; }
+  /* five names must not fill the screen: first name and mark; the rest of the name, or the ID, only where two would read the same */
+  .dz-mem { min-height: 40px; padding: 4px 11px; }
+  .dz-mem-k, .dz-mem-of, .dz-mem:not([data-twin]) .dz-mem-rest, .dz-mem:not([data-twin='name']) small { display: none; }
 
   /* the book of components: one page at a time, big targets */
   .dz-book-nav { padding: 10px; }
@@ -256,7 +269,8 @@
   .dz-step { padding: 16px 14px; }
   .dz-step > header { align-items: flex-start; }
   .dz-step .btn { height: 44px; }
-  .dz-step .dz-row > .btn { flex: 1; }
+  .dz-step .dz-row > .btn { flex: 1 1 auto; } /* as wide as its words, or its words are cut */
+  .dz-step .dz-row > .dz-grow:empty { display: none; }
   .dz-source { display: grid; grid-template-columns: 1fr; }
   .dz-rubric-row { padding: 10px; border: 1px solid var(--hair); border-radius: 12px; background: var(--surface); }
   .dz-rubric-row .dz-icon-sm { width: 36px; height: 36px; margin-top: 4px; }

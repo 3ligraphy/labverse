@@ -294,6 +294,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
 
 <script>
   import { onPageLoad } from '@/scripts/page-load';
+  import { answer, plain, safeFetch } from '@/scripts/net';
   import { renderLabPicker, startModule, wireLabPicker, type LabChoice } from '@/scripts/lab-picker';
   /* Dynamic attendance + progress summary. Detailed controls live at /admin/progress. */
   type Session = { id: string; ta_name: string; time_slot: string; opens_at: string; closes_at: string | null; duration_minutes: number | null; open: boolean; closesAt?: string | null };
@@ -344,7 +345,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
     if (!root || !lab) return false;
     sessionMessage('Saving…');
     try {
-      const response = await fetch('/api/admin/progress/session', {
+      const response = await safeFetch('/api/admin/progress/session', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ lab, action, ...values }),
@@ -477,7 +478,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
         message.textContent = '';
         message.classList.remove('err');
         try {
-          const response = await fetch('/api/admin/progress/session', {
+          const response = await safeFetch('/api/admin/progress/session', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ action: 'attendance', lab: s.structure.lab, sessionId, studentKey }),
@@ -553,11 +554,9 @@ import AdminShell from '@/components/admin/AdminShell.astro';
     try {
       const selectedSession = (document.querySelector('[data-admin-session]') as HTMLSelectElement | null)?.value ?? '';
       const module = root.dataset.lab ? '' : startModule();
-      const res = await fetch(`/api/admin/progress?lab=${encodeURIComponent(root.dataset.lab ?? '')}${module ? `&module=${encodeURIComponent(module)}` : ''}${selectedSession ? `&session=${encodeURIComponent(selectedSession)}` : ''}`, { cache: 'no-store' });
+      const res = await safeFetch(`/api/admin/progress?lab=${encodeURIComponent(root.dataset.lab ?? '')}${module ? `&module=${encodeURIComponent(module)}` : ''}${selectedSession ? `&session=${encodeURIComponent(selectedSession)}` : ''}`, { cache: 'no-store' });
       if (res.status === 401) return location.reload();
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? String(res.status));
-      const stats = data as LabStats;
+      const stats = await answer<LabStats>(res, 'Could not load the lab.');
       const labSelect = document.querySelector<HTMLSelectElement>('[data-admin-lab]');
       const sessionSelect = document.querySelector<HTMLSelectElement>('[data-admin-session]');
       if (labSelect) {
@@ -580,7 +579,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
       if (attendanceLive) attendanceLive.textContent = live.textContent;
     } catch (error) {
       live.classList.remove('on');
-      const message = error instanceof Error ? error.message : 'Could not load progress.';
+      const message = plain(error, 'Could not load the lab.');
       live.textContent = message.includes('set up') ? 'connect Neon in Vercel Storage' : message;
       attendanceLive?.classList.remove('on');
       if (attendanceLive) attendanceLive.textContent = live.textContent;
@@ -604,7 +603,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
         message.classList.remove('err');
         message.textContent = '';
         try {
-          const response = await fetch('/api/admin/progress/session', {
+          const response = await safeFetch('/api/admin/progress/session', {
             method: 'POST', headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ action: 'add-attendance', lab: attendanceForm.dataset.lab, sessionId: attendanceForm.dataset.sessionId, name: fields.get('name'), studentId: fields.get('studentId') }),
           });

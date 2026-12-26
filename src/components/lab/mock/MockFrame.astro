@@ -13,10 +13,10 @@ const { url, window: win, caption, label } = Astro.props;
     {url && (
       <span class="mock-url">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
-        {url}
+        <span>{url}</span>
       </span>
     )}
-    {win && <span class="mock-url" style="border:0;background:none;justify-content:center">{win}</span>}
+    {win && <span class="mock-url" style="border:0;background:none;justify-content:center"><span>{win}</span></span>}
   </div>
   <div class="mock-body"><slot /></div>
   {caption && <figcaption class="mock-cap">{caption}</figcaption>}

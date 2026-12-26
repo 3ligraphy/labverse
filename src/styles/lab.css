@@ -24,6 +24,7 @@
 .mock-bar .dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--gh-bd); }
 .mock-url { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 10px; border-radius: 999px; background: var(--gh-bg); border: 1px solid var(--gh-bd); font-family: var(--font-mono); font-size: 12px; color: var(--gh-mu); white-space: nowrap; overflow: hidden; }
 .mock-url svg { width: 11px; height: 11px; flex: none; }
+.mock-url span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .mock-body { position: relative; padding: clamp(16px, 3.5vw, 28px); }
 .mock-cap { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--gh-bd); background: var(--gh-bg2); font-size: 12px; color: var(--gh-mu); font-family: var(--font-mono); }
 
@@ -31,7 +32,7 @@
 .gh-h { font-family: var(--font-body); font-size: 20px; font-weight: 600; letter-spacing: -0.01em; color: var(--gh-tx); }
 .gh-sub { color: var(--gh-mu); font-size: 13px; margin-top: 2px; }
 .gh-sep { height: 1px; background: var(--gh-bd); margin-block: 16px; border: 0; }
-.gh-grid { display: grid; gap: 14px; }
+.gh-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .gh-row { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; }
 .gh-field { position: relative; display: grid; gap: 6px; min-width: 0; }
 .gh-label { font-size: 13px; font-weight: 600; color: var(--gh-tx); }
@@ -64,6 +65,7 @@
 .gh-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: 6px; background: var(--gh-yellow-bg); border: 1px solid var(--gh-yellow-bd); font-size: 13px; }
 .gh-flash-ok { padding: 10px 14px; border-radius: 6px; background: color-mix(in oklab, #2da44e 15%, transparent); border: 1px solid color-mix(in oklab, #2da44e 45%, transparent); font-size: 13px; }
 .gh-code { font-family: var(--font-mono); font-size: 12px; line-height: 1.8; padding: 12px 14px; border-radius: 6px; background: var(--gh-bg2); border: 1px solid var(--gh-bd); overflow-x: auto; white-space: pre; }
+@media (max-width: 640px) { .gh-code { white-space: pre-wrap; overflow-wrap: anywhere; } }
 .gh-link { color: var(--gh-blue); }
 .gh-pill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
 .gh-pill.open { background: var(--gh-green); color: #fff; }

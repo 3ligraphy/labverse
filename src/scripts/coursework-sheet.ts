@@ -1,6 +1,7 @@
 import type { Sheet as BaseSheet, StudentRow, GroupRow } from '@/lib/discussion/coursework';
 import { gradeText } from '@/lib/discussion/core';
 import type { Change } from '@/lib/discussion/coursework-edit';
+import { answer, plain, safeFetch } from '@/scripts/net';
 
 type Sheet = BaseSheet & { access?: 'read' | 'edit'; admin?: boolean };
 /** a tiny element builder */
@@ -18,6 +19,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string,
 }
 
 const POLL_MS = 60000;
+const RETRY_MS = 10000; // until the first sheet is on screen
 const POLL_HIDDEN_MS = 300000;
 const fmt = (v: number | null | undefined) => (typeof v === 'number' ? String(Number(v.toFixed(2))) : '—');
 const when = (iso: string | null) => (!iso ? '—' : !/^\d{4}-/.test(iso) ? iso : new Intl.DateTimeFormat([], { timeZone: 'Africa/Cairo', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)));
@@ -76,26 +78,25 @@ export function initSheet() {
   async function load() {
     window.clearTimeout(timer);
     try {
-      const res = await fetch(api('json'), { cache: 'no-store' });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error || 'Could not load the sheet.');
+      const body = await answer<Sheet>(await safeFetch(api('json'), { cache: 'no-store' }), 'Could not load the sheet.');
       sheet = body;
       editing = body.access === 'edit';
       $('cs-editbar').hidden = !editing;
       $('cs-history-open').hidden = !editing;
       $('cs-kind').textContent = editing ? 'Edit access' : 'Read only';
-      if (body.admin && !$<HTMLInputElement>('cs-editor').value) $<HTMLInputElement>('cs-editor').placeholder = 'Your name (optional: your account is recorded)';
+      if (body.admin) { $<HTMLInputElement>('cs-editor').placeholder = 'Optional'; $('cs-who').textContent = 'your account'; }
       void drive();
       $('cs-error').hidden = true;
       $('cs-live').dataset.state = 'ok';
       // do not redraw under someone typing a mark
       if (!(document.activeElement instanceof HTMLInputElement && document.activeElement.closest('.cs-detail'))) render();
     } catch (e) {
-      $('cs-error').textContent = (e as Error).message;
+      $('cs-error').textContent = plain(e, 'Could not show the sheet.');
+      if (!sheet) $('cs-sub').textContent = `Not loaded yet · tries again every ${RETRY_MS / 1000} seconds`;
       $('cs-error').hidden = false;
       $('cs-live').dataset.state = 'off';
     }
-    timer = window.setTimeout(load, document.hidden ? POLL_HIDDEN_MS : POLL_MS);
+    timer = window.setTimeout(load, document.hidden ? POLL_HIDDEN_MS : sheet ? POLL_MS : RETRY_MS);
   }
 
   /** the OneDrive badge: shown when the sheet is synced to OneDrive, linking to its view-only copy */
@@ -162,7 +163,7 @@ export function initSheet() {
       ? ['', 'Student ID', 'Name', '#Group', 'TA', 'Discussion', `#${L.phase1} /${d.phase1}`, `#${L.phase2} /${d.phase2}`, `#${L.demo} /${d.demo}`, `#Coursework /${d.total}`, `#Module /${d.coursework}`, 'Grade', 'Status', 'Notes']
       : ['#Group', 'TA', '#Members', 'Discussion', `#${L.phase1} /${d.phase1}`, `#${L.phase2} avg /${d.phase2}`, `#${L.demo} avg /${d.demo}`, `#Coursework avg /${d.total}`, 'Status'];
     // "#" marks a column of numbers
-    for (const c of cols) tr.append(el('th', { scope: 'col', class: c.startsWith('#') ? 'num' : undefined, text: c.replace('#', '') }));
+    for (const c of cols) tr.append(el('th', { scope: 'col', class: c.startsWith('#') ? 'num' : c === 'Name' ? 'cs-name' : undefined, text: c.replace('#', '') }));
     head.append(tr);
     const body = document.createElement('tbody');
     if (view === 'students') {
@@ -257,10 +258,8 @@ export function initSheet() {
   async function edit(body: Record<string, unknown>) {
     const name = editorName();
     if (!sheet?.admin && name.length < 2) { $<HTMLInputElement>('cs-editor').focus(); throw new Error('Enter your name at the top first: every change is recorded with it.'); }
-    const res = await fetch(`/api/coursework-sheet?module=${encodeURIComponent(module)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'edit', token, editor: name, ...body }) });
-    const out = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(out.error || 'Could not save the change.');
-    const c = out.change as Change;
+    const res = await safeFetch(`/api/coursework-sheet?module=${encodeURIComponent(module)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'edit', token, editor: name, ...body }) });
+    const c = (await answer<{ change: Change }>(res, 'Could not save the change.')).change;
     if (c && c.from !== c.to) flash(`Saved: group ${c.group}${c.member ? ` · ${c.member}` : ''} · ${c.component} ${c.from ?? '—'} → ${c.to ?? '—'}`);
   }
   function flash(text: string, bad = false) {
@@ -274,10 +273,7 @@ export function initSheet() {
     list.replaceChildren(el('li', { class: 'cs-muted', text: 'Loading…' }));
     $<HTMLDialogElement>('cs-history').showModal();
     try {
-      const res = await fetch(api('changes'), { cache: 'no-store' });
-      const out = await res.json();
-      if (!res.ok) throw new Error(out.error || 'Could not load the history.');
-      const changes = out.changes as Change[];
+      const { changes } = await answer<{ changes: Change[] }>(await safeFetch(api('changes'), { cache: 'no-store' }), 'Could not load the history.');
       list.replaceChildren(...(changes.length ? changes.map((c) => el('li', {},
         el('div', { class: 'cs-h-top' }, el('strong', { text: c.editor }), el('span', { class: 'cs-tag', 'data-t': c.via === 'admin' ? 'Group' : 'Individual', text: c.via }), el('time', { text: when(c.at) })),
         el('div', { text: `Group ${c.group}${c.member ? ` · ${c.member}` : ''} · ${c.part} · ${c.component}: ${c.from ?? '—'} → ${c.to ?? '—'}` }),

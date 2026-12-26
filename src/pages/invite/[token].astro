@@ -72,6 +72,7 @@ const role = invite ? (invite.module_role ? ROLE_NAMES[invite.module_role] : ROL
 
 <script>
   import { onPageLoad } from '@/scripts/page-load';
+  import { safeFetch } from '@/scripts/net';
   onPageLoad( () => {
     const form = document.querySelector<HTMLFormElement>('[data-iv]');
     if (!form || form.dataset.wired) return;
@@ -80,7 +81,7 @@ const role = invite ? (invite.module_role ? ROLE_NAMES[invite.module_role] : ROL
       e.preventDefault();
       const msg = form.querySelector<HTMLElement>('[data-iv-msg]')!;
       const fd = new FormData(form);
-      const r = await fetch('/api/invite', { method: 'POST', headers: { 'content-type': 'application/json' },
+      const r = await safeFetch('/api/invite', { method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ token: form.dataset.token, name: fd.get('name'), studentId: fd.get('studentId'), password: fd.get('password') }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { msg.textContent = d.error ?? 'Could not accept the invitation.'; return; }

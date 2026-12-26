@@ -7,6 +7,8 @@
  *
  * Anyone who has a mark of their own or was marked absent is always kept, and so is every ID that does not look like
  * one of the cases above: a real student must never disappear from a list because their ID has an unusual shape.
+ * The one exception is a slip of the finger: once the discussion is over, such an entry without a name of its own that
+ * has fewer marks than every groupmate got them by a click on the wrong row.
  * Pure: unit-tested (tests/discussion-missing.test.ts).
  */
 import type { Config, Discussion } from './core.ts';
@@ -22,10 +24,15 @@ const looksLike = (id: string) => (COMMIT.test(id) ? 'a commit code, not a stude
 
 /** The students among a group's collected IDs, in the given order, and what was left out. Never returns an empty group. */
 export function groupStudents(ids: string[], names: Record<string, string>, session?: Evidence): { ids: string[]; out: LeftOut[] } {
-  const marked = (id: string) => Object.keys(session?.memberScores?.[id] ?? {}).length > 0;
+  const marks = (id: string) => Object.keys(session?.memberScores?.[id] ?? {}).length;
+  const marked = (id: string) => marks(id) > 0;
   const present = ids.filter((id, i) => ids.indexOf(id) === i);
   /** IDs another entry can repeat with something glued in front (OMAR900002) */
   const real = present.filter((id) => /\d{4}$/.test(id) && !looksLike(id));
+  const twinOf = (id: string) => (digits(id) ? undefined : real.find((other) => other !== id && id.endsWith(other)));
+  /** once the discussion is over: the fewest marks of a groupmate who was there */
+  const there = present.filter((id) => !looksLike(id) && !twinOf(id) && !session?.absent?.includes(id));
+  const fewest = session?.status === 'finished' && there.length ? Math.min(...there.map(marks)) : 0;
   /** a finished discussion where the TA gave members their own marks: an entry without one was not a person there */
   const settled = session?.status === 'finished' && present.some(marked);
 
@@ -36,13 +43,16 @@ export function groupStudents(ids: string[], names: Record<string, string>, sess
 
   const why = new Map<string, string>();
   for (const id of present) {
-    if (marked(id) || session?.absent?.includes(id)) { remember(id); continue; }
-    const twin = digits(id) ? undefined : real.find((other) => other !== id && id.endsWith(other));
-    if (twin) { why.set(id, `the same student as ${twin}`); continue; }
+    const twin = twinOf(id);
     const what = looksLike(id);
-    if (!what) continue;
     const name = plain(names[id]);
-    if (!name || full.has(name) || first.has(name.split(' ')[0])) why.set(id, what);
+    const nameless = !name || full.has(name) || first.has(name.split(' ')[0]);
+    const slip = marked(id) && marks(id) < fewest && Boolean(twin || (what && nameless));
+    if ((marked(id) && !slip) || session?.absent?.includes(id)) { remember(id); continue; }
+    const note = slip ? ` (${marks(id)} stray mark${marks(id) === 1 ? '' : 's'}, not used)` : '';
+    if (twin) { why.set(id, `the same student as ${twin}${note}`); continue; }
+    if (!what) continue;
+    if (nameless) why.set(id, what + note);
     else if (settled) why.set(id, `${what}: nobody marked it in the discussion`);
     else remember(id);
   }

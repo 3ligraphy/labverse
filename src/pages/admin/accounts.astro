@@ -208,6 +208,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
 
 <script>
   import { onPageLoad } from '@/scripts/page-load';
+  import { answer, notLoaded, safeFetch } from '@/scripts/net';
   type U = { id: string; role: string; name: string; email: string; studentId: string | null; profile: { year: string; specialization: string; modules: string[]; faculty: string }; active: boolean; last_login: string | null };
   type Faculty = { slug: string; name: string; specializations: string[] };
   type Inv = { token: string; email: string; name: string; platform_role: string; module: string | null; module_role: string | null; invited_by: string; expires_at: string };
@@ -257,9 +258,14 @@ import AdminShell from '@/components/admin/AdminShell.astro';
         : '<p class="muted small">No pending invitations.</p>';
     };
     const load = async () => {
-      const r = await fetch('/api/admin/accounts', { cache: 'no-store' });
-      if (!r.ok) return;
-      const d = await r.json();
+      let d;
+      try {
+        d = await answer<any>(await safeFetch('/api/admin/accounts', { cache: 'no-store' }), 'Could not load the accounts.');
+      } catch (error) {
+        // the first load only: later the list on screen stays
+        if (!users.length) root.querySelectorAll('[data-ac-rows], [data-ac-invites]').forEach((box) => { box.innerHTML = `<p class="muted small">${notLoaded(error)}</p>`; });
+        return;
+      }
       users = d.users; me = d.me; faculties = d.settings?.faculties ?? [];
       const note = root.querySelector<HTMLElement>('[data-mail-note]');
       if (note) note.textContent = d.mail ? 'Invitations are emailed automatically, and you also get the link.' : 'Email sending is not set up (RESEND_API_KEY + MAIL_FROM), so share the link: copy it, or open your email app with a ready message.';
@@ -280,7 +286,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
       renderInvites(d.invites ?? []);
     };
     const patch = async (id: string, body: Record<string, unknown>) => {
-      const r = await fetch(`/api/admin/accounts?id=${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      const r = await safeFetch(`/api/admin/accounts?id=${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       return r.ok ? null : (await r.json().catch(() => ({}))).error ?? 'Could not save.';
     };
     const note = (el: HTMLElement, text: string, ok = false) => { const m = document.createElement('p'); m.className = `ac-msg ${ok ? 'ok' : 'err'} mono`; m.textContent = text; el.closest('.ac-row')!.append(m); if (!ok) setTimeout(() => m.remove(), 5000); };
@@ -300,7 +306,10 @@ import AdminShell from '@/components/admin/AdminShell.astro';
       const copy = t.closest<HTMLElement>('[data-copy]');
       if (copy) { await navigator.clipboard?.writeText(copy.dataset.copy!).catch(() => {}); copy.textContent = 'Copied ✓'; setTimeout(() => (copy.textContent = 'Copy link'), 1500); return; }
       const rev = t.closest<HTMLElement>('[data-revoke]');
-      if (rev) { await fetch(`/api/admin/accounts?invite=${encodeURIComponent(rev.dataset.revoke!)}`, { method: 'DELETE' }); return load(); }
+      if (rev) {
+        const r = await safeFetch(`/api/admin/accounts?invite=${encodeURIComponent(rev.dataset.revoke!)}`, { method: 'DELETE' });
+        return r.ok ? load() : note(rev, (await r.json().catch(() => ({}))).error ?? 'Could not revoke the invitation.');
+      }
       const row = t.closest<HTMLElement>('[data-id]');
       if (!row) return;
       const id = row.dataset.id!;
@@ -310,7 +319,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
       const del = t.closest<HTMLButtonElement>('[data-delete]');
       if (del) {
         if (del.dataset.armed !== '1') { del.dataset.armed = '1'; del.textContent = 'Confirm delete'; setTimeout(() => { del.dataset.armed = ''; del.textContent = 'Delete'; }, 4000); return; }
-        const r = await fetch(`/api/admin/accounts?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+        const r = await safeFetch(`/api/admin/accounts?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
         if (!r.ok) return note(t, (await r.json().catch(() => ({}))).error ?? 'Could not delete.');
         load();
       }
@@ -328,7 +337,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
         const act = ((e as SubmitEvent).submitter as HTMLElement | null)?.dataset.act ?? 'invite';
         const body = { ...Object.fromEntries(new FormData(form)), ...(act === 'invite' ? { action: 'invite' } : {}) };
         linkBox.hidden = true;
-        const r = await fetch('/api/admin/accounts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+        const r = await safeFetch('/api/admin/accounts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
         const d = await r.json().catch(() => ({}));
         msg.className = `ac-msg ${r.ok ? 'ok' : 'err'}`;
         if (!r.ok) { msg.textContent = d.error ?? 'Could not save.'; return; }
@@ -346,7 +355,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
       e.preventDefault();
       const fd = new FormData(settings);
       const msg = settings.querySelector<HTMLElement>('[data-settings-msg]')!;
-      const r = await fetch('/api/admin/accounts', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
+      const r = await safeFetch('/api/admin/accounts', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
         years: fd.get('years'), specializations: fd.get('specializations'), activeSemester: fd.get('activeSemester'),
         specFromYear: fd.get('specFromYear'), specFromSemester: fd.get('specFromSemester'),
         builtIn: { category: fd.get('bcategory'), years: fd.get('byears'), specializations: fd.get('bspecs'), semester: fd.get('bsemester') },
@@ -360,7 +369,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
       const m: Record<string, Record<string, string[]>> = { platform: { doctor: [], ta: [], student: [] }, module: { leader: [], admin: [], ta: [] } };
       root.querySelectorAll<HTMLInputElement>('[data-perm]').forEach((c) => { if (c.checked) m[c.dataset.kind!][c.dataset.role!].push(c.dataset.perm!); });
       const msg = root.querySelector<HTMLElement>('[data-matrix-msg]')!;
-      const r = await fetch('/api/admin/accounts', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ matrix: m }) });
+      const r = await safeFetch('/api/admin/accounts', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ matrix: m }) });
       const d = await r.json().catch(() => ({}));
       msg.className = `ac-msg ${r.ok ? 'ok' : 'err'}`;
       msg.textContent = r.ok ? 'Permissions saved. They apply on everyone’s next request.' : d.error ?? 'Could not save.';

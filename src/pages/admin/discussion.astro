@@ -186,6 +186,7 @@ const asHref = (ta: string | null) => `/admin/discussion?module=${encodeURICompo
                       <label>Duration<span class="dz-num-unit"><input class="input" type="number" name="minutes" min="1" max="180" value="15" required data-start-minutes /><span>min</span></span></label>
                       <label data-late-field hidden>Why late?
                         <select class="input" name="reason" data-late-reason>
+                          <option value="">No reason given</option>
                           <option value="group-late">Group arrived late</option>
                           <option value="overrun">Previous discussion ran over</option>
                           <option value="staff">Staff delay</option>

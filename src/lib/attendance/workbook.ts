@@ -3,7 +3,7 @@
  * week (who came to which session) and Sessions. Pure apart from the zip; tested in tests/attendance-weekly.test.ts.
  */
 import { buildXlsx, type StyleName, type XCell, type XSheet } from '../xlsx.ts';
-import { TIME_ZONE, WARNING_AT, labBadge, type CellStatus, type Register, type WeekInfo } from './weekly.ts';
+import { TIME_ZONE, WARNING_AT, labBadge, quietNote, type CellStatus, type Register, type WeekInfo } from './weekly.ts';
 
 /** "Lab 02 · Part 1/2" for the week's main lab, or '' */
 const weekLab = (w: WeekInfo) => { const m = w.labs?.find((l) => l.main); return m ? labBadge(m) : ''; };
@@ -16,18 +16,21 @@ const time = (iso: string | null | undefined) =>
 export function registerSheets(reg: Register, meta: { module: string; generatedAt?: Date }): XSheet[] {
   const generated = time((meta.generatedAt ?? new Date()).toISOString());
   const rules = `Rules: ${WARNING_AT[0]} absences = Warning 1 · ${WARNING_AT[1]} = Warning 2 · ${WARNING_AT[2]}+ = Barred. P present · A absent · E excused · – week not over yet.`;
+  /** weeks with almost no check-ins: said in the file too, because people act on it */
+  const doubt = quietNote(reg);
   const sessionById = new Map(reg.weeks.flatMap((w) => w.sessions.map((s) => [s.id, s] as const)));
 
   const summaryHead = ['#', 'Name', 'Student ID', 'Group', ...reg.weeks.map((w) => `${w.label}${weekLab(w) ? ` · ${weekLab(w)}` : ''} (${w.range})`), 'Attended', 'Absences', 'Excused', 'Status'];
   const summary: XSheet = {
     name: 'Summary',
-    freezeRows: 4,
+    freezeRows: doubt ? 5 : 4,
     freezeCols: 3,
     widths: [5, 30, 14, 14, ...reg.weeks.map(() => 18), 10, 10, 10, 16],
     rows: [
       [{ v: `${meta.module} — attendance register`, s: 'title' }],
       [{ v: `Generated ${generated} (Cairo time)`, s: 'muted' }],
       [{ v: rules, s: 'muted' }],
+      ...(doubt ? [[{ v: `Check before you warn or bar anyone. ${doubt}`, s: 'warning1' as StyleName }]] : []),
       summaryHead.map((h) => ({ v: h, s: 'header' as StyleName })),
       ...reg.students.map((st, i): XCell[] => [
         i + 1, st.name, st.id, st.group,
@@ -50,6 +53,7 @@ export function registerSheets(reg: Register, meta: { module: string; generatedA
         reg.weeks.filter((w) => st.cells[w.key].status === 'absent').map((w) => `${w.label} (${w.range})`).join(', '),
       ]),
       ...(flagged.length ? [] : [[{ v: 'No student has a warning.', s: 'muted' as StyleName }]]),
+      ...(doubt ? [[], [{ v: `Check before you warn or bar anyone. ${doubt}`, s: 'warning1' as StyleName }]] : []),
     ],
   };
 

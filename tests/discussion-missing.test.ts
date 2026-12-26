@@ -40,6 +40,27 @@ test('anyone who was marked or was absent is a student, and a group never become
   assert.deepEqual(groupStudents(['0A1B2C3'], {}), { ids: ['0A1B2C3'], out: [] });
 });
 
+test('a stray mark on a commit code does not make it a student', () => {
+  const eight = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((i) => [i, sc(3)]));
+  const ids = ['0A1B2C3', '900001', '900002', '900003'];
+  const memberScores = { '0A1B2C3': { 1: sc(3) }, '900001': eight, '900002': eight, '900003': eight };
+  const done = { status: 'finished' as const, memberScores };
+  // no name, or the name of a groupmate: one click on the wrong row
+  for (const names of [{}, { '0A1B2C3': 'Ann Example', '900003': 'Ann' }] as Record<string, string>[]) {
+    const r = groupStudents(ids, names, done);
+    assert.deepEqual(r.ids, ['900001', '900002', '900003']);
+    assert.match(r.out[0].why, /commit code.*1 stray mark/);
+  }
+  const twin = groupStudents(['ANN900003', '900001', '900003'], {}, { status: 'finished', memberScores: { ANN900003: { 1: sc(2) }, '900001': eight, '900003': eight } });
+  assert.deepEqual(twin.ids, ['900001', '900003']);
+  // it stays in sight while the discussion runs, when a groupmate has no more marks than it, and under a name of its own
+  assert.deepEqual(groupStudents(ids, {}, { ...done, status: 'live' }).ids, ids);
+  assert.deepEqual(groupStudents(ids, {}, { ...done, memberScores: { ...memberScores, '900003': {} } }).ids, ids);
+  assert.deepEqual(groupStudents(ids, { '0A1B2C3': 'Zoe Example', '900003': 'Ann' }, done).ids, ids);
+  // a groupmate who was absent has no marks and does not count
+  assert.deepEqual(groupStudents(ids, {}, { ...done, absent: ['900003'], memberScores: { ...memberScores, '900003': {} } }).ids, ['900001', '900002', '900003']);
+});
+
 /* ------------------------------------------------------------ marks nobody entered */
 const rubric = [
   { label: 'Demo', max: 20, guidance: '', group: 'Demo presentation', scope: 'group' as const },

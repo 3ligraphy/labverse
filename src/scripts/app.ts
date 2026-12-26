@@ -8,6 +8,7 @@ import { wireCalm } from './calm';
 import { wireScrollFocus } from './scroll-focus';
 import { wireTicks } from './ticks';
 import { holdUnderBar, jumpTop, keepPlace, wirePlace } from './place';
+import { breakable } from '@/lib/lab/breakable';
 
 const $ = <T extends Element = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s);
 const $$ = <T extends Element = HTMLElement>(s: string, r: ParentNode = document) => Array.from(r.querySelectorAll<T>(s));
@@ -111,7 +112,7 @@ function enhanceCode(root: ParentNode = document) {
     if (!shell && lines.length > 3) frame.classList.add('numbered');
     if (shell) lines.forEach((l) => { if (/^\s*#/.test((l as HTMLElement).textContent || '')) l.classList.add('comment-line'); });
     const label = shell ? (lang === 'powershell' || lang === 'ps1' || lang === 'pwsh' ? 'powershell' : 'terminal') : lang;
-    frame.innerHTML = `<div class="code-head"><span class="lang">${title ?? label}</span><button class="copy-btn" data-copy aria-label="Copy code">${COPY_HTML}</button></div>`;
+    frame.innerHTML = `<div class="code-head"><span class="lang"><span>${breakable(title ?? label)}</span></span><button class="copy-btn" data-copy aria-label="Copy code">${COPY_HTML}</button></div>`;
     pre.parentNode!.insertBefore(frame, pre);
     frame.appendChild(pre);
     pre.setAttribute('tabindex', '0');

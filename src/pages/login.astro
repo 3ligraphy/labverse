@@ -196,6 +196,7 @@ const json = JSON.stringify({ next: safeNext }).replace(/</g, '\\u003c');
 </style>
 
 <script>
+  import { safeFetch } from '@/scripts/net';
 
   /** Empty required fields are marked and announced before anything is sent; true when all are filled. */
   const filled = (form: HTMLFormElement, msg: HTMLElement): boolean => {
@@ -230,8 +231,9 @@ const json = JSON.stringify({ next: safeNext }).replace(/</g, '\\u003c');
       if (tablist) tablist.hidden = !['in', 'up'].includes(t);
     };
     tabs.forEach((b) => b.addEventListener('click', () => show(b.dataset.tab!)));
-    root.querySelector('[data-auth-out]')?.addEventListener('click', async () => {
-      await fetch('/api/auth/logout', { method: 'POST' });
+    root.querySelector('[data-auth-out]')?.addEventListener('click', async (e) => {
+      const r = await safeFetch('/api/auth/logout', { method: 'POST' });
+      if (!r.ok) { (e.target as HTMLElement).textContent = 'Still signed in · try again'; return; }
       location.reload();
     });
     if (location.hash === '#signup') show('up');
@@ -248,7 +250,7 @@ const json = JSON.stringify({ next: safeNext }).replace(/</g, '\\u003c');
       const fd = new FormData(signin);
       msg.textContent = '';
       if (!filled(signin, msg)) return;
-      const r = await fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: fd.get('email'), password: fd.get('password') }) });
+      const r = await safeFetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: fd.get('email'), password: fd.get('password') }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { msg.textContent = d.error ?? 'Could not sign in.'; return; }
       done(d.user.role);
@@ -273,7 +275,7 @@ const json = JSON.stringify({ next: safeNext }).replace(/</g, '\\u003c');
       const req = savedReq();
       if (!req) return toForgot();
       const r = await fetch(`/api/auth/forgot?id=${encodeURIComponent(req.id)}&secret=${encodeURIComponent(req.secret)}`, { cache: 'no-store' }).catch(() => null);
-      if (!r) return; // offline: try again on the next tick
+      if (!r || r.status >= 500) return; // offline, or a hiccup on the server: the request still stands, ask again on the next tick
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { saveReq(null); return toForgot('That request is no longer open. Send a new one.'); }
       if (d.status === 'approved') {
@@ -314,7 +316,7 @@ const json = JSON.stringify({ next: safeNext }).replace(/</g, '\\u003c');
       msg.textContent = '';
       if (!filled(forgot, msg)) return;
       const fd = new FormData(forgot);
-      const r = await fetch('/api/auth/forgot', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: fd.get('email'), studentId: fd.get('studentId') }) });
+      const r = await safeFetch('/api/auth/forgot', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: fd.get('email'), studentId: fd.get('studentId') }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { msg.textContent = d.error ?? 'Could not send the request.'; return; }
       const req = { id: d.id, secret: d.secret, name: d.name };
@@ -330,7 +332,7 @@ const json = JSON.stringify({ next: safeNext }).replace(/</g, '\\u003c');
       if (fd.get('password') !== fd.get('confirm')) { msg.textContent = 'The two passwords are different. Type the same one twice.'; return; }
       const req = savedReq();
       const body = linkToken ? { token: linkToken, password: fd.get('password') } : { id: req?.id, secret: req?.secret, password: fd.get('password') };
-      const r = await fetch('/api/auth/reset', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      const r = await safeFetch('/api/auth/reset', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { msg.textContent = d.error ?? 'Could not save the new password.'; return; }
       saveReq(null);
@@ -353,7 +355,7 @@ const json = JSON.stringify({ next: safeNext }).replace(/</g, '\\u003c');
       if (!filled(signup, msg)) return;
       const fd = new FormData(signup);
       const body = { name: fd.get('name'), studentId: fd.get('studentId'), email: fd.get('email'), password: fd.get('password') };
-      const r = await fetch('/api/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      const r = await safeFetch('/api/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { msg.textContent = d.error ?? 'Could not create the account.'; return; }
       // next: the module questions (faculty, year, specialization, optional modules), then where they were going

@@ -2,7 +2,7 @@
 import Base from '@/layouts/Base.astro';
 import { canManageSubmissions } from '@/lib/accounts/labscope';
 import { isAdmin } from '@/lib/attendance/server';
-import { KIND_LABEL } from '@/lib/project-files/core';
+import { KIND_LABEL, submitHref } from '@/lib/project-files/core';
 import { getFilesStore } from '@/lib/project-files/server';
 import SubmissionSettings from '@/components/admin/SubmissionSettings.astro';
 
@@ -29,7 +29,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
         <span class="live mono" data-si-live>loading…</span>
         <a class="btn btn-ghost btn-sm" href={`/admin/project/${file.id}/groups`}>Groups &amp; ideas</a>
         <a class="btn btn-ghost btn-sm" href={`/admin/project/${file.id}/feedback`}>Feedback</a>
-        <a class="btn btn-ghost btn-sm" href={`/mobile-development/submit/${file.id}`} target="_blank" rel="noopener">Student page ↗</a>
+        <a class="btn btn-ghost btn-sm" href={submitHref(file)} target="_blank" rel="noopener">Student page ↗</a>
         <a class="btn btn-ghost btn-sm" href={`/api/admin/project/entries?file=${encodeURIComponent(file.id)}&format=csv`}>Export CSV</a>
         <button class="btn btn-primary btn-sm" type="button" data-si-zip-all>Download all (ZIP)</button>
       </div>
@@ -154,6 +154,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
 
 <script>
   import { onPageLoad } from '@/scripts/page-load';
+  import { answer, notLoaded, plain, safeFetch } from '@/scripts/net';
   import { downloadSubmissions } from '@/scripts/submissions-zip';
   import { enablePreviewButtons } from '@/scripts/file-preview';
 
@@ -274,19 +275,21 @@ import AdminShell from '@/components/admin/AdminShell.astro';
       renderRows();
     };
 
+    let loaded = false;
     async function load() {
       try {
-        const res = await fetch(`/api/admin/project/entries?file=${encodeURIComponent(id)}`, { cache: 'no-store' });
+        const res = await safeFetch(`/api/admin/project/entries?file=${encodeURIComponent(id)}`, { cache: 'no-store' });
         if (res.status === 401) return location.reload();
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? 'Could not load.');
+        const data = await answer<any>(res, 'Could not load the hand-ins.');
         entries = data.entries;
+        loaded = true;
         render(data.file);
         live.classList.add('on');
         live.textContent = `Updated ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
       } catch (error) {
         live.classList.remove('on');
-        live.textContent = error instanceof Error ? error.message : 'Could not load.';
+        live.textContent = loaded ? plain(error, 'Could not load the hand-ins.') : 'Not loaded';
+        if (!loaded) rows.innerHTML = `<tr><td colspan="8" class="muted">${notLoaded(error, 'Could not load the hand-ins.')}</td></tr>`;
       }
     }
 
@@ -344,9 +347,10 @@ import AdminShell from '@/components/admin/AdminShell.astro';
       if (!btn) return;
       if (btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.textContent = 'Confirm'; setTimeout(() => { btn.dataset.armed = ''; btn.textContent = 'Delete'; }, 4000); return; }
       btn.disabled = true;
-      const res = await fetch(`/api/admin/project/entries?id=${encodeURIComponent(btn.dataset.del!)}`, { method: 'DELETE' });
+      const res = await safeFetch(`/api/admin/project/entries?id=${encodeURIComponent(btn.dataset.del!)}`, { method: 'DELETE' });
+      btn.disabled = false;
       msg.className = `si-msg ${res.ok ? '' : 'err'}`;
-      msg.textContent = res.ok ? `Removed ${btn.dataset.name}'s hand-in. They can submit again.` : 'Could not delete.';
+      msg.textContent = res.ok ? `Removed ${btn.dataset.name}'s hand-in. They can submit again.` : (await res.json().catch(() => ({}))).error ?? 'Could not delete.';
       load();
     });
 

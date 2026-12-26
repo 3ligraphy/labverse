@@ -5,7 +5,7 @@ import { defaultSource, loadMarking, markGroups, prepared, staffList } from '@/l
 import { getFilesStore } from '@/lib/project-files/server';
 import { canonFor, itemGroups, loadCanon } from '@/lib/project-files/course-groups';
 import { json } from '@/lib/progress/server';
-import { isBreak, locationOf, setLocation, rescaleRubric, rescaleScore, rubricChangeAllowed, aiPolicyFrom, finalTotal, memberTotal, groupAverage, scopeOf, policyOf, canBook, ensureCapacity, setDayDate, LATE_REASONS, addSeries, addSlot, assign, assignTa, distribute, CHANGE_WINDOW_MS, defaultModule, DiscussionError, fail, withDefaults, groupId, mergeTeams, moduleSlug, release, removeTeam, reportTiming, reserve, rubricFrom, sentimentFrom, studentId, voiceSummary, mergeLive, partOf, withPart, separateByStudent, routeClip, type ClipClass, type Criterion, type LiveEntry, type Part, type Draft, tapeMoments, tapesFrom, type AudioRow, type Config, type Discussion, type Score, type Sentiment, type Team, type VoiceMetrics } from '@/lib/discussion/core';
+import { isBreak, locationOf, setLocation, startWords, overWords, rescaleRubric, rescaleScore, rubricChangeAllowed, aiPolicyFrom, finalTotal, memberTotal, groupAverage, scopeOf, policyOf, canBook, ensureCapacity, setDayDate, LATE_REASONS, addSeries, addSlot, assign, assignTa, distribute, CHANGE_WINDOW_MS, defaultModule, DiscussionError, fail, withDefaults, groupId, mergeTeams, moduleSlug, release, removeTeam, reportTiming, reserve, rubricFrom, sentimentFrom, studentId, voiceSummary, mergeLive, partOf, withPart, separateByStudent, routeClip, type ClipClass, type Criterion, type LiveEntry, type Part, type Draft, tapeMoments, tapesFrom, type AudioRow, type Config, type Discussion, type Score, type Sentiment, type Team, type VoiceMetrics } from '@/lib/discussion/core';
 import { paidKeyStatus, withAiMode, advise, paidAvailable, PATIENT_MS, analysisAvailable, configFor, staffRoster, discussionKey, discussionRole, transcribe, transcriptionAvailable, type Store } from '@/lib/discussion/server';
 import { submissionCode } from '@/lib/discussion/evidence';
 import { appendLog, compactDay, diffSlots, editSlot, insertSlot, moveGroup, placeGroup, setBreak, shiftFrom, undoChange, unbook, type LogEntry, type RunStates, type ScheduleLog } from '@/lib/discussion/schedule';
@@ -1209,11 +1209,11 @@ summary: an executive summary of 3 to 5 sentences (understanding, quality of the
           const slot = config.slots.find((s) => s.group === group);
           const late = slot ? Math.round((Date.parse(at) - Date.parse(slot.start)) / 60000) : null;
           if (!previous) { next.startedAt = at; next.plannedMinutes = minutes; if (reason && late !== null && late > 1) next.lateReason = reason; }
-          log(previous ? 'reopened' : 'started', previous ? undefined : [late === null ? 'no booking' : late > 1 ? `${late} min late` : late < -1 ? `${-late} min early` : 'on time', `${minutes} min planned`, reason && late !== null && late > 1 ? LATE_REASONS[reason] : ''].filter(Boolean).join(' · '));
+          log(previous ? 'reopened' : 'started', previous ? undefined : [slot ? startWords(slot.start, at) : 'no booking', `${minutes} min planned`, reason && late !== null && late > 1 ? LATE_REASONS[reason] : ''].filter(Boolean).join(' · '));
         } else {
           next.endedAt = at;
           const over = current.startedAt && current.plannedMinutes ? Math.round((Date.parse(at) - Date.parse(current.startedAt)) / 60000 - current.plannedMinutes) : null;
-          log('finished', over === null ? undefined : over > 0 ? `ran ${over} min over` : over < 0 ? `ended ${-over} min early` : 'ended on time');
+          log('finished', over === null ? undefined : over > 0 ? overWords(over) : over < 0 ? `ended ${-over} min early` : 'ended on time');
         }
       } else if (action === 'extend') {
         const add = Number.isInteger(body.minutes) && body.minutes > 0 && body.minutes <= 60 ? body.minutes : 5;

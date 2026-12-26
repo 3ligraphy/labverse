@@ -34,9 +34,13 @@ export type Scan = {
   /** Named students with IDs in the document, including those absent from the class list. */
   members?: Student[];
   ideas: string[];
-  /** Why the file could not be read (unsupported type, download failed…). */
+  /** Why the file could not be read (unsupported type, the file is gone…). */
   error?: string;
 };
+
+/** Does this hand-in's file still have to be read? Older pages stored a lost download as its result: those are read again. */
+export const needsReading = (scan: Pick<Scan, 'updatedAt' | 'v' | 'error'> | undefined, entry: { updated_at: string }) =>
+  !scan || scan.updatedAt !== entry.updated_at || scan.v !== SCAN_VERSION || /^Download failed/.test(scan.error ?? '');
 
 export type Choice = { mode: 'manual' | 'auto'; idea: string };
 

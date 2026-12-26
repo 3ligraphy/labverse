@@ -576,6 +576,16 @@ export function draftMarks(rubric: Criterion[], saved: Record<number, unknown>, 
 const CAIRO = 'Africa/Cairo';
 /** "YYYY-MM-DD" of a moment, in Cairo. */
 export const cairoDay = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: CAIRO, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
+/** A real start beside its booking, in words. When it was another day the minutes say nothing ("4600 min late"). */
+export function startWords(booked: string, started: string): string {
+  if (cairoDay(booked) !== cairoDay(started)) return 'on another day than booked';
+  const min = Math.round((Date.parse(started) - Date.parse(booked)) / 60000);
+  return min > 1 ? `${min} min late` : min < -1 ? `${-min} min early` : 'on time';
+}
+/** Minutes past the plan, in words. Hours past it means nobody pressed Finish, not that the group talked that long. */
+export function overWords(over: number): string {
+  return over <= 0 ? '' : over > 120 ? `Finish pressed ${Math.round(over / 60)} h later` : `${over} min over`;
+}
 /** Cairo's UTC offset in minutes on that day (120 in winter). */
 function cairoOffset(day: string) {
   const at = new Date(`${day}T12:00:00Z`);

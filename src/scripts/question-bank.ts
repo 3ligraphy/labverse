@@ -5,6 +5,7 @@
  */
 import { questionsByPart, type Bank, type BankQuestion } from '@/lib/question-bank/core';
 import type { Criterion } from '@/lib/discussion/core';
+import { safeFetch } from '@/scripts/net';
 
 type HandIn = { name: string; size: number; at: string; late: boolean };
 type Card = { group: number; start: string | null; minutes: number | null; location: string; tas: { email: string; name: string }[]; members: number; handIns: HandIn[]; bank: Bank | null };
@@ -34,7 +35,7 @@ async function init(root: HTMLElement) {
   let data: Data | null = null;
   let chosen = '';
   const load = async () => {
-    const res = await fetch(`/api/admin/question-bank?module=${encodeURIComponent(module)}`, { cache: 'no-store' });
+    const res = await safeFetch(`/api/admin/question-bank?module=${encodeURIComponent(module)}`, { cache: 'no-store' });
     const body = await res.json().catch(() => null);
     if (!res.ok || !body) { msg.textContent = body?.error ?? 'Could not load the question bank.'; return; }
     data = body as Data;
@@ -81,19 +82,19 @@ async function init(root: HTMLElement) {
     btn.disabled = true;
     say('Reading the submission and writing the questions… (1–3 minutes, keep this page open)');
     try {
-      const res = await fetch(`/api/admin/question-bank?module=${encodeURIComponent(module)}`, {
+      const res = await safeFetch(`/api/admin/question-bank?module=${encodeURIComponent(module)}`, {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ action: 'generate', group, replace: btn.hasAttribute('data-qb-replace') }),
       });
       const body = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(body?.error ?? `the site answered ${res.status}`);
+      if (!res.ok) throw new Error(body?.error ?? 'The server had a problem. Try again in a moment.');
       busy.delete(group);
       await load();
       document.getElementById(`qb-g${group}`)?.scrollIntoView({ block: 'start' });
     } catch (error) {
       busy.delete(group);
       btn.disabled = false;
-      say(`Could not generate: ${error instanceof Error ? error.message : 'unknown error'}`);
+      say(`The questions were not written. ${error instanceof Error ? error.message : 'Try again in a moment.'}`);
     }
   });
 
@@ -106,7 +107,7 @@ async function init(root: HTMLElement) {
     let banks: unknown;
     try { banks = JSON.parse(await f.text()); } catch { importMsg.textContent = 'That file is not valid JSON.'; return; }
     importMsg.textContent = 'Importing…';
-    const res = await fetch(`/api/admin/question-bank?module=${encodeURIComponent(module)}`, {
+    const res = await safeFetch(`/api/admin/question-bank?module=${encodeURIComponent(module)}`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'import', banks }),
     });
     const body = await res.json().catch(() => null);

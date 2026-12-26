@@ -235,11 +235,12 @@ abbr[title] { text-decoration:underline dotted; text-underline-offset:3px; curso
 
 /* flip cards */
 .wl-flips { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); }
-.wl-flip { position:relative; min-height:130px; padding:16px; border:1px solid var(--line-2); border-radius:16px; background:var(--surface-2); text-align:left; perspective:800px; }
-.wl-flip .front, .wl-flip .back { display:grid; gap:6px; align-content:center; height:100%; transition:opacity var(--t-med); }
+.wl-flip { display:grid; min-height:130px; padding:16px; border:1px solid var(--line-2); border-radius:16px; background:var(--surface-2); text-align:left; perspective:800px; }
+/* both sides sit in the same cell: the card is as tall as the longer one */
+.wl-flip .front, .wl-flip .back { grid-area:1 / 1; min-width:0; display:grid; gap:6px; align-content:center; transition:opacity var(--t-med); }
 .wl-flip .front small { color:var(--text-3); }
 .wl-flip .front::after { content:'Tap to flip ↻'; margin-top:6px; color:var(--accent-text); font:11px var(--font-mono); }
-.wl-flip .back { position:absolute; inset:0; padding:16px; opacity:0; color:var(--text-2); line-height:1.55; font-size:14px; }
+.wl-flip .back { opacity:0; color:var(--text-2); line-height:1.55; font-size:14px; }
 .wl-flip .back b { color:var(--text); }
 .wl-flip[aria-pressed='true'] { border-color:var(--accent-text); background:var(--accent-soft); }
 .wl-flip[aria-pressed='true'] .front { opacity:0; }

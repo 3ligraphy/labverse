@@ -36,11 +36,11 @@ const course = courseTitle(module);
     <div class="cs-editbar" data-cs-editbar hidden>
       <span class="cs-edit-badge">✎ Edit access</span>
       <label>Your name <input class="cs-search" data-cs-editor maxlength="60" autocomplete="name" placeholder="Required: every change is recorded with it" /></label>
-      <small>Open a student (▸) to change any component. Each change is saved at once, recorded with your name, and the course admins are notified.</small>
+      <small>Open a student (▸) to change any component. Each change is saved at once, recorded with <span data-cs-who>your name</span>, and the course admins are notified.</small>
     </div>
 
     <div class="cs-bar">
-      <input class="cs-search" type="search" data-cs-search placeholder="Search by student ID, name, group or TA" aria-label="Search" />
+      <input class="cs-search" type="search" data-cs-search placeholder="Search ID, name, group or TA" aria-label="Search by student ID, name, group or TA" />
       <div class="cs-seg" role="tablist">
         <button role="tab" aria-selected="true" data-cs-view="students">Students</button>
         <button role="tab" aria-selected="false" data-cs-view="groups">Groups</button>

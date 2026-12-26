@@ -133,6 +133,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
 
 <script>
   import { onPageLoad } from '@/scripts/page-load';
+  import { safeFetch } from '@/scripts/net';
   onPageLoad( () => {
     const form = document.querySelector<HTMLFormElement>('[data-bh-new]');
     if (!form || form.dataset.wired) return;
@@ -141,7 +142,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const fd = new FormData(form);
-      const res = await fetch('/api/admin/platform/modules', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: fd.get('title'), slug: fd.get('slug') || undefined, faculty: fd.get('faculty') || undefined }) });
+      const res = await safeFetch('/api/admin/platform/modules', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: fd.get('title'), slug: fd.get('slug') || undefined, faculty: fd.get('faculty') || undefined }) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { msg.textContent = data.error ?? 'Could not create the module.'; return; }
       location.href = `/admin/builder/${data.module.slug}`;
@@ -150,8 +151,10 @@ import AdminShell from '@/components/admin/AdminShell.astro';
       // two-step confirm instead of window.confirm()
       if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Delete module + labs?'; setTimeout(() => { b.dataset.armed = ''; b.textContent = 'Delete'; }, 4000); return; }
       b.disabled = true;
-      const res = await fetch(`/api/admin/platform/modules?slug=${encodeURIComponent(b.dataset.del!)}`, { method: 'DELETE' });
-      if (res.ok) b.closest('article')?.remove();
+      const res = await safeFetch(`/api/admin/platform/modules?slug=${encodeURIComponent(b.dataset.del!)}`, { method: 'DELETE' });
+      if (res.ok) return b.closest('article')?.remove();
+      b.disabled = false; b.dataset.armed = ''; b.textContent = 'Not deleted · try again';
+      b.title = (await res.json().catch(() => ({}))).error ?? 'The server had a problem.';
     }));
   });
 </script>

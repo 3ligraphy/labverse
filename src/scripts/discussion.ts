@@ -3,7 +3,7 @@
  * Views: Sessions (queue + one group's live record and marks), Schedule (slots) and Setup (admins).
  * Everything is polled from /api/discussion every few seconds; notes and marks save themselves.
  */
-import { isBreak, tasOf, locationOf, cairoDay, aiDeduction, groupAverage, memberTotal, scopeOf, type MemberTotal, type Score, groupsOf, clarityOf, draftMarks, finalTotal, policyOf, LATE_REASONS, parseTeams, projectStarts, type Config, type Criterion, type Discussion, type Draft, type Sentiment, type Slot, type StaffMember, type VoiceSummary } from '@/lib/discussion/core';
+import { isBreak, tasOf, locationOf, cairoDay, startWords, overWords, aiDeduction, groupAverage, memberTotal, scopeOf, type MemberTotal, type Score, groupsOf, clarityOf, draftMarks, finalTotal, policyOf, LATE_REASONS, parseTeams, projectStarts, type Config, type Criterion, type Discussion, type Draft, type Sentiment, type Slot, type StaffMember, type VoiceSummary } from '@/lib/discussion/core';
 import { compactDay, freeTimes, started, usualGap, type LogEntry, type LogMove, type RunStates } from '@/lib/discussion/schedule';
 import { createProjectPanel } from '@/scripts/project-panel';
 import { DiscussionRequestError, discussionRequest } from './discussion-booking';
@@ -393,19 +393,18 @@ export function initDiscussion() {
       nodes.push(h('p', { class: 'dz-list-h', 'data-kind': kind }, h('span', { text: title }), h('span', { class: 'dz-count', text: String(numbers.length) })));
       for (const n of numbers) {
         const row = rowOf(n);
-        const slot = slotOf(n);
         const phase = phaseOf(n);
         const pct = total ? Math.min(100, ((row?.count ?? 0) / total) * 100) : 0;
-        const when = slot ? `${shortDay(slot.start)} · ${timeOf(slot.start)}` : 'Not booked';
+        const line = whenText(n);
         const card = h('button', { class: 'dz-item', 'data-group': String(n), 'data-phase': phase, 'aria-current': group === n ? 'true' : undefined, onclick: () => run(() => selectGroup(n)) },
           h('span', { class: 'dz-item-n', text: String(n) }),
           h('span', { class: 'dz-item-main' },
             h('span', { class: 'dz-item-t' }, h('strong', { text: `Group ${n}` }), phase === 'live' ? h('span', { class: 'dz-live', text: 'Live' }) : null),
-            h('span', { class: 'dz-item-s', text: [phase === 'live' && row?.by ? `${when} · ${row.by}` : when, timingText(n)].filter(Boolean).join(' · ') }),
+            h('span', { class: 'dz-item-s', text: line, title: line }),
             taOf(n) ? h('span', { class: 'dz-item-ta', title: `TA${tasFor(n).length > 1 ? 's' : ''}: ${tasText(n)}` }, ...tasFor(n).map((e) => h('i', { 'aria-hidden': 'true', text: initials(staffName(e)) })), h('span', { text: tasFor(n).map((e) => staffName(e).split(/\s+/)[0]).join(' + ') })) : null,
             total ? h('span', { class: 'dz-meter', 'aria-hidden': 'true' }, h('i', { style: `width:${pct}%` })) : null),
           h('span', { class: 'dz-item-r' }, row?.count ? h('strong', { class: 'num', text: fmtNum(row.total) }) : null, row?.count ? h('small', { text: `/ ${fmtNum(maxTotal())}` }) : null));
-        card.setAttribute('aria-label', `Group ${n}, ${phase === 'waiting' ? (slot ? 'booked' : 'not booked') : phase}, ${when}${row?.count ? `, ${fmtNum(row.total)} of ${fmtNum(maxTotal())} marks` : ''}`);
+        card.setAttribute('aria-label', `Group ${n}, ${phase === 'waiting' ? '' : `${phase}, `}${line}${row?.count ? `, ${fmtNum(row.total)} of ${fmtNum(maxTotal())} marks` : ''}`);
         nodes.push(card);
       }
     }
@@ -563,6 +562,9 @@ export function initDiscussion() {
     group = n;
     member = '';
     session = null;
+    // the start card: this group's own length, and no reason carried over from the one before
+    delete get('start-minutes').dataset.touched;
+    get<HTMLSelectElement>('late-reason').value = '';
     dirty = conflict = false;
     notesRevision = 0;
     lastAnalyzed = '';
@@ -631,15 +633,25 @@ export function initDiscussion() {
     const p = projections().get(n);
     const row = rowOf(n);
     if (!p) return '';
-    const late = (t: number) => Math.round((t - p.scheduled) / 60000);
+    const booked = new Date(p.scheduled).toISOString();
     if (p.ended && row?.startedAt) {
       const over = row.plannedMinutes ? Math.round((p.ended - Date.parse(row.startedAt)) / 60000 - row.plannedMinutes) : 0;
-      const l = late(Date.parse(row.startedAt));
-      return `${timeOf(row.startedAt)}–${timeOf(new Date(p.ended).toISOString())}${l > 1 ? ` · started ${l} min late` : ''}${over > 0 ? ` · ${over} min over` : ''}`;
+      const words = startWords(booked, row.startedAt);
+      const moved = cairoDay(booked) !== cairoDay(row.startedAt);
+      return `${moved ? `Held ${shortDay(row.startedAt)} · ` : ''}${timeOf(row.startedAt)}–${timeOf(new Date(p.ended).toISOString())}${/late/.test(words) ? ` · started ${words}` : ''}${over > 0 ? ` · ${overWords(over)}` : ''}`;
     }
-    if (p.actual) { const l = late(p.actual); return `Started ${timeOf(new Date(p.actual).toISOString())} (${Math.abs(l) <= 1 ? 'on time' : l > 0 ? `${l} min late` : `${-l} min early`})`; }
-    const d = late(p.expected);
+    if (p.actual) return `Started ${timeOf(new Date(p.actual).toISOString())} (${startWords(booked, new Date(p.actual).toISOString())})`;
+    if (cairoDay(booked) < cairoDay(new Date().toISOString())) return 'Not held yet';
+    const d = Math.round((p.expected - p.scheduled) / 60000);
     return d > 1 ? `Expected ${timeOf(new Date(p.expected).toISOString())} (${signed(d)} min)` : '';
+  }
+  /** one line for the list: the booking or, once it was held, when it really was */
+  function whenText(n: number) {
+    const row = rowOf(n);
+    const slot = slotOf(n);
+    const timing = timingText(n);
+    if (row?.status === 'finished' && row.startedAt && timing) return timing.startsWith('Held ') ? timing : `${shortDay(row.startedAt)} · ${timing}`;
+    return [slot ? `${shortDay(slot.start)} · ${timeOf(slot.start)}` : 'Not booked', row?.status === 'live' ? row.by : '', timing].filter(Boolean).join(' · ');
   }
   function chime(times = 1) {
     try {
@@ -669,7 +681,7 @@ export function initDiscussion() {
     const room = slot ? locationOf(data.config, slot.start) : '';
     if (room) meta.push(chip(`📍 ${room}`));
     const tt = timingText(group);
-    if (tt) meta.push(chip(tt, /late|over|Expected/.test(tt) ? 'warn' : ''));
+    if (tt) meta.push(chip(tt, /late|over|Expected|Not held/.test(tt) ? 'warn' : ''));
     meta.push(chip(ta ? `TA${tasFor(group).length > 1 ? 's' : ''} ${tasText(group)}` : 'No TA assigned'));
     if (leader) meta.push(chip(`Leader ${leader}`));
     get('session-meta').replaceChildren(...meta);
@@ -689,7 +701,10 @@ export function initDiscussion() {
       const lateBy = slot ? Math.round((Date.now() - Date.parse(slot.start)) / 60000) : 0;
       get('late-field').hidden = !(slot && lateBy > 1);
       const p = projections().get(group);
-      get('start-sched').textContent = slot
+      const today = !slot || cairoDay(slot.start) === cairoDay(new Date().toISOString());
+      get('start-sched').textContent = slot && !today
+        ? `Booked for ${shortDay(slot.start)}, ${timeOf(slot.start)}. Starting now records today as the day it was held.`
+        : slot
         ? `Booked ${timeOf(slot.start)}${p && p.expected - p.scheduled > 60000 ? `, expected ${timeOf(new Date(p.expected).toISOString())} because of earlier delays` : ''}.${lateBy > 1 ? ` Starting now is ${lateBy} min late.` : lateBy < -1 ? ` Starting now is ${-lateBy} min early.` : ''}`
         : 'This group has no booking. The start time is recorded anyway.';
     }
@@ -707,8 +722,9 @@ export function initDiscussion() {
       const tick = () => {
         const used = Date.now() - began;
         const left = limit - used;
-        get('clock-time').textContent = !limit ? mmss(used) : left >= 0 ? mmss(left) : `+${mmss(-left)}`;
-        get('clock-of').textContent = !limit ? 'elapsed' : left >= 0 ? `left of ${Math.round(limit / 60000)} min` : 'over time';
+        const forgotten = Boolean(limit) && left < -2 * 3600000; // still open hours later: nobody pressed Finish
+        get('clock-time').textContent = forgotten ? `+${Math.round(-left / 3600000)} h` : !limit ? mmss(used) : left >= 0 ? mmss(left) : `+${mmss(-left)}`;
+        get('clock-of').textContent = forgotten ? 'not finished' : !limit ? 'elapsed' : left >= 0 ? `left of ${Math.round(limit / 60000)} min` : 'over time';
         get('clock-bar').style.width = `${limit ? Math.min(100, (used / limit) * 100) : 0}%`;
         clock.dataset.state = !limit ? '' : left < 0 ? 'over' : left < 2 * 60000 ? 'warn' : '';
         if (!limit || n !== group) return;
@@ -734,8 +750,10 @@ export function initDiscussion() {
     const slot = slotOf(group);
     const items: Node[] = [];
     if (slot) items.push(h('li', { 'data-kind': 'booked' }, h('time', { class: 'mono', text: timeOf(slot.start) }), h('span', { text: `Booked · ${slot.minutes} min` })));
+    // (minutes in older notes are worked out again: they were saved as "4600 min late" and "ran 641 min over")
+    const noteOf = (e: (typeof events)[number]) => (slot && e.event === 'started' ? e.note?.replace(/^\d+ min (late|early)/, startWords(slot.start, e.at)) : e.note?.replace(/^ran (\d+) min over$/, (_, min) => overWords(Number(min))));
     for (const e of events) items.push(h('li', { 'data-kind': e.event }, h('time', { class: 'mono', text: timeOf(e.at) }),
-      h('span', {}, h('strong', { text: e.event[0].toUpperCase() + e.event.slice(1) }), e.note ? ` · ${e.note}` : '', h('small', { text: ` · ${e.by}` }))));
+      h('span', {}, h('strong', { text: e.event[0].toUpperCase() + e.event.slice(1) }), noteOf(e) ? ` · ${noteOf(e)}` : '', h('small', { text: ` · ${e.by}` }))));
     if (session?.lateReason) items.push(h('li', { 'data-kind': 'reason' }, h('time', { class: 'mono', text: '' }), h('span', { text: `Late reason: ${LATE_REASONS[session.lateReason] ?? session.lateReason}` })));
     box.replaceChildren(...(items.length ? items : [h('li', { class: 'dz-hint', text: 'Start the discussion to record timing.' })]));
     const sum = get('timing-sum');
@@ -1124,7 +1142,7 @@ export function initDiscussion() {
   let joined: string[] = [];
   /* ------------------------------------------- asking now (all screens) */
   // the question being asked and who answers it: highlighted here and on the students' screen at the same moment
-  const askInput = h('input', { class: 'input dz-ask-in', maxLength: 600, dir: 'auto', placeholder: 'Type the question you are asking now: it shows on the students’ screen as you type', 'aria-label': 'Question being asked now' }) as HTMLInputElement;
+  const askInput = h('input', { class: 'input dz-ask-in', maxLength: 600, dir: 'auto', placeholder: 'Your question: students see it as you type', 'aria-label': 'Question being asked now' }) as HTMLInputElement;
   const askWho = h('span', { class: 'dz-ask-who' });
   const askBar = h('div', { class: 'dz-ask', hidden: true },
     h('span', { class: 'dz-ask-k' }, h('i', { 'aria-hidden': 'true' }), 'Asking now'), askWho, askInput,
@@ -1250,13 +1268,13 @@ export function initDiscussion() {
     if (!group || !files.length) return;
     if (!upFolder) await loadUploads();
     const n = group;
-    const { upload } = await import('@vercel/blob/client');
+    const { uploadFile } = await import('./blob-upload');
     await Promise.all(files.map(async (file) => {
       upBusy.set(file.name, 'Uploading… 0%');
       renderUploads([]);
       try {
         const safe = file.name.replace(/[^\w.\-]+/g, '_').slice(-120);
-        const blob = await upload(`${upFolder}/${safe}`, file, {
+        const blob = await uploadFile(`${upFolder}/${safe}`, file, {
           access: 'public', handleUploadUrl: '/api/discussion-upload', multipart: file.size > 8 * 1024 * 1024,
           clientPayload: JSON.stringify({ module, group: n }), contentType: file.type || undefined,
           onUploadProgress: ({ percentage }) => { upBusy.set(file.name, `Uploading… ${Math.round(percentage)}%`); void loadUploads().catch(() => {}); },
@@ -1378,11 +1396,14 @@ export function initDiscussion() {
         ...ids.map((id) => {
           const t = totals.get(id);
           const on = joined.includes(id);
-          return h('button', { class: 'dz-mem', role: 'radio', 'aria-checked': String(id === member), 'data-absent': t?.absent ? 'true' : undefined, 'data-joined': on ? 'true' : undefined, title: `${nameOf(id)} (${id})${on ? ' · joined the student screen' : ''}`, onclick: () => run(() => switchMember(id)) },
-            h('span', { class: 'dz-mem-n', text: nameOf(id) === id ? id : nameOf(id) }), nameOf(id) === id ? null : h('small', { class: 'mono', text: id }),
-            h('strong', { class: 'num', text: t?.absent ? 'Absent' : `${fmtNum(t?.total ?? 0)}/${fmtNum(max)}` }));
-        }),
-        h('span', { class: 'dz-hint dz-mem-keys', text: '[ ] to switch' }),
+          return h('button', { class: 'dz-mem', role: 'radio', 'data-twin': ids.some((x) => x !== id && nameOf(x) === nameOf(id)) ? 'name' : ids.some((x) => x !== id && firstName(x) === firstName(id)) ? 'first' : undefined, 'aria-checked': String(id === member), 'data-absent': t?.absent ? 'true' : undefined, 'data-joined': on ? 'true' : undefined, title: `${nameOf(id)} (${id})${on ? ' · joined the student screen' : ''}`, onclick: () => run(() => switchMember(id)) },
+            h('span', { class: 'dz-mem-n', text: firstName(id) }, h('span', { class: 'dz-mem-rest', text: nameOf(id).slice(firstName(id).length) })), nameOf(id) === id ? null : h('small', { class: 'mono', text: id }),
+            h('strong', { class: 'num', text: t?.absent ? 'Absent' : fmtNum(t?.total ?? 0) }, t?.absent ? null : h('span', { class: 'dz-mem-of', text: `/${fmtNum(max)}` })));
+        })),
+      h('div', 'dz-mem-more', h('div', 'dz-mem-row',
+        h('label', 'dz-switch', absentBox, h('span', { text: 'Absent' })),
+        h('label', 'dz-switch', explainBoxM, h('span', { text: `Could not explain AI code (−${fmtNum(policyOf(data?.config).explain ?? 2)})` })),
+        h('span', { class: 'dz-hint dz-mem-keys', text: '[ ] to switch member' }),
         h('button', { class: 'dz-link dz-stage-link', type: 'button', title: stageURL, text: `Student screen · ${joined.filter((j) => ids.includes(j)).length}/${ids.length} joined`, onclick: () => {
           void navigator.clipboard?.writeText(stageURL).then(() => toast('Student screen link copied. Open it on the screen the group faces.', 'ok'), () => {});
           window.open(stageURL, '_blank', 'noopener');
@@ -1394,12 +1415,9 @@ export function initDiscussion() {
             const r = await send<{ assigned: number }>({ action: 'separate' }, group);
             toast(r.assigned ? `${r.assigned} transcript clip${r.assigned === 1 ? '' : 's'} separated by student.` : 'Nothing to separate: no marked student matches the recorded clips.', r.assigned ? 'ok' : 'info');
             await loadSession(group);
-          }) }) : null),
-      h('div', 'dz-mem-row',
-        h('label', 'dz-switch', absentBox, h('span', { text: 'Absent' })),
-        h('label', 'dz-switch', explainBoxM, h('span', { text: `Could not explain AI code (−${fmtNum(policyOf(data?.config).explain ?? 2)})` })),
+          }) }) : null,
         note),
-      voiceRow());
+      voiceRow()));
   }
   /** speaker detection: on/off, a student's voice sample, the TA's own calibration */
   function voiceRow() {
@@ -1607,7 +1625,11 @@ export function initDiscussion() {
     // keep the page in view without jumping: only scroll when its top is off screen
     const nav = bookNav();
     const top = nav.getBoundingClientRect().top;
-    if (top < 0 || top > window.innerHeight * 0.6) nav.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    const names = memberBox.hidden ? null : memberBox.querySelector<HTMLElement>('.dz-mem-bar'); // stays on top of the page: never land under it
+    if (top < (names?.getBoundingClientRect().bottom ?? 0) || top > window.innerHeight * 0.6) {
+      nav.style.scrollMarginTop = `${names ? names.offsetHeight + Math.max(0, parseFloat(getComputedStyle(names).top) || 0) + 12 : 12}px`;
+      nav.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
   }
   const flip = (d: number) => goTo(page + d, d);
   function renderBook(dir = 0) {
@@ -2316,9 +2338,9 @@ export function initDiscussion() {
     const t = rep.timing;
     const at = (iso: string | null) => iso ? `${shortDay(iso)}, ${timeOf(iso)}` : '—';
     const timing = t ? h('div', 'dz-fa-timing',
-      ...([['Booked', at(t.booked), ''], ['Started', at(t.started), t.delayMinutes === null ? '' : t.delayMinutes > 1 ? `${t.delayMinutes} min late` : t.delayMinutes < -1 ? `${-t.delayMinutes} min early` : 'on time'],
+      ...([['Booked', at(t.booked), ''], ['Started', at(t.started), t.booked && t.started ? startWords(t.booked, t.started) : ''],
         ['Ended', at(t.ended), t.actualMinutes === null ? '' : `${t.actualMinutes} min long`],
-        ['Planned', t.plannedMinutes ? `${t.plannedMinutes} min` : '—', t.overrunMinutes === null ? '' : t.overrunMinutes > 0 ? `ran ${t.overrunMinutes} min over` : t.overrunMinutes < 0 ? `${-t.overrunMinutes} min under` : 'on time'],
+        ['Planned', t.plannedMinutes ? `${t.plannedMinutes} min` : '—', t.overrunMinutes === null ? '' : t.overrunMinutes > 0 ? overWords(t.overrunMinutes) : t.overrunMinutes < 0 ? `${-t.overrunMinutes} min under` : 'on time'],
         ['Delay reason', t.lateReason ?? '—', '']] as [string, string, string][]).map(([k, v, sub]) => h('div', { class: 'dz-fa-t', 'data-warn': /late|over/.test(sub) ? 'true' : undefined },
         h('span', { class: 'dz-rp-l', text: k }), h('strong', { text: v }), sub ? h('small', { text: sub }) : null))) : null;
     const items = rep.items.map((it) => {

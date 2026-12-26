@@ -285,6 +285,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
   .pa-drawer :global(.d-head) { display: grid; gap: 8px; padding-right: 44px; }
   .pa-drawer :global(.d-name) { font-family: var(--font-display); font-size: var(--fs-xl); letter-spacing: -0.03em; }
   .pa-drawer :global(.d-id) { font: 13px var(--font-mono); color: var(--text-3); }
+  .pa-drawer :global(.pa-failed) { margin-bottom: 14px; color: var(--danger); font-size: 14px; }
   .pa-drawer :global(.d-sec) { margin-top: 26px; display: grid; gap: 10px; }
   .pa-drawer :global(.d-k) { font: 600 12px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-3); }
   .pa-drawer :global(.d-row) { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -312,6 +313,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
 
 <script>
   import { onPageLoad } from '@/scripts/page-load';
+  import { safeFetch } from '@/scripts/net';
   import { renderLabPicker, startModule, wireLabPicker, type LabChoice } from '@/scripts/lab-picker';
   type Cell = { passed: number; total: number; attempts: number };
   type Student = { key: string; id: string; name: string; group: string; lastSeen: string; locked: boolean; percent: number; solved: number; tasksDone: number; submission: { url: string; reviewed: boolean; note: string } | null; cells: Record<string, Cell>; attended: string | null; seen: number; activeSec: number };
@@ -639,9 +641,11 @@ import AdminShell from '@/components/admin/AdminShell.astro';
       drawer.focus();
       const box = $('[data-pa-detail]');
       box.replaceChildren(h('p', { class: 'dim' }, 'Loading…'));
-      const res = await fetch(`/api/admin/progress/student?lab=${encodeURIComponent(data.structure.lab)}&id=${encodeURIComponent(key)}&session=${encodeURIComponent(sessionId)}`, { cache: 'no-store' });
-      if (!res.ok || openKey !== key) return;
-      const detail = (await res.json()) as Detail;
+      const res = await safeFetch(`/api/admin/progress/student?lab=${encodeURIComponent(data.structure.lab)}&id=${encodeURIComponent(key)}&session=${encodeURIComponent(sessionId)}`, { cache: 'no-store' });
+      if (openKey !== key) return;
+      const detail = (await res.json().catch(() => null)) as Detail & { error?: string } | null;
+      if (openKey !== key) return;
+      if (!res.ok || !detail) return box.replaceChildren(h('p', { class: 'dim', role: 'alert' }, detail?.error ?? 'Could not load this student. Close the panel and open it again.'));
       drawDetail(s, detail);
     }
     function drawDetail(s: Student, detail: Detail) {
@@ -650,7 +654,13 @@ import AdminShell from '@/components/admin/AdminShell.astro';
       const done = new Set(detail.tasks.filter((t) => t.done).map((t) => t.task));
       const seenSet = new Set(detail.views?.seen ?? []);
       const action = async (payload: Record<string, unknown>) => {
-        await fetch('/api/admin/progress/student', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: s.key, lab: d.structure.lab, sessionId, ...payload }) });
+        const res = await safeFetch('/api/admin/progress/student', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: s.key, lab: d.structure.lab, sessionId, ...payload }) });
+        if (!res.ok) {
+          // the panel stays as it is, with the note that was typed
+          box.querySelector('[data-pa-failed]')?.remove();
+          box.prepend(h('p', { class: 'pa-failed', role: 'alert', 'data-pa-failed': '' }, `Not saved. ${(await res.json().catch(() => ({}))).error ?? 'Try again in a moment.'}`));
+          return;
+        }
         await load();
         const fresh = data?.students.find((x) => x.key === s.key);
         if (fresh && openKey === s.key) openStudent(s.key);

@@ -2,6 +2,7 @@ import type { Field } from '@/lib/cms/fields';
 import { renderForm, type FormErrors } from './form';
 import { reviewDialog, type DiffLine } from './diff-view';
 import { guardUnsaved } from '@/scripts/unsaved';
+import { safeFetch } from '@/scripts/net';
 
 type Status = {
   editor: string;
@@ -31,9 +32,9 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text 
 };
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, { ...init, headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) } });
+  const response = await safeFetch(url, { ...init, headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) } });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw Object.assign(new Error(data.message ?? 'Something went wrong.'), { status: response.status, data });
+  if (!response.ok) throw Object.assign(new Error(data.message ?? 'The server had a problem. Try again in a moment.'), { status: response.status, data });
   return data as T;
 }
 
@@ -124,7 +125,7 @@ async function showCourse() {
       actions.append(reset, review); editor.append(actions);
     };
     drawForm(); drawPreview(); layout.append(editor, side); main.replaceChildren(pageHead('Course & team', 'Course information', 'Edit the shared course details, teaching team and assessment split.'), layout);
-  } catch (error) { main.append(el('p', 'cms-banner error', (error as Error).message)); }
+  } catch (error) { main.querySelector('.cms-loading')?.remove(); main.append(el('p', 'cms-banner error', (error as Error).message)); }
 }
 
 function blankValue(fields: Field[]): Record<string, unknown> {
@@ -202,7 +203,7 @@ async function showList(name: string) {
       actions.append(reset, review); panel.append(actions);
     };
     drawList(); drawEditor(); layout.append(browser, panel); main.replaceChildren(pageHead('Lists', data.label, 'Search, edit, add, duplicate, remove or reorder entries.'), layout);
-  } catch (error) { main.append(el('p', 'cms-banner error', (error as Error).message)); }
+  } catch (error) { main.querySelector('.cms-loading')?.remove(); main.append(el('p', 'cms-banner error', (error as Error).message)); }
 }
 
 async function reviewListOp(name: string, body: Record<string, unknown>, success: string) {
@@ -260,7 +261,11 @@ function init() {
   if (!root || !main || root.dataset.ready === 'true') return;
   root.dataset.ready = 'true';
   document.querySelectorAll<HTMLButtonElement>('[data-cms-view]').forEach((button) => button.addEventListener('click', () => navigate(button.dataset.cmsView!)));
-  document.querySelector<HTMLButtonElement>('[data-cms-switch]')?.addEventListener('click', async () => { if (!dirty || confirm('Discard your unsaved changes and switch editor?')) { await request('/api/cms/editor', { method: 'DELETE' }); location.reload(); } });
+  document.querySelector<HTMLButtonElement>('[data-cms-switch]')?.addEventListener('click', async () => {
+    if (dirty && !confirm('Discard your unsaved changes and switch editor?')) return;
+    try { await request('/api/cms/editor', { method: 'DELETE' }); setDirty(false); location.reload(); }
+    catch (error) { errorBanner(error); }
+  });
   document.querySelector<HTMLButtonElement>('[data-cms-publish]')?.addEventListener('click', async () => {
     if (!confirm('Publish all draft changes to the live site?')) return;
     try { await request('/api/cms/publish', { method: 'POST' }); toast('Drafts published. The live build is starting.'); await refreshStatus(); }
@@ -272,7 +277,12 @@ function init() {
     catch (error) { errorBanner(error); }
   });
   guardUnsaved(() => dirty);
-  refreshStatus().catch(errorBanner);
+  // the course form below says why when nothing can be loaded: here only the two "Loading…" labels change
+  refreshStatus().catch(() => {
+    const mode = document.querySelector<HTMLElement>('[data-cms-mode]'), summary = document.querySelector<HTMLElement>('[data-cms-summary]');
+    if (mode) mode.textContent = 'Not loaded';
+    if (summary) summary.textContent = 'Drafts could not be checked';
+  });
   navigate('course', true);
 }
 

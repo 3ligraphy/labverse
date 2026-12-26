@@ -16,6 +16,7 @@
 import { ANY_FACULTY, type Faculty } from '@/lib/accounts/core';
 import { nodeDefs, orderFlow, parseChecks, parseQuizOptions, safeUrl, videoEmbed, type Field, type Flow, type FlowKind, type FlowNode, type NodeDef } from '@/lib/platform/core';
 import { guardUnsaved } from '@/scripts/unsaved';
+import { safeFetch } from '@/scripts/net';
 
 export type CanvasConfig = {
   kind: FlowKind;
@@ -789,7 +790,7 @@ export function mountCanvas(root: HTMLElement, cfg: CanvasConfig) {
     const input = form.querySelector('input')!;
     const msg = form.querySelector<HTMLElement>('[data-newlab-msg]')!;
     if (!input.value.trim()) return;
-    const res = await fetch('/api/admin/platform/labs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ module: cfg.module, title: input.value }) });
+    const res = await safeFetch('/api/admin/platform/labs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ module: cfg.module, title: input.value }) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { msg.textContent = data.error ?? 'Could not create the lab.'; return; }
     msg.textContent = '';
@@ -806,7 +807,7 @@ export function mountCanvas(root: HTMLElement, cfg: CanvasConfig) {
     status.textContent = 'Saving…';
     status.dataset.state = 'saving';
     try {
-      const res = await fetch(cfg.saveUrl, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ flow }) });
+      const res = await safeFetch(cfg.saveUrl, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ flow }) });
       if (res.status === 401) { location.reload(); return false; }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? 'Could not save.');
@@ -837,9 +838,11 @@ export function mountCanvas(root: HTMLElement, cfg: CanvasConfig) {
   publishBtn.addEventListener('click', async () => {
     if (dirty && !(await save())) return;
     publishBtn.disabled = true;
-    const res = await fetch(cfg.saveUrl, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ published: !published }) });
+    const res = await safeFetch(cfg.saveUrl, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ published: !published }) });
     publishBtn.disabled = false;
-    if (res.ok) { published = !published; renderPublish(); status.textContent = published ? 'Published: students can see it' : 'Unpublished: hidden from students'; }
+    if (res.ok) { published = !published; renderPublish(); status.dataset.state = 'saved'; status.textContent = published ? 'Published: students can see it' : 'Unpublished: hidden from students'; return; }
+    status.textContent = (await res.json().catch(() => ({}))).error ?? `Could not ${published ? 'unpublish' : 'publish'}. Try again.`;
+    status.dataset.state = 'error';
   });
 
   $('[data-cv-save]').addEventListener('click', () => void save());

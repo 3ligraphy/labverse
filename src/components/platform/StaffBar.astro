@@ -10,6 +10,7 @@ interface Props { module: string; edit?: string; progress: string; stats: string
 const { module, edit, progress, stats, overlay = false, back } = Astro.props;
 ---
 <div class="sbar" data-sbar data-module={module} data-overlay={overlay ? '' : undefined} hidden>
+  <button type="button" class="sbar-more mono" data-sbar-more aria-expanded="false">Staff</button>
   <span class="sbar-k mono">Staff</span>
   <span class="sbar-state mono" data-sbar-state></span>
   <button type="button" class="sbar-lock" data-sbar-lock></button>
@@ -38,8 +39,16 @@ const { module, edit, progress, stats, overlay = false, back } = Astro.props;
   .sbar a, .sbar-lock { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--bg); color: var(--text); font: 600 12.5px var(--font-body); cursor: pointer; }
   .sbar a:hover, .sbar-lock:hover { border-color: var(--accent-text); }
   .sbar-lock:disabled { opacity: .6; cursor: progress; }
-  /* phones: above the bottom tab bar */
-  @media (max-width: 719px) { .sbar { left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); justify-content: center; } }
+  /* phones: one small button above the bottom tab bar; it opens the tools, so they don't cover the page all the time */
+  .sbar-more { display: none; }
+  @media (max-width: 719px) {
+    .sbar { right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); justify-content: flex-end; max-width: calc(100vw - 24px); }
+    .sbar-k { display: none; }
+    .sbar-more { display: inline-flex; align-items: center; height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--text-2); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; }
+    .sbar a, .sbar-lock { height: 40px; }
+    .sbar:not([data-open]) { padding: 2px; border-radius: 13px; }
+    .sbar:not([data-open]) > :not(.sbar-more) { display: none; }
+  }
 
   .sbar-locked { position: fixed; z-index: 90; inset: var(--nav-h) 0 0 0; display: grid; place-items: center; padding: 24px 16px; background: var(--hero-bg); color: var(--hero-text); }
   .sbar-locked[hidden] { display: none; }
@@ -66,15 +75,20 @@ const { module, edit, progress, stats, overlay = false, back } = Astro.props;
       bar.hidden = false;
       const state = bar.querySelector<HTMLElement>('[data-sbar-state]')!;
       const btn = bar.querySelector<HTMLButtonElement>('[data-sbar-lock]')!;
+      const more = bar.querySelector<HTMLButtonElement>('[data-sbar-more]')!;
       let locked = r.locked;
       const paint = () => {
+        more.textContent = bar.hasAttribute('data-open') ? 'Close' : `Staff ${locked ? '🔒' : '🔓'}`;
         state.textContent = locked ? '🔒 Labs locked' : '🔓 Labs open';
         state.classList.toggle('is-locked', locked);
         btn.textContent = locked ? 'Unlock labs' : 'Lock labs';
         btn.title = locked ? 'Students can see the labs but not open them. Press to open them again.' : 'Students can open every lab. Press to lock them.';
       };
       paint();
+      more.addEventListener('click', () => { more.setAttribute('aria-expanded', String(bar.toggleAttribute('data-open'))); paint(); });
       btn.addEventListener('click', async () => {
+        // locking shuts every student out at once: never by a slip of the finger
+        if (!locked && !confirm('Lock all labs of this module?\n\nStudents still see the list of labs, but they cannot open a lab or save work in it until you unlock them.')) return;
         btn.disabled = true;
         const res = await fetch('/api/admin/module-lock', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ module, locked: !locked }) }).catch(() => null);
         btn.disabled = false;

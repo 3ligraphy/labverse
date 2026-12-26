@@ -5,7 +5,7 @@ const { folder = 'MY-FIRST-APP', cwd = 'C:\\Users\\you\\my-first-app' } = Astro.
 const files: [string, number, boolean?][] = [['app', 0], ['_layout.tsx', 1], ['index.tsx', 1, true], ['app-example', 0], ['assets', 0], ['.gitignore', 0], ['app.json', 0], ['package.json', 0], ['README.md', 0]];
 ---
 <figure class="mock-fig vsc" data-reveal role="img" aria-label="VS Code window: Explorer on the left, Editor in the middle, Terminal at the bottom, Source Control and Extensions icons on the far left">
-  <div class="mock-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="mock-url" style="border:0;background:none;justify-content:center">{folder.toLowerCase()} — Visual Studio Code</span></div>
+  <div class="mock-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="mock-url" style="border:0;background:none;justify-content:center"><span>{folder.toLowerCase()} — Visual Studio Code</span></span></div>
   <div class="vsc-body">
     <div class="vsc-act" aria-hidden="true">
       <span class="on">
@@ -68,6 +68,6 @@ const files: [string, number, boolean?][] = [['app', 0], ['_layout.tsx', 1], ['i
   @media (max-width: 640px) {
     .vsc-body { grid-template-columns: 36px 120px 1fr; }
     .vsc-f { font-size: 12px; }
-    .vsc-code { font-size: 12px; padding: 10px; }
+    .vsc-code { font-size: 12px; padding: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
   }
 </style>

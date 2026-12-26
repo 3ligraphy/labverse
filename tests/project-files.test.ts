@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   acceptAttr, canSubmit, describeTypes, entriesCsv, isBlobUrl, isLate, isNew, looksLikePdf, matchesSignature, mimesFor, parseEntry, parseMeta,
   parseSettings, safePdfName, typeForName, zipPath, type Entry, type ProjectFile,
-  MAX_MB_LIMIT, SHIPPED_ITEMS, needsGroup, submitHref,
+  HAND_IN_LIMITS, MAX_MB_LIMIT, SHIPPED_ITEMS, handInThrottle, needsGroup, submitHref,
 } from '../src/lib/project-files/core.ts';
 
 /** A fixed clock, so date rules don't start failing once real time passes the test dates. */
@@ -161,6 +161,13 @@ test('parseEntry rejects bad names, IDs, groups, long notes and missing device k
   assert.equal(parseEntry({ ...ok, note: 'x'.repeat(501) }).ok, false);
   assert.equal(parseEntry({ ...ok, deviceKey: 'short' }).ok, false);
   assert.equal(parseEntry(ok).ok, true);
+});
+
+test('hand-in limits: a whole class on one campus network gets through, a flood does not', () => {
+  assert.equal(handInThrottle({ network: 150, student: 1 }), null); // everyone in the course, in the last ten minutes, behind one public address
+  assert.equal(handInThrottle({ network: HAND_IN_LIMITS.perNetwork, student: HAND_IN_LIMITS.perStudent }), null);
+  assert.match(handInThrottle({ network: HAND_IN_LIMITS.perNetwork + 1, student: 1 })!, /this network.*ten minutes/);
+  assert.match(handInThrottle({ network: 1, student: HAND_IN_LIMITS.perStudent + 1 })!, /student ID.*ten minutes/);
 });
 
 test('isLate compares the hand-in time with the due time', () => {

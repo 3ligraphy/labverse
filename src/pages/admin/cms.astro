@@ -212,7 +212,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
   .cms-entry-head h2 { font-size: 20px; margin-top: 4px; }
   .cms-danger { color: var(--danger) !important; }
 
-  .cms-banner { border: 1px solid color-mix(in oklab, var(--warn) 45%, transparent); background: var(--warn-soft); color: var(--warn); border-radius: 11px; padding: 12px 14px; font-size: 13px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .cms-banner { border: 1px solid color-mix(in oklab, var(--warn) 45%, transparent); background: var(--warn-soft); color: var(--warn); border-radius: 11px; padding: 12px 14px; font-size: 13px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; }
   .cms-banner.error { border-color: color-mix(in oklab, var(--danger) 45%, transparent); background: var(--danger-soft); color: var(--danger); }
   .cms-history { overflow: hidden; }
   .cms-history-row { padding: 14px 17px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 14px; color: var(--text); }
@@ -264,6 +264,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
 
 {available && !editor && (
   <script>
+    import { safeFetch } from '@/scripts/net';
     type Person = { name: string; email: string; role: string };
     type Mod = { slug: string; title: string; code: string; years: string[]; doctors: Person[]; tas: Person[] };
     const picker = document.querySelector<HTMLElement>('[data-cms-picker]');
@@ -298,7 +299,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
         const button = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-editor]');
         if (!button) return;
         picker.querySelectorAll('button').forEach((node) => ((node as HTMLButtonElement).disabled = true));
-        const response = await fetch('/api/cms/editor', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: button.dataset.editor }) });
+        const response = await safeFetch('/api/cms/editor', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: button.dataset.editor }) });
         if (response.ok) location.reload();
         else {
           const data = await response.json().catch(() => ({}));

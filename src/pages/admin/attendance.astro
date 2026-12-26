@@ -68,6 +68,10 @@ const exportHref = `/api/admin/attendance/export?module=${encodeURIComponent(mod
         <p class="aw-note">Attendance needs the progress database. Open <a href="/admin/sessions">Attendance</a> for setup.</p>
       ) : (
         <>
+          <div class="aw-note aw-doubt" data-doubt hidden={!data.note}>
+            <strong>Check before you warn or bar anyone</strong>
+            <p data-doubt-text>{data.note}</p>
+          </div>
           <div class="aw-overview">
             <section class="aw-card aw-standing" aria-labelledby="aw-standing-h">
               <div class="aw-card-head">
@@ -172,6 +176,10 @@ const exportHref = `/api/admin/attendance/export?module=${encodeURIComponent(mod
   .aw-card { display: grid; gap: 14px; align-content: start; padding: 18px 20px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); min-width: 0; }
   .aw-card-head h2, .aw-toolbar h2 { font-size: var(--fs-lg); letter-spacing: -.02em; }
   .aw-card-head p { margin-top: 2px; max-width: 70ch; }
+  /* weeks with almost no check-ins: said above the numbers they change */
+  .aw-doubt { display: grid; gap: 4px; border-color: var(--w1); background: var(--w1-soft); }
+  .aw-doubt[hidden] { display: none; }
+  .aw-doubt p { max-width: 90ch; color: var(--text-2); line-height: 1.55; }
   .aw-overview { display: grid; gap: 16px; }
   @media (min-width: 1100px) { .aw-overview { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); } }
 
@@ -266,8 +274,9 @@ const exportHref = `/api/admin/attendance/export?module=${encodeURIComponent(mod
   .aw-table tbody tr:hover td { background: color-mix(in oklab, var(--text) 4%, var(--surface)); }
   .aw-table tbody tr:hover td.wk.focus { background: color-mix(in oklab, var(--accent) 13%, var(--surface)); }
   .aw-table .n { text-align: right; font-variant-numeric: tabular-nums; }
-  .aw-who { all: unset; cursor: pointer; display: grid; gap: 1px; max-width: 240px; }
-  .aw-who b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+  /* a long name takes a second line: cut short, two students read the same */
+  .aw-who { all: unset; cursor: pointer; display: grid; gap: 1px; min-width: 104px; max-width: 240px; }
+  .aw-who b { font-weight: 600; white-space: normal; line-height: 1.25; overflow-wrap: break-word; }
   .aw-who span { font-size: 12px; color: var(--text-3); font-family: var(--font-mono); }
   .aw-who:hover b, .aw-who:focus-visible b { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
   .aw-who:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
@@ -342,6 +351,7 @@ const exportHref = `/api/admin/attendance/export?module=${encodeURIComponent(mod
 
 <script>
   import { onPageLoad } from '@/scripts/page-load';
+  import { safeFetch } from '@/scripts/net';
 
   type CellStatus = 'present' | 'absent' | 'excused' | 'pending';
   type Cell = { status: CellStatus; sessionId?: string; at?: string; note?: string; by?: string };
@@ -361,7 +371,7 @@ const exportHref = `/api/admin/attendance/export?module=${encodeURIComponent(mod
     return `<span class="aw-lab">${esc(badge(m))}</span>${more}`;
   };
   type Student = { key: string; id: string; name: string; group: string; cells: Record<string, Cell>; attended: number; absences: number; excused: number; level: 0 | 1 | 2 | 3; status: string };
-  type Data = { module: string; moduleTitle: string; updatedAt: string; register: { weeks: Week[]; students: Student[];
+  type Data = { module: string; moduleTitle: string; updatedAt: string; note?: string; register: { weeks: Week[]; students: Student[];
     totals: { students: number; weeks: number; warning1: number; warning2: number; barred: number; attendancePct: number } } };
   type SortKey = 'standing' | 'name' | 'group' | 'attended' | 'absences';
 
@@ -454,6 +464,8 @@ const exportHref = `/api/admin/attendance/export?module=${encodeURIComponent(mod
     /* ---------- overview */
     const renderOverview = () => {
       const { totals, students, weeks } = data.register;
+      $('[data-doubt]').hidden = !data.note;
+      $('[data-doubt-text]').textContent = data.note ?? '';
       const counts = [0, 1, 2, 3].map((l) => students.filter((s) => s.level === l).length);
       const stack = $('[data-stack]');
       const levelFilter = ['0', '1', '2', '3'].includes(state.show) ? Number(state.show) : state.show === 'flagged' ? -1 : null;
@@ -531,14 +543,14 @@ const exportHref = `/api/admin/attendance/export?module=${encodeURIComponent(mod
 
     /* ---------- data */
     const reload = async () => {
-      const res = await fetch(`/api/admin/attendance?module=${encodeURIComponent(module)}`, { cache: 'no-store' });
+      const res = await safeFetch(`/api/admin/attendance?module=${encodeURIComponent(module)}`, { cache: 'no-store' });
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? 'The register could not be loaded.');
       data = await res.json();
       render();
       updated();
     };
     const post = async (url: string, body: unknown) => {
-      const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      const res = await safeFetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       const out = await res.json().catch(() => null);
       if (!res.ok || !out?.ok) throw new Error(out?.message ?? 'That did not work. Try again.');
       return out;

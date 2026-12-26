@@ -82,6 +82,7 @@ const pickable = (await hubData()).cards.filter((c) => a.can('module.build', c.s
 
 <script>
   import { onPageLoad } from '@/scripts/page-load';
+  import { safeFetch } from '@/scripts/net';
   type Banner = { id: string; title: string; message: string; ctaLabel: string; ctaHref: string; published: boolean; updated_at: string };
   const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   onPageLoad(() => {
@@ -108,7 +109,7 @@ const pickable = (await hubData()).cards.filter((c) => a.can('module.build', c.s
       const data = Object.fromEntries(new FormData(form));
       const id = String(data.id || '');
       say('Saving…');
-      const response = await fetch(endpoint(id), { method: id ? 'PATCH' : 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+      const response = await safeFetch(endpoint(id), { method: id ? 'PATCH' : 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) { say(result.error ?? 'Could not save.'); return; }
       banners = id ? banners.map((item) => item.id === id ? result.banner : item) : [result.banner, ...banners];
@@ -127,7 +128,7 @@ const pickable = (await hubData()).cards.filter((c) => a.can('module.build', c.s
       }
       if (button.matches('[data-delete]') && !confirm(`Delete “${banner.title}”?`)) return;
       const deleting = button.matches('[data-delete]');
-      const response = await fetch(endpoint(banner.id), { method: deleting ? 'DELETE' : 'PATCH', headers: { 'content-type': 'application/json' }, body: deleting ? undefined : JSON.stringify({ published: !banner.published }) });
+      const response = await safeFetch(endpoint(banner.id), { method: deleting ? 'DELETE' : 'PATCH', headers: { 'content-type': 'application/json' }, body: deleting ? undefined : JSON.stringify({ published: !banner.published }) });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) { say(result.error ?? 'Could not update the banner.'); return; }
       banners = deleting ? banners.filter((item) => item.id !== banner.id) : banners.map((item) => ({ ...item, published: item.id === banner.id ? result.banner.published : result.banner.published ? false : item.published }));

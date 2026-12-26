@@ -66,11 +66,11 @@ const prev = data && idx > 0 ? data.items[idx - 1] : null;
 const next = data && idx >= 0 ? data.items[idx + 1] : null;
 const q = preview ? '?preview' : '';
 ---
-<Base title={item ? `${label} — ${c!.meta.title}` : isCourse ? 'Page not found' : 'Lab not found'} description={c?.meta.description} module={data && !isCourse ? { slug: moduleSlug, title: data.meta.title || data.module.title, color, skin } : undefined}>
+<Base title={item ? `${label} — ${c!.meta.title}` : isCourse || !data ? 'Page not found' : 'Lab not found'} description={c?.meta.description} module={data && !isCourse ? { slug: moduleSlug, title: data.meta.title || data.module.title, color, skin } : undefined}>
   {data && !gate.ok ? (
     <Locked title={data.meta.title || data.module.title} code={data.meta.code} color={color} description={data.meta.description} back={`/${moduleSlug}${q}`} />
   ) : !item || !c ? (
-    <NotFound title={isCourse ? undefined : 'This lab isn’t here'} body={isCourse ? undefined : 'The link may be old, or the lab is not published yet.'} back={isCourse ? { label: 'Mobile Development', href: '/mobile-development' } : data ? { label: `All labs of ${moduleTitle}`, href: `/${moduleSlug}?tab=labs#workspace` } : undefined} />
+    <NotFound title={isCourse || !data ? undefined : 'This lab isn’t here'} body={isCourse || !data ? undefined : 'The link may be old, or the lab is not published yet.'} back={moduleSlug === 'admin' ? { label: 'Admin', href: '/admin' } : isCourse ? { label: 'Mobile Development', href: '/mobile-development' } : data ? { label: `All labs of ${moduleTitle}`, href: `/${moduleSlug}?tab=labs#workspace` } : undefined} />
   ) : (
     <>
       <ReadProgress />

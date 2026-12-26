@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MemoryStore } from '../src/lib/progress/store.ts';
-import { buildRegister, levelFor, weekEnd, weekKey, weekStart } from '../src/lib/attendance/weekly.ts';
+import { buildRegister, levelFor, levelsWithout, quietNote, quietWeeks, weekEnd, weekKey, weekStart } from '../src/lib/attendance/weekly.ts';
 import { registerSheets, registerWorkbook } from '../src/lib/attendance/workbook.ts';
 import { colName, sheetNames } from '../src/lib/xlsx.ts';
 
@@ -205,4 +205,48 @@ test('each week names its lab: a lab split over two weeks gets parts, a make-up 
   const sheets = registerSheets(reg, { module: 'Mobile Development' });
   assert.equal(sheets[2].name, 'Week 1 L02 p1of2 3 Oct');
   assert.ok(String((sheets[0].rows[3][4] as { v: string }).v).includes('Lab 02 · Part 1/2'));
+});
+
+/** 20 students: a TA session everyone joins, then weeks of a lab that is open any time with this many check-ins. */
+async function openWeeks(checkins: number[]) {
+  let t = Date.parse('2026-10-11T08:00:00Z');
+  const store = new MemoryStore(() => t);
+  const people = Array.from({ length: 20 }, (_, i) => String(900001 + i));
+  for (const id of people) await store.touchStudent({ studentKey: id, studentId: id, name: `Student ${id}`, deviceKey: null } as never);
+  const first = await store.openSession('lab-02', 90, 'TA Mona', 'Sun 10:00');
+  for (const id of people) await store.joinSession(first.id, id, 'G1');
+  const open = await store.permanentSession('lab-02');
+  for (const [w, n] of checkins.entries()) {
+    t = Date.parse('2026-10-18T08:00:00Z') + w * 7 * 86_400_000;
+    for (const id of people.slice(0, n)) await store.checkIn(id, 'lab-02', open.id);
+  }
+  return buildRegister(await store.attendanceRaw(['lab-02']), [], new Map(), Date.parse('2026-12-20T12:00:00Z'));
+}
+
+test('weeks with almost no check-ins in an always-open lab are named, with what they do to the warnings', async () => {
+  const reg = await openWeeks([8, 1, 1, 1, 1]);
+  assert.deepEqual(reg.weeks.map((w) => w.present), [20, 8, 1, 1, 1, 1]);
+  const quiet = quietWeeks(reg);
+  assert.deepEqual(quiet.map((w) => w.label), ['Week 3', 'Week 4', 'Week 5', 'Week 6']);
+  assert.equal(reg.totals.barred, 19);
+  assert.deepEqual(levelsWithout(reg, quiet.map((w) => w.key)), [20, 0, 0, 0]);
+  assert.equal(quietNote(reg), 'Only a few of the 20 students checked in: 1 in week 3, 1 in week 4, 1 in week 5 and 1 in week 6. Labs are open any time, so students can work without checking in. Without these weeks nobody would be barred; now 19 are.');
+});
+
+test('a quiet week with a TA session, a well attended week and the current week raise no doubt', async () => {
+  assert.equal(quietNote(await openWeeks([8, 9])), '');
+  const store = await setup(3, [['231001', '231002'], [], []]);
+  const reg = buildRegister(await store.attendanceRaw(['lab-02']), [], new Map(), Date.parse('2026-12-20T12:00:00Z'));
+  assert.deepEqual(quietWeeks(reg), []);
+});
+
+test('the Excel file carries the same doubt in Summary and Warnings, and nothing extra without one', async () => {
+  const cells = (rows: unknown[][]) => rows.flat().map((c) => (c && typeof c === 'object' ? (c as { v: unknown }).v : c)).join('|');
+  const [summary, warnings] = registerSheets(await openWeeks([8, 1, 1, 1]), { module: 'M' });
+  assert.match(cells(summary.rows as never), /Only a few of the 20 students checked in/);
+  assert.match(cells(warnings.rows as never), /Only a few of the 20 students checked in/);
+  assert.equal(summary.freezeRows, 5);
+  const plain = registerSheets(await openWeeks([8]), { module: 'M' });
+  assert.equal(plain[0].freezeRows, 4);
+  assert.doesNotMatch(cells([...plain[0].rows, ...plain[1].rows] as never), /Only a few/);
 });

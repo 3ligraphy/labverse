@@ -91,7 +91,7 @@
 /* where students stop: one bar per part */
 .st-parts { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
 .st-parts li { display: grid; grid-template-columns: minmax(0, 11.5rem) minmax(0, 1fr) 2.4em; gap: 12px; align-items: center; font-size: 14px; }
-.st-part { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-2); }
+.st-part { line-height: 1.3; overflow-wrap: break-word; color: var(--text-2); }
 .st-part b { display: inline-block; min-width: 1.4em; color: var(--text); font-variant-numeric: tabular-nums; }
 .st-parts .st-split { width: 100%; height: 14px; }
 .st-parts .num { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }

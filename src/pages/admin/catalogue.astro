@@ -115,7 +115,7 @@ if (!(await access(Astro.cookies)).can('platform.settings')) return Astro.redire
   .cat-acts select { height: 30px; max-width: 120px; padding: 0 6px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--surface); color: var(--text-2); font-size: 12px; }
   .cat-add { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
   .cat-add .input { height: 38px; padding: 0 12px; }
-  .cat-bar { position: sticky; bottom: 16px; z-index: 5; display: flex; justify-content: flex-end; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--line-2); background: var(--glass); backdrop-filter: blur(16px); }
+  .cat-bar { position: sticky; bottom: 16px; z-index: 5; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--line-2); background: var(--glass); backdrop-filter: blur(16px); }
   .cat-msg { font-size: 13px; flex: 1; }
   .cat-msg.err { color: var(--danger); }
   .cat-msg.ok { color: var(--ok); }
@@ -142,6 +142,7 @@ if (!(await access(Astro.cookies)).can('platform.settings')) return Astro.redire
 
 <script>
   import { onPageLoad } from '@/scripts/page-load';
+  import { answer, notLoaded, safeFetch } from '@/scripts/net';
   import { guardUnsaved } from '@/scripts/unsaved';
   type Cat = { name: string; kind: 'core' | 'elective' };
   type Aud = { category: string; years: string[]; semester: string; specializations: string[]; open: boolean; faculty: string };
@@ -159,9 +160,13 @@ if (!(await access(Astro.cookies)).can('platform.settings')) return Astro.redire
     const msg = root.querySelector<HTMLElement>('[data-msg]')!;
     const say = (t: string, ok = true) => { msg.textContent = t; msg.className = `cat-msg ${ok ? 'ok' : 'err'}`; };
 
-    const res = await fetch('/api/admin/catalogue', { cache: 'no-store' });
-    if (!res.ok) { say((await res.json().catch(() => ({}))).error ?? 'Could not load.', false); return; }
-    const data = await res.json();
+    let data;
+    try {
+      data = await answer<any>(await safeFetch('/api/admin/catalogue', { cache: 'no-store' }), 'Could not load the catalogue.');
+    } catch (error) {
+      root.querySelector('[data-mods]')!.innerHTML = `<p class="muted">${notLoaded(error)}</p>`;
+      return;
+    }
     const facsOf = (list: Faculty[]): Fac[] => list.map((f) => ({ slug: f.slug, name: f.name, was: f.name, specs: f.specializations.map((n) => ({ name: n, was: n })) }));
     // working copy: each item remembers its original name so renames can be carried into modules and profiles
     const state = {
@@ -346,7 +351,7 @@ if (!(await access(Astro.cookies)).can('platform.settings')) return Astro.redire
     root.querySelector('[data-save]')!.addEventListener('click', async () => {
       const renamed = (list: { name: string; was: string }[]) => Object.fromEntries(list.filter((x) => x.was && x.was !== x.name.trim()).map((x) => [x.was, x.name.trim()]));
       const faculties = state.faculties.map((f) => ({ ...(f.slug ? { slug: f.slug } : {}), name: f.name.trim(), specializations: f.specs.map((s) => s.name.trim()) }));
-      const r = await fetch('/api/admin/catalogue', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
+      const r = await safeFetch('/api/admin/catalogue', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
         years: state.years.map((y: { name: string }) => y.name), faculties, specializations: faculties.flatMap((f) => f.specializations),
         categories: state.categories.map((c: Cat) => ({ name: c.name, kind: c.kind })),
         activeSemester: state.activeSemester, specFromYear: state.specFrom.year, specFromSemester: state.specFrom.semester,
@@ -357,7 +362,8 @@ if (!(await access(Astro.cookies)).can('platform.settings')) return Astro.redire
       dirty = false;
       say(`Saved. ${d.settings.activeSemester} is active.`);
       // reload so modules show the renamed values
-      const again = await (await fetch('/api/admin/catalogue', { cache: 'no-store' })).json();
+      const again = await answer<any>(await safeFetch('/api/admin/catalogue', { cache: 'no-store' }), '').catch(() => null);
+      if (!again) return say('Saved. Reload the page before the next change: the new names could not be loaded.');
       state.years = again.settings.years.map((n: string) => ({ name: n, was: n }));
       state.faculties = facsOf(again.settings.faculties);
       state.categories = again.settings.categories.map((c: Cat) => ({ ...c, was: c.name }));
@@ -395,7 +401,7 @@ if (!(await access(Astro.cookies)).can('platform.settings')) return Astro.redire
       const m = modules.find((x) => x.slug === slug)!;
       const el = modsBox.querySelector<HTMLElement>(`[data-slug="${CSS.escape(slug)}"] [data-saved]`)!;
       el.textContent = 'saving…'; el.className = 'cat-saved mono';
-      const r = await fetch(`/api/admin/catalogue?module=${encodeURIComponent(slug)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(m.audience) });
+      const r = await safeFetch(`/api/admin/catalogue?module=${encodeURIComponent(slug)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(m.audience) });
       const d = await r.json().catch(() => ({}));
       el.textContent = r.ok ? 'saved ✓' : d.error ?? 'could not save';
       el.classList.toggle('err', !r.ok);

@@ -412,11 +412,13 @@ fieldset { min-width: 0; }
 .code-frame pre { margin: 0; border-radius: 0; }
 .code-head {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  height: 40px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--code-line);
-  font-family: var(--font-mono); font-size: 12px; color: var(--text-3);
+  min-height: 40px; padding: 5px 8px 5px 14px; border-bottom: 1px solid var(--code-line);
+  font-family: var(--font-mono); font-size: 12px; line-height: 1.4; color: var(--text-3);
 }
-.code-head .lang { display: inline-flex; align-items: center; gap: 8px; }
-.code-head .lang::before { content: ''; width: 7px; height: 7px; border-radius: 2px; background: var(--line-2); }
+/* a long file name goes on to a second line; it never pushes "Copy" out */
+.code-head .lang { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.code-head .copy-btn { flex: none; }
+.code-head .lang::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 2px; background: var(--line-2); }
 .code-frame.is-shell .code-head .lang::before { background: var(--accent); border-radius: 50%; }
 .code-frame.is-shell .line:not(:empty)::before { content: '$'; margin-right: 12px; color: var(--accent-text); opacity: 0.8; user-select: none; }
 .code-frame.is-shell .line.comment-line::before { content: none; }
@@ -595,6 +597,7 @@ a.row:hover .go { background: var(--accent); color: var(--accent-ink); border-co
 .pn-a:hover { border-color: var(--accent-text); background: var(--surface); }
 .pn-a .mono { font-size: 12px; font-weight: 400; }
 .pn-a.next { text-align: right; }
+@media (max-width: 480px) { .pn { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---------- 15. EMPTY STATE --------------------------------------------- */
 .empty {

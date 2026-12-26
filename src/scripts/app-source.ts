@@ -5,6 +5,7 @@
  */
 import { unzip as unzipAsync, type Unzipped } from 'fflate';
 import { appFiles, appRoot } from '@/lib/previews/source';
+import { safeFetch } from '@/scripts/net';
 
 export type AppSource = { files: Map<string, Uint8Array>; from: 'zip' | 'repo'; repo: string | null };
 
@@ -49,7 +50,7 @@ export function appSource(h: { entry: string; updatedAt: string; url: string }, 
       const fromZip = b && isZip(b) ? await appInZip(b).catch(() => null) : null;
       if (fromZip && fromZip.size) return { files: fromZip, from: 'zip', repo };
       if (!repo) throw new Error('No app code: the hand-in has no app files and no GitHub link was found. Add the link on the App tab.');
-      const r = await fetch(`/api/admin/previews/source?repo=${encodeURIComponent(repo)}`);
+      const r = await safeFetch(`/api/admin/previews/source?repo=${encodeURIComponent(repo)}`);
       if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? `Could not get github.com/${repo} (${r.status}).`);
       const zip = new Uint8Array(await r.arrayBuffer());
       const files = await unzip(zip, () => true);

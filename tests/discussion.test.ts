@@ -111,6 +111,27 @@ test('delays push later groups back until a gap absorbs them', async () => {
   assert.equal(p.get(3)?.expected, Date.parse(at(60)), 'the gap absorbs the delay');
 });
 
+test('overWords(): minutes over the plan; hours over means nobody pressed Finish, not a long talk', async () => {
+  const { overWords } = await import('../src/lib/discussion/core.ts');
+  assert.equal(overWords(-4), '');
+  assert.equal(overWords(0), '');
+  assert.equal(overWords(9), '9 min over');
+  assert.equal(overWords(120), '120 min over');
+  assert.equal(overWords(121), 'Finish pressed 2 h later');
+  assert.equal(overWords(641), 'Finish pressed 11 h later');
+});
+
+test('startWords(): minutes on the booked day, the day itself when it was another one (Cairo time)', async () => {
+  const { startWords } = await import('../src/lib/discussion/core.ts');
+  const booked = '2026-12-12T07:00:00.000Z';
+  assert.equal(startWords(booked, '2026-12-12T07:01:00.000Z'), 'on time');
+  assert.equal(startWords(booked, '2026-12-12T07:25:00.000Z'), '25 min late');
+  assert.equal(startWords(booked, '2026-12-12T06:50:00.000Z'), '10 min early');
+  assert.equal(startWords(booked, '2026-12-13T10:20:00.000Z'), 'on another day than booked');
+  // 23:30 and 00:10 in Cairo are two days, though the same day in UTC
+  assert.equal(startWords('2026-12-12T21:30:00.000Z', '2026-12-12T22:10:00.000Z'), 'on another day than booked');
+});
+
 test('voice metrics count words, pauses, long silences, fillers and recognition certainty per clip', async () => {
   const { voiceMetrics, countFillers } = await import('../src/lib/discussion/core.ts');
   assert.equal(countFillers('يعني احنا امم عملنا الـ state, uh, you know, like Redux'), 5);

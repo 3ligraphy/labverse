@@ -107,8 +107,9 @@ import AdminShell from '@/components/admin/AdminShell.astro';
   .pf-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
   .pf-usage { font-size: 12px; color: var(--text-3); }
   .pf-list { list-style: none; padding: 0; display: grid; }
-  .pf-list > li { display: grid; gap: 12px; padding: 16px 0; border-top: 1px solid var(--line); }
-  @media (min-width: 720px) { .pf-list > li { grid-template-columns: 1fr auto; align-items: center; } }
+  /* the buttons go under the text before they squeeze it */
+  .pf-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px 0; border-top: 1px solid var(--line); }
+  .pf-list > li > div:first-child { flex: 1 1 340px; min-width: 0; }
   .pf-list > li:first-child { border-top: 0; }
   .pf-list b { font-size: 15px; }
   .pf-list .meta { display: block; margin-top: 4px; font-size: 12px; color: var(--text-3); }
@@ -132,7 +133,8 @@ import AdminShell from '@/components/admin/AdminShell.astro';
 
 <script>
   import { onPageLoad } from '@/scripts/page-load';
-  import { upload } from '@vercel/blob/client';
+  import { answer, notLoaded, plain, safeFetch } from '@/scripts/net';
+  import { uploadFile } from '@/scripts/blob-upload';
   import { enablePreviewButtons } from '@/scripts/file-preview';
 
   type Item = { id: string; title: string; kind: string; description: string; due_at: string | null; cutoff_at: string | null; accept_types: string[]; max_mb: number; url: string | null; size: number | null; accepting: boolean; created_at: string; published_by: string; entries: number; entryBytes: number };
@@ -172,7 +174,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
       if (q.length < 2) { out.hidden = true; out.innerHTML = ''; return; }
       timer = window.setTimeout(async () => {
         const mine = ++seq;
-        const res = await fetch(`/api/admin/project/entries?q=${encodeURIComponent(q)}`, { cache: 'no-store' });
+        const res = await safeFetch(`/api/admin/project/entries?q=${encodeURIComponent(q)}`, { cache: 'no-store' });
         const data = await res.json().catch(() => ({}));
         if (mine !== seq) return; // a newer search is on its way
         const hits: Hit[] = data.results ?? [];
@@ -207,11 +209,16 @@ import AdminShell from '@/components/admin/AdminShell.astro';
     const submit = root.querySelector<HTMLButtonElement>('[data-pf-submit]')!;
     const say = (text: string, kind: '' | 'ok' | 'err' = '') => { msg.textContent = text; msg.className = `pf-msg ${kind}`; };
 
+    let shown = false;
     async function load() {
-      const res = await fetch(`/api/admin/project/files?module=${encodeURIComponent(root!.dataset.module ?? '')}`);
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) { list.innerHTML = `<li class="muted">${esc(data.error ?? 'Could not load.')}</li>`; return; }
-      const items: Item[] = data.files;
+      let items: Item[];
+      try {
+        items = (await answer<{ files: Item[] }>(await safeFetch(`/api/admin/project/files?module=${encodeURIComponent(root!.dataset.module ?? '')}`), 'Could not load the items.')).files;
+      } catch (error) {
+        if (!shown) list.innerHTML = `<li class="muted">${notLoaded(error)}</li>`;
+        return;
+      }
+      shown = true;
       const bytes = items.reduce((a, f) => a + (f.size ?? 0) + f.entryBytes, 0);
       usage.textContent = `${mb(bytes)} of 1 GB free storage used (${Math.round((bytes / FREE_BYTES) * 100)}%)`;
       list.innerHTML = items.length ? items.map((f) => `
@@ -225,7 +232,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
             ${f.url ? `<button class="btn btn-ghost btn-sm" type="button" data-preview-url="${esc(f.url)}" data-preview-title="${esc(f.title)}" data-preview-meta="Attached PDF" data-preview-group="briefs">Preview PDF</button>` : ''}
             <button class="btn btn-ghost btn-sm" type="button" data-toggle="${esc(f.id)}" data-on="${f.accepting ? '1' : ''}">${f.accepting ? 'Close' : 'Open'}</button>
             <a class="btn btn-ghost btn-sm" href="/admin/project/${encodeURIComponent(f.id)}#settings">Manage</a>
-            <a class="btn btn-ghost btn-sm" href="/mobile-development/submit/${encodeURIComponent(f.id)}" target="_blank" rel="noopener">View ↗</a>
+            <a class="btn btn-ghost btn-sm" href="/${encodeURIComponent(root!.dataset.module ?? '')}/submit/${encodeURIComponent(f.id)}" target="_blank" rel="noopener">View ↗</a>
             <button class="btn btn-ghost btn-sm pf-del" type="button" data-del="${esc(f.id)}" data-title="${esc(f.title)}" data-count="${f.entries}">Delete</button>
           </div>
         </li>`).join('') : '<li class="muted">Nothing published yet.</li>';
@@ -235,11 +242,13 @@ import AdminShell from '@/components/admin/AdminShell.astro';
       const toggle = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-toggle]');
       if (toggle) {
         toggle.disabled = true;
-        const res = await fetch(`/api/admin/project/files?id=${encodeURIComponent(toggle.dataset.toggle!)}`, {
+        const res = await safeFetch(`/api/admin/project/files?id=${encodeURIComponent(toggle.dataset.toggle!)}`, {
           method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ accepting: !toggle.dataset.on }),
         });
         const data = await res.json().catch(() => ({}));
-        say(res.ok ? (data.file.accepting ? `“${data.file.title}” is open for submissions.` : `“${data.file.title}” is closed.`) : data.error ?? 'Could not save.', res.ok ? 'ok' : 'err');
+        toggle.disabled = false;
+        if (!res.ok) return say(data.error ?? 'Could not save.', 'err');
+        say(data.file.accepting ? `“${data.file.title}” is open for submissions.` : `“${data.file.title}” is closed.`, 'ok');
         return load();
       }
       const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-del]');
@@ -252,9 +261,11 @@ import AdminShell from '@/components/admin/AdminShell.astro';
         return;
       }
       btn.disabled = true;
-      const res = await fetch(`/api/admin/project/files?id=${encodeURIComponent(btn.dataset.del!)}`, { method: 'DELETE' });
+      const res = await safeFetch(`/api/admin/project/files?id=${encodeURIComponent(btn.dataset.del!)}`, { method: 'DELETE' });
       const data = await res.json().catch(() => ({}));
-      say(res.ok ? `Removed “${btn.dataset.title}”.` : data.error ?? 'Could not delete.', res.ok ? 'ok' : 'err');
+      btn.disabled = false;
+      if (!res.ok) return say(data.error ?? 'Could not delete.', 'err');
+      say(`Removed “${btn.dataset.title}”.`, 'ok');
       load();
     });
 
@@ -278,7 +289,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
           let url = '';
           if (hasFile) {
             const name = file!.name.replace(/[^\w.-]+/g, '-');
-            const blob = await upload(`${root.dataset.folder}/${name.toLowerCase().endsWith('.pdf') ? name : `${name}.pdf`}`, file!, {
+            const blob = await uploadFile(`${root.dataset.folder}/${name.toLowerCase().endsWith('.pdf') ? name : `${name}.pdf`}`, file!, {
               access: 'public',
               contentType: 'application/pdf',
               handleUploadUrl: '/api/admin/project/upload',
@@ -287,12 +298,12 @@ import AdminShell from '@/components/admin/AdminShell.astro';
             url = blob.url;
             say('Publishing…');
           }
-          res = await fetch('/api/admin/project/files', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...meta, url, module: root.dataset.module }) });
+          res = await safeFetch('/api/admin/project/files', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...meta, url, module: root.dataset.module }) });
         } else {
           fd.set('dueAt', meta.dueAt);
           fd.set('accepting', String(meta.accepting));
           fd.set('module', root.dataset.module ?? '');
-          res = await fetch('/api/admin/project/files', { method: 'POST', body: fd });
+          res = await safeFetch('/api/admin/project/files', { method: 'POST', body: fd });
         }
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error ?? 'Could not publish.');
@@ -300,7 +311,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
         form.reset();
         load();
       } catch (error) {
-        say(error instanceof Error ? error.message : 'Upload failed.', 'err');
+        say(plain(error, 'The upload failed. Try again.'), 'err');
       } finally {
         submit.disabled = false;
         bar.hidden = true;
