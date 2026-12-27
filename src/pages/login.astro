@@ -3,10 +3,15 @@
  * Sign in (doctors, TAs, students) and optional student sign-up: name, student ID, email and password. The module
  * questions (faculty, year, specialization, optional modules) come right after, on /welcome. Students never have to
  * sign in: they can keep typing their name and ID in each lab.
+ *   /login?signup         opens on the sign-up form
+ *   /login?social=finish  after Google or Apple, for someone new to the site: their student ID, or the account to connect
  */
 import Base from '@/layouts/Base.astro';
-import { getAccountStore, viewer } from '@/lib/accounts/server';
-import { ROLE_LABEL } from '@/lib/accounts/core';
+import SocialButtons from '@/components/SocialButtons.astro';
+import Icon from '@/components/Icon.astro';
+import { getAccountStore, pendingSocial, socialClient, viewer } from '@/lib/accounts/server';
+import { ROLE_LABEL, signupBlock } from '@/lib/accounts/core';
+import { PROVIDERS, PROVIDER_LABEL, SOCIAL_ERRORS, safePath } from '@/lib/accounts/oauth';
 
 export const prerender = false;
 Astro.response.headers.set('cache-control', 'no-store, max-age=0');
@@ -23,8 +28,7 @@ if (Astro.url.searchParams.has('email') || Astro.url.searchParams.has('password'
 
 const store = getAccountStore();
 const enabled = Boolean(store);
-const next = Astro.url.searchParams.get('next');
-const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : '';
+const safeNext = safePath(Astro.url.searchParams.get('next'));
 const ended = Astro.url.searchParams.has('ended');
 // Already signed in: go straight on when the page was opened on the way somewhere (?next=…); otherwise say
 // who is signed in instead of showing the sign-in form again.
@@ -32,6 +36,14 @@ const claims = viewer(Astro.cookies);
 const found = claims && store ? await store.byId(claims.u).catch(() => null) : null;
 const me = found?.active ? found : null;
 if (me && safeNext && !ended) return Astro.redirect(safeNext, 303);
+const providers = enabled ? PROVIDERS.filter((p) => socialClient(p)) : [];
+const socialError = SOCIAL_ERRORS[Astro.url.searchParams.get('social_error') ?? ''];
+const social = Astro.url.searchParams.get('social') === 'finish' && !me ? pendingSocial(Astro.cookies) : null;
+// their email already has an account here (or belongs to invited staff): start on "I have an account"
+const known = social && store
+  ? await Promise.all([store.byEmail(social.email), store.emailHolds(social.email)]).then(([u, holds]) => Boolean(u || signupBlock(social.email, holds))).catch(() => false)
+  : false;
+const tab = Astro.url.searchParams.has('signup') ? 'up' : 'in';
 const json = JSON.stringify({ next: safeNext }).replace(/</g, '\\u003c');
 ---
 <Base title="Sign in" noindex>
@@ -40,12 +52,16 @@ const json = JSON.stringify({ next: safeNext }).replace(/</g, '\\u003c');
     <div class="auth-sky" aria-hidden="true"><div class="auth-orb a"></div><div class="auth-orb b"></div></div>
     <div class="container auth-in">
       <div class="auth-copy">
-        <p class="auth-k mono"><span></span> Secure access</p>
         <h1>One account.<br /><em>Every module.</em></h1>
-        <ul class="auth-roles">
+        <ul class="auth-roles" data-copy="in" hidden={tab === 'up' || Boolean(social)}>
           <li><b>Staff</b> build modules and labs, and follow every student's progress in the admin workspace.</li>
           <li><b>Teaching assistants</b> start lab sessions, take attendance and follow progress.</li>
           <li><b>Students</b> can sign in to skip typing their details, or keep using their name and ID.</li>
+        </ul>
+        <ul class="auth-why" data-copy="up" hidden={tab !== 'up' && !social}>
+          <li><Icon name="flask" size={20} /><span><b>Start labs faster</b>Your name and student ID are filled in for you.</span></li>
+          <li><Icon name="grid" size={20} /><span><b>See your modules first</b>Your home page shows the ones for your faculty and year.</span></li>
+          <li><Icon name="key" size={20} /><span><b>It's optional</b>Every lab still works with just your name and ID.</span></li>
         </ul>
         {!me && <a class="auth-skip" href="/">Continue without an account →</a>}
       </div>
@@ -63,6 +79,32 @@ const json = JSON.stringify({ next: safeNext }).replace(/</g, '\\u003c');
           </div>
         ) : !enabled ? (
           <div class="auth-off"><h2>Accounts aren't set up yet</h2><p>This site needs a database and an ADMIN_PASSWORD (or SESSION_SECRET). Staff can still use the <a href="/admin">admin password</a>.</p></div>
+        ) : social ? (
+          <>
+            <div class="auth-head">
+              <h2>Almost there</h2>
+              <p class="auth-who"><Icon name="check" size={16} /> <span>{PROVIDER_LABEL[social.provider]} confirmed <b>{social.email}</b></span></p>
+            </div>
+            <div class="auth-tabs" role="tablist" aria-label="Finish signing in">
+              <button type="button" role="tab" id="tab-new" aria-controls="panel-new" aria-selected={!known ? 'true' : 'false'} tabindex={known ? -1 : 0} data-tab="new">I'm new here</button>
+              <button type="button" role="tab" id="tab-link" aria-controls="panel-link" aria-selected={known ? 'true' : 'false'} tabindex={known ? 0 : -1} data-tab="link">I have an account</button>
+            </div>
+            <form class="auth-form" id="panel-new" role="tabpanel" aria-labelledby="tab-new" data-form="new" method="post" action="/api/auth/signup" data-astro-reload hidden={known} novalidate>
+              <label><span>Full name</span><input class="input" name="name" autocomplete="name" required maxlength="60" value={social.name} /></label>
+              <label><span>Student ID</span><input class="input mono" name="studentId" required maxlength="20" inputmode="numeric" autocomplete="off" placeholder="e.g. 123456" /></label>
+              <p class="auth-msg" id="nw-msg" data-msg role="alert"></p>
+              <button class="btn btn-primary btn-lg" type="submit">Create account →</button>
+              <p class="auth-fine">Next you choose your faculty, year and modules.</p>
+            </form>
+            <form class="auth-form" id="panel-link" role="tabpanel" aria-labelledby="tab-link" data-form="link" method="post" action="/api/auth/login" data-astro-reload hidden={!known} novalidate>
+              <p class="auth-fine">Type your BUENOVA password once. After that, {PROVIDER_LABEL[social.provider]} signs you in to this account.</p>
+              <label><span>BUE email or username</span><input class="input" name="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="name.surname@bue.edu.eg" value={known ? social.email : ''} required /></label>
+              <div class="auth-field"><label for="link-pw">Password</label><div class="auth-pw"><input class="input" id="link-pw" type="password" name="password" autocomplete="current-password" required /><button type="button" data-peek aria-pressed="false" aria-label="Show password">Show</button></div></div>
+              <p class="auth-msg" id="lk-msg" data-msg role="alert"></p>
+              <button class="btn btn-primary btn-lg" type="submit">Connect and sign in →</button>
+            </form>
+            <a class="auth-link" href={`/login${safeNext ? `?next=${encodeURIComponent(safeNext)}` : ''}`}>← Sign in another way</a>
+          </>
         ) : (
           <>
             {/* shown only while the course database is down (the "Saving is off" strip); the buttons below turn off */}
@@ -72,31 +114,47 @@ const json = JSON.stringify({ next: safeNext }).replace(/</g, '\\u003c');
               <p>You do not need to sign in to do a lab. Open your module and start. Nothing is saved until the database is back.</p>
               <a class="btn btn-primary" href="/modules">Open the modules →</a>
             </div>
-            <div class="auth-tabs" role="tablist">
-              <button type="button" role="tab" aria-selected="true" data-tab="in">Sign in</button>
-              <button type="button" role="tab" aria-selected="false" data-tab="up">Student sign-up</button>
+            <div class="auth-tabs" role="tablist" aria-label="Sign in or sign up">
+              <button type="button" role="tab" id="tab-in" aria-controls="panel-in" aria-selected={tab === 'in' ? 'true' : 'false'} tabindex={tab === 'in' ? 0 : -1} data-tab="in">Sign in</button>
+              <button type="button" role="tab" id="tab-up" aria-controls="panel-up" aria-selected={tab === 'up' ? 'true' : 'false'} tabindex={tab === 'up' ? 0 : -1} data-tab="up">Student sign-up</button>
             </div>
             {ended && <p class="auth-note">Your session ended (the account was changed or disabled). Please sign in again.</p>}
+            {socialError && <p class="auth-note" role="alert">{socialError}</p>}
 
-            <form class="auth-form" data-form="in" method="post" action={`/api/auth/login${safeNext ? `?next=${encodeURIComponent(safeNext)}` : ''}`} data-astro-reload novalidate>
-              <label><span>BUE email or username</span><input class="input" name="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="name.surname@bue.edu.eg" required /></label>
-              <label><span>Password</span><input class="input" type="password" name="password" autocomplete="current-password" required /></label>
-              <button type="button" class="auth-link" data-show-forgot>Forgot your password?</button>
-              <p class="auth-msg" id="in-msg" data-msg role="alert"></p>
-              <button class="btn btn-primary btn-lg" type="submit">Sign in →</button>
-              <p class="auth-fine">Staff accounts come from an invitation or from the super admin in <b>Admin → Accounts</b>.</p>
-            </form>
-            <form class="auth-form" data-form="up" method="post" action="/api/auth/signup" data-astro-reload hidden novalidate>
-              <div class="auth-row">
-                <label><span>Full name</span><input class="input" name="name" autocomplete="name" required maxlength="60" /></label>
-                <label><span>Student ID</span><input class="input mono" name="studentId" required maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" /></label>
+            <div class="auth-panel" id="panel-in" role="tabpanel" aria-labelledby="tab-in" data-form="in" hidden={tab !== 'in'}>
+              <SocialButtons providers={providers} next={safeNext} divider="or with your password" />
+              <form class="auth-form" data-signin method="post" action={`/api/auth/login${safeNext ? `?next=${encodeURIComponent(safeNext)}` : ''}`} data-astro-reload novalidate>
+                <label><span>BUE email or username</span><input class="input" name="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="name.surname@bue.edu.eg" required /></label>
+                <div class="auth-field"><label for="in-pw">Password</label><div class="auth-pw"><input class="input" id="in-pw" type="password" name="password" autocomplete="current-password" required /><button type="button" data-peek aria-pressed="false" aria-label="Show password">Show</button></div></div>
+                <button type="button" class="auth-link" data-show-forgot>Forgot your password?</button>
+                <p class="auth-msg" id="in-msg" data-msg role="alert"></p>
+                <button class="btn btn-primary btn-lg" type="submit">Sign in →</button>
+                <p class="auth-fine">Staff accounts come from an invitation or from the super admin in <b>Admin → Accounts</b>.</p>
+              </form>
+            </div>
+            <div class="auth-panel" id="panel-up" role="tabpanel" aria-labelledby="tab-up" data-form="up" hidden={tab !== 'up'}>
+              <div class="auth-head">
+                <h2>Create your student account</h2>
+                <p class="auth-fine">Your details now, then your faculty, year and modules. It takes a minute.</p>
               </div>
-              <label><span>University email</span><input class="input" type="email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false" required /></label>
-              <label><span>Password <small>(10+ characters, letters and numbers)</small></span><input class="input" type="password" name="password" autocomplete="new-password" required /></label>
-              <p class="auth-fine">Next you choose your faculty, year and modules. It takes a minute.</p>
-              <p class="auth-msg" id="up-msg" data-msg role="alert"></p>
-              <button class="btn btn-primary btn-lg" type="submit">Create account →</button>
-            </form>
+              <SocialButtons providers={providers} next={safeNext} divider="or with your university email" />
+              <form class="auth-form" data-signup method="post" action="/api/auth/signup" data-astro-reload novalidate>
+                <div class="auth-row">
+                  <label><span>Full name</span><input class="input" name="name" autocomplete="name" required maxlength="60" /></label>
+                  <label><span>Student ID</span><input class="input mono" name="studentId" required maxlength="20" inputmode="numeric" autocomplete="off" placeholder="e.g. 123456" /></label>
+                </div>
+                <label><span>University email</span><input class="input" type="email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="name.surname@bue.edu.eg" required /></label>
+                <div class="auth-field">
+                  <label for="up-pw">Password</label>
+                  <div class="auth-pw"><input class="input" id="up-pw" type="password" name="password" autocomplete="new-password" aria-describedby="up-rules" required /><button type="button" data-peek aria-pressed="false" aria-label="Show password">Show</button></div>
+                  <ul class="auth-rules" id="up-rules" data-rules>
+                    <li data-rule="length">10+ characters</li><li data-rule="letter">A letter</li><li data-rule="number">A number</li>
+                  </ul>
+                </div>
+                <p class="auth-msg" id="up-msg" data-msg role="alert"></p>
+                <button class="btn btn-primary btn-lg" type="submit">Create account →</button>
+              </form>
+            </div>
 
             {/* forgot password: ask → a TA approves → choose a new password, all on this page */}
             <form class="auth-form" data-form="forgot" hidden novalidate>
@@ -142,30 +200,50 @@ const json = JSON.stringify({ next: safeNext }).replace(/</g, '\\u003c');
   @media (min-width: 1000px) { .auth-in { grid-template-columns: 1fr 520px; gap: 72px; } }
   /* phones and tablets: the form first, the explanation of roles after it */
   @media (max-width: 999px) { .auth-card { order: -1; } .auth-in { gap: 32px; } }
-  .auth-k { display: inline-flex; gap: 10px; align-items: center; font-size: 12px; color: var(--hero-accent); }
-  .auth-k span { width: 8px; height: 8px; border-radius: 50%; background: var(--hero-accent); box-shadow: 0 0 12px var(--hero-accent); }
-  .auth-copy h1 { margin-top: 18px; font-size: clamp(2.6rem, 1.4rem + 4.5vw, 5.4rem); line-height: .95; letter-spacing: -.05em; }
+  .auth-copy h1 { font-size: clamp(2.6rem, 1.4rem + 4.5vw, 5.4rem); line-height: .95; letter-spacing: -.05em; }
   .auth-copy em { font-style: normal; color: var(--hero-accent); }
   .auth-roles { list-style: none; padding: 0; margin-top: 28px; display: grid; gap: 12px; max-width: 52ch; color: var(--hero-lead); }
   .auth-roles li { padding-left: 18px; border-left: 2px solid var(--hero-line); }
   .auth-roles b { color: var(--hero-text); }
+  .auth-why { list-style: none; padding: 0; margin-top: 32px; display: grid; gap: 20px; max-width: 46ch; color: var(--hero-lead); }
+  .auth-why li { display: flex; align-items: flex-start; gap: 14px; line-height: 1.5; }
+  .auth-why svg { flex: none; margin-top: 3px; color: var(--hero-accent); }
+  .auth-why b { display: block; color: var(--hero-text); }
+  .auth :is(.auth-roles, .auth-why, .auth-panel, .auth-form)[hidden] { display: none; }
   .auth-skip { display: inline-block; margin-top: 26px; color: var(--hero-accent); font-weight: 600; }
   .auth-card { padding: clamp(22px, 4vw, 34px); display: grid; gap: 18px; }
   .auth-tabs { display: grid; grid-template-columns: repeat(2, 1fr); padding: 4px; border-radius: 14px; background: color-mix(in oklab, var(--hero-text) 6%, transparent); }
   .auth-tabs button { padding: 10px; border: 0; border-radius: 11px; background: none; color: var(--hero-lead); font: 600 13.5px var(--font-body); cursor: pointer; }
   .auth-tabs button[aria-selected='true'] { background: var(--hero-accent); color: var(--hero-bg); box-shadow: 0 6px 20px -8px var(--hero-accent); }
+  .auth-tabs button:focus-visible { outline: 2px solid var(--hero-accent); outline-offset: 3px; }
+  .auth-panel { display: grid; gap: 18px; }
+  .auth-head { display: grid; gap: 6px; }
+  .auth-head h2 { font-size: 1.5rem; letter-spacing: -.03em; line-height: 1.15; }
+  .auth-who { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--hero-lead); overflow-wrap: anywhere; }
+  .auth-who svg { flex: none; color: var(--hero-accent); }
+  .auth-who b { color: var(--hero-text); }
   .auth-form { display: grid; gap: 14px; }
+  .auth-field { display: grid; gap: 6px; }
+  .auth-pw { position: relative; }
+  .auth-pw .input { width: 100%; padding-right: 68px; }
+  .auth-pw button { position: absolute; inset: 5px 5px 5px auto; min-width: 54px; border: 0; border-radius: 9px; background: none; color: var(--hero-lead); font: 600 12.5px var(--font-body); cursor: pointer; }
+  .auth-pw button:hover { color: var(--hero-text); background: color-mix(in oklab, var(--hero-text) 8%, transparent); }
+  .auth-rules { list-style: none; padding: 0; margin-top: 2px; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--hero-dim); }
+  .auth-rules li { display: inline-flex; align-items: center; gap: 6px; }
+  .auth-rules li::before { content: ''; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid currentColor; }
+  .auth-rules li.ok { color: var(--hero-accent); }
+  .auth-rules li.ok::before { content: '✓'; display: grid; place-items: center; border-color: var(--hero-accent); background: var(--hero-accent); color: var(--hero-bg); font: 700 9px/1 var(--font-mono); }
   .auth-form label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--hero-text); }
   .auth-form small { color: var(--hero-dim); font-weight: 400; }
   .auth-form .input { height: 46px; background-color: color-mix(in oklab, var(--hero-bg) 70%, transparent); border-color: var(--hero-line); color: var(--hero-text); }
+  .auth-form .input::placeholder { font-weight: 400; color: var(--hero-dim); }
   .auth-form .input:hover:not(:focus) { border-color: var(--hero-dim); }
   .auth-form .input:focus { border-color: var(--hero-accent); box-shadow: 0 0 0 4px color-mix(in oklab, var(--hero-accent) 20%, transparent); }
   .auth-form .input[aria-invalid='true'] { border-color: var(--hero-danger); }
   .auth-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  /* before the specialization year the year takes the whole row */
   @media (max-width: 520px) { .auth-row { grid-template-columns: 1fr; } }
-  .auth-opt input { accent-color: var(--hero-accent); }
-  .auth-msg { min-height: 18px; font-size: 13px; color: var(--hero-danger); }
+  .auth-msg { font-size: 13px; color: var(--hero-danger); }
+  .auth-msg:empty { margin-top: -14px; }
   .auth-note { padding: 10px 12px; border-radius: 12px; background: color-mix(in oklab, var(--hero-warn) 16%, transparent); color: var(--hero-warn); font-size: 13px; }
   .auth-fine { font-size: 12.5px; color: var(--hero-dim); }
   .auth-fine a, .auth-off a { color: var(--hero-accent); }
@@ -197,6 +275,8 @@ const json = JSON.stringify({ next: safeNext }).replace(/</g, '\\u003c');
 
 <script>
   import { safeFetch } from '@/scripts/net';
+  import { MIN_PASSWORD, checkPasswordRules } from '@/lib/accounts/core';
+  import { cleanName, cleanStudentId, nameError, studentIdError } from '@/lib/identity';
 
   /** Empty required fields are marked and announced before anything is sent; true when all are filled. */
   const filled = (form: HTMLFormElement, msg: HTMLElement): boolean => {
@@ -204,10 +284,44 @@ const json = JSON.stringify({ next: safeNext }).replace(/</g, '\\u003c');
     const empty = [...form.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[required]')].filter((el) => !el.value.trim());
     if (!empty.length) return true;
     for (const el of empty) { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', msg.id); }
-    const name = (el: Element) => el.closest('label')?.querySelector('span')?.firstChild?.textContent?.trim().toLowerCase() ?? 'this field';
+    const name = (el: Element) => (el.closest('label')?.querySelector('span') ?? el.closest('.auth-field')?.querySelector('label'))?.firstChild?.textContent?.trim().toLowerCase() ?? 'this field';
     msg.textContent = empty.length === 1 ? `Fill in your ${name(empty[0])}.` : `Fill in the ${empty.length} highlighted fields.`;
     empty[0].focus();
     return false;
+  };
+
+  /** The first field with a wrong value is marked and explained; true when all are fine. The server checks them again. */
+  const valid = (form: HTMLFormElement, msg: HTMLElement): boolean => {
+    const rules: Record<string, (v: string) => string | null> = {
+      name: (v) => nameError(cleanName(v)),
+      studentId: (v) => studentIdError(cleanStudentId(v)),
+      password: checkPasswordRules,
+    };
+    for (const [field, rule] of Object.entries(rules)) {
+      const el = form.querySelector<HTMLInputElement>(`[name="${field}"]`);
+      const error = el ? rule(el.value) : null;
+      if (!el || !error) continue;
+      el.setAttribute('aria-invalid', 'true');
+      msg.textContent = error;
+      el.focus();
+      return false;
+    }
+    return true;
+  };
+
+  /** One request per press: the button is off and says what is happening until the answer is in. */
+  const send = async (form: HTMLFormElement, url: string, body: object, busy: string) => {
+    const btn = form.querySelector<HTMLButtonElement>('[type="submit"]')!;
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = busy;
+    const r = await safeFetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      btn.textContent = label;
+      btn.disabled = document.documentElement.classList.contains('db-down');
+    }
+    return { ok: r.ok, d };
   };
 
   /** While the course database is down (the "Saving is off" strip) no form here can work: their buttons are off. */
@@ -225,34 +339,66 @@ const json = JSON.stringify({ next: safeNext }).replace(/</g, '\\u003c');
     const data = JSON.parse(root.querySelector('[data-auth-data]')!.textContent!) as { next: string };
     const tabs = root.querySelectorAll<HTMLButtonElement>('[data-tab]');
     const show = (t: string) => {
-      tabs.forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
+      tabs.forEach((b) => { const on = b.dataset.tab === t; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
       root.querySelectorAll<HTMLElement>('[data-form]').forEach((f) => (f.hidden = f.dataset.form !== t));
       const tablist = root.querySelector<HTMLElement>('.auth-tabs');
-      if (tablist) tablist.hidden = !['in', 'up'].includes(t);
+      if (tablist) tablist.hidden = ![...tabs].some((b) => b.dataset.tab === t);
+      if (t === 'in' || t === 'up') root.querySelectorAll<HTMLElement>('[data-copy]').forEach((c) => (c.hidden = c.dataset.copy !== t));
     };
-    tabs.forEach((b) => b.addEventListener('click', () => show(b.dataset.tab!)));
+    tabs.forEach((b, i) => {
+      b.addEventListener('click', () => show(b.dataset.tab!));
+      b.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        e.preventDefault();
+        const to = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+        show(to.dataset.tab!);
+        to.focus();
+      });
+    });
+    // a marked field is unmarked as soon as it is edited
+    root.addEventListener('input', (e) => (e.target as HTMLElement).removeAttribute('aria-invalid'));
+    root.querySelectorAll<HTMLButtonElement>('[data-peek]').forEach((b) => b.addEventListener('click', () => {
+      const input = b.parentElement!.querySelector('input')!;
+      const shown = input.type === 'password';
+      input.type = shown ? 'text' : 'password';
+      b.textContent = shown ? 'Hide' : 'Show';
+      b.setAttribute('aria-label', shown ? 'Hide password' : 'Show password');
+      b.setAttribute('aria-pressed', String(shown));
+    }));
     root.querySelector('[data-auth-out]')?.addEventListener('click', async (e) => {
       const r = await safeFetch('/api/auth/logout', { method: 'POST' });
       if (!r.ok) { (e.target as HTMLElement).textContent = 'Still signed in · try again'; return; }
       location.reload();
     });
-    if (location.hash === '#signup') show('up');
+    if (location.hash === '#signup' && root.querySelector('[data-form="up"]')) show('up'); // the older address of ?signup
 
     const done = (role: string) => {
       try { localStorage.removeItem('mdx:profile'); } catch { /* ignore */ }
       location.href = data.next || (role === 'student' ? '/' : '/admin');
     };
 
-    const signin = root.querySelector<HTMLFormElement>('[data-form="in"]');
+    const signin = root.querySelector<HTMLFormElement>('[data-signin]');
     signin?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const msg = signin.querySelector<HTMLElement>('[data-msg]')!;
       const fd = new FormData(signin);
       msg.textContent = '';
       if (!filled(signin, msg)) return;
-      const r = await safeFetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: fd.get('email'), password: fd.get('password') }) });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) { msg.textContent = d.error ?? 'Could not sign in.'; return; }
+      const { ok, d } = await send(signin, '/api/auth/login', { email: fd.get('email'), password: fd.get('password') }, 'Signing in…');
+      if (!ok) { msg.textContent = d.error ?? 'Could not sign in.'; return; }
+      done(d.user.role);
+    });
+
+    /* ---------- after Google or Apple: connect an account that already exists ---------- */
+    const link = root.querySelector<HTMLFormElement>('[data-form="link"]');
+    link?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = link.querySelector<HTMLElement>('[data-msg]')!;
+      msg.textContent = '';
+      if (!filled(link, msg)) return;
+      const fd = new FormData(link);
+      const { ok, d } = await send(link, '/api/auth/login', { email: fd.get('email'), password: fd.get('password'), link: true }, 'Connecting…');
+      if (!ok) { msg.textContent = d.error ?? 'Could not connect the account.'; return; }
       done(d.user.role);
     });
 
@@ -346,21 +492,26 @@ const json = JSON.stringify({ next: safeNext }).replace(/</g, '\\u003c');
     } else if (savedReq() && forgot) waitFor(savedReq()!);
     else if (params.has('forgot') && forgot) toForgot();
 
-    const signup = root.querySelector<HTMLFormElement>('[data-form="up"]');
-    if (!signup) return;
-    signup.addEventListener('submit', async (e) => {
+    /* ---------- new student accounts: by email, or finishing a Google / Apple sign-in ---------- */
+    const create = (form: HTMLFormElement | null, extra: object) => form?.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const msg = signup.querySelector<HTMLElement>('[data-msg]')!;
+      const msg = form.querySelector<HTMLElement>('[data-msg]')!;
       msg.textContent = '';
-      if (!filled(signup, msg)) return;
-      const fd = new FormData(signup);
-      const body = { name: fd.get('name'), studentId: fd.get('studentId'), email: fd.get('email'), password: fd.get('password') };
-      const r = await safeFetch('/api/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) { msg.textContent = d.error ?? 'Could not create the account.'; return; }
+      if (!filled(form, msg) || !valid(form, msg)) return;
+      const { ok, d } = await send(form, '/api/auth/signup', { ...Object.fromEntries(new FormData(form)), ...extra }, 'Creating your account…');
+      if (!ok) { msg.textContent = d.error ?? 'Could not create the account.'; return; }
       // next: the module questions (faculty, year, specialization, optional modules), then where they were going
       try { localStorage.removeItem('mdx:profile'); } catch { /* ignore */ }
       location.href = `/welcome${data.next ? `?next=${encodeURIComponent(data.next)}` : ''}`;
+    });
+    const signup = root.querySelector<HTMLFormElement>('[data-signup]');
+    create(signup, {});
+    create(root.querySelector<HTMLFormElement>('[data-form="new"]'), { social: true });
+
+    const pw = signup?.querySelector<HTMLInputElement>('[name="password"]');
+    const rules: Record<string, (v: string) => boolean> = { length: (v) => v.length >= MIN_PASSWORD, letter: (v) => /[A-Za-z]/.test(v), number: (v) => /[0-9]/.test(v) };
+    pw?.addEventListener('input', () => {
+      signup!.querySelectorAll<HTMLElement>('[data-rule]').forEach((li) => li.classList.toggle('ok', rules[li.dataset.rule!](pw.value)));
     });
   };
 

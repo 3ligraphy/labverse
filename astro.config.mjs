@@ -32,6 +32,9 @@ export default defineConfig({
   integrations: [mdx(), runner()],
   // Static site; only /admin and /api/* run on the server (they set `prerender = false`).
   adapter: vercel({ maxDuration: 300 }),
+  // Astro's own cross-site form check has no exceptions, and Apple's sign-in answers with a cross-site form POST:
+  // src/middleware.ts makes the same check on every on-demand route, except that one address.
+  security: { checkOrigin: false },
   // builds public/lab-runtime/runtime.js (the interactive labs' preview) and rebuilds it in dev
   vite: {
     plugins: [

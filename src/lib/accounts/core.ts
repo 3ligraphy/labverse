@@ -132,22 +132,25 @@ export function parseProfile(input: Record<string, unknown>, settings: Settings,
 
 export type NewAccount = { role: Role; name: string; email: string; password: string; studentId: string | null };
 
-/** Validates a new account: students sign themselves up; doctors create doctor and TA accounts. */
-export function parseAccount(input: Record<string, unknown>, allowed: readonly Role[]): Result<NewAccount> {
+/**
+ * Validates a new account: students sign themselves up; doctors create doctor and TA accounts.
+ * `social`: the account signs in with Google or Apple, so it starts without a password ('').
+ */
+export function parseAccount(input: Record<string, unknown>, allowed: readonly Role[], social = false): Result<NewAccount> {
   const role = text(input.role) as Role;
   if (!allowed.includes(role)) return { ok: false, error: 'Choose a valid role.' };
   const name = text(input.name).normalize('NFC').replace(/\s+/g, ' ');
   if (name.length < 2 || name.length > 60 || !NAME_RE.test(name)) return { ok: false, error: 'Enter a full name (letters only).' };
   const email = normalEmail(input.email);
   if (!EMAIL_RE.test(email)) return { ok: false, error: 'Enter a valid email address.' };
-  const pwError = checkPasswordRules(input.password);
+  const pwError = social ? null : checkPasswordRules(input.password);
   if (pwError) return { ok: false, error: pwError };
   let studentId: string | null = null;
   if (role === 'student') {
     studentId = cleanStudentId(input.studentId);
     if (!STUDENT_ID_RE.test(studentId)) return { ok: false, error: ID_HINT };
   }
-  return { ok: true, value: { role, name, email, password: input.password as string, studentId } };
+  return { ok: true, value: { role, name, email, password: social ? '' : (input.password as string), studentId } };
 }
 
 /**

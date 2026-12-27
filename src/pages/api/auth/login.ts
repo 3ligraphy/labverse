@@ -1,10 +1,14 @@
-/** POST /api/auth/login — { email, password } → signs in a doctor, TA or student (rate-limited: see AUTH_LIMITS). */
+/**
+ * POST /api/auth/login — { email, password } → signs in a doctor, TA or student (rate-limited: see AUTH_LIMITS).
+ * With `link`, the Google / Apple identity waiting in the browser is connected to that account too.
+ */
 import type { APIRoute } from 'astro';
 import { getSecret } from 'astro:env/server';
 import { clientIp } from '@/lib/attendance/server';
 import { getProgressStore, json } from '@/lib/progress/server';
 import { AUTH_LIMITS, loginThrottle, normalEmail } from '@/lib/accounts/core';
-import { getAccountStore, publicUser, startUserSession } from '@/lib/accounts/server';
+import { safePath } from '@/lib/accounts/oauth';
+import { endPendingSocial, getAccountStore, pendingSocial, publicUser, startUserSession } from '@/lib/accounts/server';
 import { OUTAGE } from '@/lib/outage';
 import { databaseDown } from '@/lib/outage-server';
 
@@ -15,8 +19,10 @@ export const POST: APIRoute = async ({ request, cookies, url, clientAddress, red
   if (!store) return json({ error: 'Accounts are not set up on this site yet.' }, 503);
   const isJson = (request.headers.get('content-type') ?? '').includes('application/json');
   const body = isJson
-    ? ((await request.json().catch(() => ({}))) as { email?: unknown; password?: unknown })
+    ? ((await request.json().catch(() => ({}))) as { email?: unknown; password?: unknown; link?: unknown })
     : Object.fromEntries(await request.formData().catch(() => new FormData()));
+  const social = body.link ? pendingSocial(cookies) : null;
+  if (body.link && !social) return json({ error: 'That took too long. Go back and choose Google or Apple again.' }, 410);
   try {
     // "ali.motawea" means ali.motawea@bue.edu.eg (the domain can be changed with LOGIN_DOMAIN)
     const raw = normalEmail(body.email);
@@ -34,11 +40,13 @@ export const POST: APIRoute = async ({ request, cookies, url, clientAddress, red
       await limits?.hit(failKey, AUTH_LIMITS.loginFailureWindowSec).catch(() => 0);
       return json({ error: 'Wrong email or password, or the account is disabled.' }, 401);
     }
+    if (social) {
+      await store.connect(user.id, social);
+      endPendingSocial(cookies);
+    }
     startUserSession(cookies, user, url.protocol === 'https:');
     if (!isJson) {
-      const next = url.searchParams.get('next');
-      const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : '';
-      return redirect(safeNext || (user.role === 'student' ? '/' : '/admin'), 303);
+      return redirect(safePath(url.searchParams.get('next')) || (user.role === 'student' ? '/' : '/admin'), 303);
     }
     return json({ user: publicUser(user) });
   } catch (error) {

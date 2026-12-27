@@ -75,11 +75,13 @@ const knownYear = settings.years.includes(user.profile.year);
           )}
 
           <form class="glass pr-card" data-pr-form="password">
-            <h2>Password</h2>
-            <label><span>Current password</span><input class="input" type="password" name="currentPassword" autocomplete="current-password" required /></label>
+            <h2>{user.password_hash ? 'Password' : 'Set a password'}</h2>
+            {user.password_hash
+              ? <label><span>Current password</span><input class="input" type="password" name="currentPassword" autocomplete="current-password" required /></label>
+              : <p class="pr-fine">You sign in with Google or Apple. Add a password to sign in with your email too.</p>}
             <label><span>New password <small>(10+ characters, letters and numbers)</small></span><input class="input" type="password" name="newPassword" autocomplete="new-password" required /></label>
             <p class="pr-msg" data-msg role="status"></p>
-            <button class="btn btn-primary" type="submit">Change password</button>
+            <button class="btn btn-primary" type="submit">{user.password_hash ? 'Change password' : 'Save password'}</button>
             <p class="pr-fine">Changing it signs you out on your other devices.</p>
           </form>
         </div>
@@ -164,7 +166,8 @@ const knownYear = settings.years.includes(user.profile.year);
         if (r.ok) {
           try { localStorage.setItem('mdx:profile', JSON.stringify(d.user.profile)); } catch { /* ignore */ }
           if (kind === 'name') document.querySelector('[data-pr-name]')!.textContent = d.user.name;
-          if (kind === 'password') form.reset();
+          // a first password: reload, so the form asks for it from now on
+          if (kind === 'password') { if (fd.has('currentPassword')) form.reset(); else location.reload(); }
         }
       });
     });

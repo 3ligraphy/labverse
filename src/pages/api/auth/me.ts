@@ -50,7 +50,8 @@ export const PATCH: APIRoute = async ({ cookies, request, url }) => {
       user = (await store.setProfile(user.id, profile.value))!;
     }
     if (body.newPassword !== undefined) {
-      if (!verifyPassword(String(body.currentPassword ?? ''), user.password_hash)) return json({ error: 'Your current password is wrong.' }, 400);
+      // an account made with Google or Apple has no password yet: the first one needs no current password
+      if (user.password_hash && !verifyPassword(String(body.currentPassword ?? ''), user.password_hash)) return json({ error: 'Your current password is wrong.' }, 400);
       const err = checkPasswordRules(body.newPassword);
       if (err) return json({ error: err }, 400);
       user = (await store.update(user.id, { password: String(body.newPassword) }))!;

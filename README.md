@@ -35,6 +35,21 @@ Use `LOCAL_DATABASE_URL` and `SESSION_SECRET` for local accounts, booking and ma
 
 Cloud transcription sends recording clips to the configured speech provider. Analysis sends the rubric, answers, marks and relevant evidence to the configured analysis provider. Keep both keys on the server and use approved provider data settings for student data.
 
+## Google and Apple sign-in
+
+`/login` shows **Continue with Google** and **Continue with Apple** for each provider whose variables are all set; without them the page works with email and password only. Set them on the server (Vercel → Settings → Environment Variables), never in the repository, and redeploy.
+
+| Variable | Where it comes from |
+| --- | --- |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | [Google Cloud console](https://console.cloud.google.com/apis/credentials) → OAuth client ID → Web application. Redirect URI: `https://<site>/api/auth/oauth/google/callback`. Publish the consent screen, or only listed test users can sign in. |
+| `APPLE_CLIENT_ID` | [Apple developer account](https://developer.apple.com/account/resources/identifiers/list/serviceId) → a **Services ID** with Sign in with Apple. Domain: `<site>`; return URL: `https://<site>/api/auth/oauth/apple/callback`. |
+| `APPLE_TEAM_ID` | Apple developer account → Membership. |
+| `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | A key with Sign in with Apple: its ID, and the whole text of the downloaded `.p8` file (line breaks may be written as `\n`). |
+
+Google also accepts `http://localhost:4321/api/auth/oauth/google/callback` for local work; Apple needs a public HTTPS address. Every domain the site is opened on must be registered with both.
+
+Someone new gives their student ID after the provider confirms their email. Someone who already has an account types its password once to connect it: matching emails are not enough, because password sign-up does not prove who owns an email.
+
 ## Adding content
 
 | I want to add…            | Create / edit                                   | Appears at                |

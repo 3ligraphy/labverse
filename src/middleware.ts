@@ -3,11 +3,16 @@
  * middleware also re-checks the account against the database, so a deactivated account, a changed
  * password or a changed role is signed out on its very next request. Static pages never run it.
  *
+ * It also refuses cross-site form posts (CSRF) in place of Astro's own check, which cannot make the one exception
+ * needed here: Apple's sign-in answers with a form POST from its own site.
+ *
  * Every on-demand response also gets basic security headers; staff pages and APIs may never be framed
  * by another site (clickjacking).
  */
 import { defineMiddleware } from 'astro:middleware';
 import { masterAdmin } from '@/lib/attendance/server';
+import { callbackPath } from '@/lib/accounts/oauth';
+import { crossSiteForm } from '@/lib/accounts/origin';
 import { USER_COOKIE, getAccountStore, viewer } from '@/lib/accounts/server';
 
 const STAFF = /^\/(admin|api\/admin)(\/|$)/;
@@ -36,6 +41,9 @@ function secured(res: Response, staff: boolean, path = ''): Response {
 
 export const onRequest = defineMiddleware(async (ctx, next) => {
   if (ctx.isPrerendered) return next();
+  if (crossSiteForm(ctx.request, ctx.url.origin) && ctx.url.pathname !== callbackPath('apple')) {
+    return new Response(`Cross-site ${ctx.request.method} form submissions are forbidden`, { status: 403 });
+  }
   const discussion = ctx.url.pathname === '/api/discussion';
   const staff = STAFF.test(ctx.url.pathname) || (discussion && !ctx.url.searchParams.has('booking'));
   if ((!staff && !discussion) || !ctx.cookies.get(USER_COOKIE)) return secured(await next(), staff, ctx.url.pathname);

@@ -18,6 +18,7 @@ import { BUILT_IN_AUDIENCE, DEFAULT_SETTINGS, SUPER_ADMINS, type NewAccount, typ
 import { DEFAULT_STORED, type ModuleRole, type StoredMatrix } from './permissions';
 import { course, team } from '@/site.config';
 import { hashPassword, signToken, verifyPassword, verifyToken, type TokenClaims } from './tokens';
+import { PENDING_COOKIE, oauthClient, unseal, type Identity, type Pending, type Provider } from './oauth';
 
 const env = (key: string) => getSecret(key) || undefined;
 const onVercel = () => Boolean(env('VERCEL'));
@@ -67,6 +68,11 @@ export function startUserSession(cookies: AstroCookies, user: { id: string; role
     httpOnly: true, secure, sameSite: 'lax', path: '/', maxAge: ttl / 1000,
   });
 }
+/** Google / Apple credentials, or null while that provider is not set up (its button is then not shown). */
+export const socialClient = (provider: Provider) => oauthClient(provider, env);
+/** The Google / Apple identity waiting to be finished on /login, or null. */
+export const pendingSocial = (cookies: AstroCookies) => unseal<Pending>('oauth-pending', cookies.get(PENDING_COOKIE)?.value, tokenSecret());
+export const endPendingSocial = (cookies: AstroCookies) => cookies.delete(PENDING_COOKIE, { path: '/' });
 export const endUserSession = (cookies: AstroCookies) => cookies.delete(USER_COOKIE, { path: '/' });
 
 /* ------------------------------------------------------------------ store */
@@ -100,6 +106,7 @@ class AccountStore {
   private invites: string;
   private enrollments: string;
   private resets: string;
+  private identities: string;
 
   constructor(url: string, prefix: string, driver: 'neon' | 'postgres') {
     if (driver === 'postgres') {
@@ -117,6 +124,7 @@ class AccountStore {
     this.invites = `${prefix}_invites`;
     this.enrollments = `${prefix}_enrollments`;
     this.resets = `${prefix}_password_resets`;
+    this.identities = `${prefix}_identities`;
   }
 
   private async migrate() {
@@ -147,6 +155,10 @@ class AccountStore {
         status text not null default 'pending', secret_hash text not null, link_hash text,
         created_at timestamptz not null default now(), decided_at timestamptz, decided_by text,
         expires_at timestamptz, done_at timestamptz)`,
+      // Google / Apple identities that sign in to an account (subject = the provider's own id for the person)
+      `create table if not exists ${this.identities} (
+        provider text not null, subject text not null, user_id text not null references ${this.users} (id) on delete cascade,
+        email text not null, created_at timestamptz not null default now(), primary key (provider, subject))`,
     ]) await this.run(s);
     await this.seed();
   }
@@ -202,13 +214,19 @@ class AccountStore {
     return { staffRole: Boolean(r?.staff), pendingInvite: Boolean(r?.invite) };
   }
 
-  /** null when the email (or student ID) is already registered */
-  async create(a: NewAccount, profile?: Profile): Promise<UserRow | null> {
+  /**
+   * null when the email (or student ID) is already registered. With an identity (Google / Apple sign-up) both are saved
+   * together, and an empty password means the account has none: only that identity signs in until one is set.
+   */
+  async create(a: NewAccount, profile?: Profile, identity?: Identity): Promise<UserRow | null> {
     try {
       const [r] = await this.q(
-        `insert into ${this.users} (id, role, name, email, password_hash, student_id, year, specialization, modules, faculty)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning *`,
-        [randomUUID(), a.role, a.name, a.email, hashPassword(a.password), a.studentId, profile?.year ?? null, profile?.specialization ?? null, profile?.modules ?? [], profile?.faculty || null],
+        `with u as (insert into ${this.users} (id, role, name, email, password_hash, student_id, year, specialization, modules, faculty)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning *)
+         ${identity ? `, i as (insert into ${this.identities} (provider, subject, user_id, email) select $11, $12, u.id, $13 from u)` : ''}
+         select * from u`,
+        [randomUUID(), a.role, a.name, a.email, a.password ? hashPassword(a.password) : '', a.studentId, profile?.year ?? null, profile?.specialization ?? null, profile?.modules ?? [], profile?.faculty || null,
+          ...(identity ? [identity.provider, identity.subject, identity.email] : [])],
       );
       return toUser(r);
     } catch (error) {
@@ -219,8 +237,22 @@ class AccountStore {
   async login(email: string, password: string): Promise<UserRow | null> {
     const u = await this.byEmail(email);
     if (!u || !u.active || !verifyPassword(password, u.password_hash)) return null;
-    await this.q(`update ${this.users} set last_login = now() where id = $1`, [u.id]);
+    await this.signedIn(u.id);
     return u;
+  }
+  async signedIn(id: string) {
+    await this.q(`update ${this.users} set last_login = now() where id = $1`, [id]);
+  }
+
+  /* --------------------------------------------- Google / Apple identities */
+
+  async byIdentity(provider: Provider, subject: string): Promise<UserRow | null> {
+    const [r] = await this.q(`select u.* from ${this.identities} i join ${this.users} u on u.id = i.user_id where i.provider = $1 and i.subject = $2`, [provider, subject]);
+    return r ? toUser(r) : null;
+  }
+  /** Only after the account's password was checked. An identity stays with the account it first signed in to. */
+  async connect(userId: string, i: Identity) {
+    await this.q(`insert into ${this.identities} (provider, subject, user_id, email) values ($1, $2, $3, $4) on conflict do nothing`, [i.provider, i.subject, userId, i.email]);
   }
   async setProfile(id: string, p: Profile): Promise<UserRow | null> {
     const [r] = await this.q(`update ${this.users} set year = $2, specialization = $3, modules = $4, faculty = $5 where id = $1 returning *`, [id, p.year, p.specialization, p.modules, p.faculty || null]);
