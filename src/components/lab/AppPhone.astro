@@ -30,6 +30,7 @@ const { markers = false, name = '', count = 0, footer, blank = false, size = 250
 <style>
   .aphone { margin-inline: 0; margin-bottom: 0; display: grid; justify-items: center; gap: 12px; }
   .aphone :global(.device) { --w: var(--phone-w); }
+  @media (max-width: 359px) { .aphone :global(.device) { --w: min(var(--phone-w), 195px); } }
   .ap { position: absolute; inset: 4px 12px 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; border-radius: 16px; }
   .ap.outlined { outline: 2px dashed color-mix(in oklab, #7cb1ff 70%, transparent); outline-offset: -2px; }
   .ap-el { position: relative; }

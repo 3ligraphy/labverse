@@ -72,16 +72,16 @@ const weights = [
       {parts.map((p) => (
         <div class="wp-part">
           <h3>{p.name} <b class="num">/{p.max}</b></h3>
-          <div class="wp-table" role="region" aria-label={`${p.name} components`} tabindex="0">
-            <table>
-              <thead><tr><th scope="col">Component</th><th scope="col">Max</th><th scope="col">What is assessed</th><th scope="col">Bands</th></tr></thead>
-              <tbody>
+          <div class="wp-table" data-wide role="region" aria-label={`${p.name} components`} tabindex="0">
+            <table role="table">
+              <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Component</th><th scope="col" role="columnheader">Max</th><th scope="col" role="columnheader">What is assessed</th><th scope="col" role="columnheader">Bands</th></tr></thead>
+              <tbody role="rowgroup">
                 {p.items.map((c) => (
-                  <tr>
-                    <th scope="row">{c.label}</th>
-                    <td class="num">{c.max}</td>
-                    <td>{c.what}</td>
-                    <td><ul>{c.bands.map((b) => <li>{b}</li>)}</ul></td>
+                  <tr role="row">
+                    <th scope="row" role="rowheader">{c.label}</th>
+                    <td class="num" role="cell">{c.max}</td>
+                    <td role="cell">{c.what}</td>
+                    <td role="cell"><ul>{c.bands.map((b) => <li>{b}</li>)}</ul></td>
                   </tr>
                 ))}
               </tbody>
@@ -133,7 +133,7 @@ const weights = [
   .wp-part { margin-top:22px; }
   .wp-part h3 { display:flex; align-items:baseline; gap:10px; font-size:1.25rem; }
   .wp-part h3 b { color:var(--accent-text); }
-  .wp-table { margin-top:12px; overflow-x:auto; border:1px solid var(--line); border-radius:16px; }
+  .wp-table { container:scheme / inline-size; margin-top:12px; border:1px solid var(--line); border-radius:16px; }
   .wp-table:focus-visible { outline:2px solid var(--accent-text); outline-offset:2px; }
   .wp-table table { width:100%; min-width:760px; border-collapse:collapse; font-size:14px; }
   .wp-table th, .wp-table td { padding:12px 14px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; line-height:1.5; }
@@ -142,4 +142,16 @@ const weights = [
   .wp-table td.num { width:56px; text-align:center; font-weight:650; }
   .wp-table td ul { margin:0; padding-left:1.1em; display:grid; gap:4px; color:var(--text-2); font-size:13px; }
   .wp-table tbody tr:last-child > * { border-bottom:0; }
+  /* where four columns have no room, each component is a block: its name and marks, what is assessed, the bands */
+  @container scheme (max-width: 779px) {
+    .wp-table table { display:block; min-width:0; }
+    .wp-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    .wp-table tbody { display:block; }
+    .wp-table tbody tr { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 14px; padding:14px 16px; border-bottom:1px solid var(--line); }
+    .wp-table tbody tr:last-child { border-bottom:0; }
+    .wp-table tbody :is(th, td) { display:block; width:auto; padding:0; border:0; }
+    .wp-table tbody th { font-size:15px; }
+    .wp-table td.num::after { content:' marks'; font-weight:400; font-size:12.5px; color:var(--text-3); }
+    .wp-table td:nth-child(n+3) { grid-column:1 / -1; }
+  }
 </style>

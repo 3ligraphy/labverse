@@ -102,14 +102,14 @@ const api = `/api/admin/progress/stats?module=${encodeURIComponent(module)}`;
               <figure class="st-card">
                 <figcaption><h3>Scores</h3><p data-score-sum></p></figcaption>
                 <div class="st-chart" data-chart="scores"></div>
-                <details><summary>Show as table</summary><div data-table="scores"></div></details>
+                <details><summary>Show as table</summary><div data-table="scores" data-wide></div></details>
               </figure>
 
               <figure class="st-card" data-needs-questions>
                 <figcaption><h3>Where students stop</h3><p data-drop></p></figcaption>
                 <div class="st-legend" aria-hidden="true"><span><i class="k-solved"></i>Solved all of it</span><span><i class="k-tried"></i>Tried it</span><span><i class="k-rest"></i>Did not get there</span></div>
                 <ol class="st-parts" data-parts></ol>
-                <details><summary>Show as table</summary><div data-table="parts"></div></details>
+                <details><summary>Show as table</summary><div data-table="parts" data-wide></div></details>
               </figure>
 
               <section class="st-card wide" aria-labelledby="st-people">
@@ -162,7 +162,7 @@ const api = `/api/admin/progress/stats?module=${encodeURIComponent(module)}`;
               <figure class="st-card wide">
                 <figcaption><h3>When students work</h3><p>Checks by weekday and hour. Darker means busier.</p></figcaption>
                 <div class="st-chart" data-chart="heat"></div>
-                <details><summary>Show as table</summary><div data-table="heat"></div></details>
+                <details><summary>Show as table</summary><div data-table="heat" data-wide></div></details>
               </figure>
               {ledSessions && (
                 <figure class="st-card wide">

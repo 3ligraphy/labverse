@@ -54,19 +54,20 @@ export function settingsPage(el: HTMLElement, ide: IDE) {
       const value = settings.get(s.key);
       const changed = value !== s.default;
       let control: HTMLElement;
+      const named = { 'aria-label': `${s.group}: ${s.title}` };
       if (s.key === 'workbench.colorTheme') {
-        control = h('select', { class: 'ide-select', onchange: (e: Event) => settings.set(s.key, (e.target as HTMLSelectElement).value) }, allThemes().map((t) => h('option', { value: t.name, selected: t.name === value }, t.name)));
+        control = h('select', { class: 'ide-select', ...named, onchange: (e: Event) => settings.set(s.key, (e.target as HTMLSelectElement).value) }, allThemes().map((t) => h('option', { value: t.name, selected: t.name === value }, t.name)));
       } else if (s.type === 'boolean') {
         control = h('label', { class: 'ide-check' }, h('input', { type: 'checkbox', checked: Boolean(value), onchange: (e: Event) => settings.set(s.key, (e.target as HTMLInputElement).checked) }), s.description);
       } else if (s.type === 'enum') {
-        control = h('select', { class: 'ide-select', onchange: (e: Event) => settings.set(s.key, (e.target as HTMLSelectElement).value) }, s.options.map((o) => h('option', { value: o, selected: o === value }, o)));
+        control = h('select', { class: 'ide-select', ...named, onchange: (e: Event) => settings.set(s.key, (e.target as HTMLSelectElement).value) }, s.options.map((o) => h('option', { value: o, selected: o === value }, o)));
       } else if (s.type === 'number') {
-        control = h('input', { class: 'ide-input', type: 'number', value: String(value), min: s.min, max: s.max, onchange: (e: Event) => {
+        control = h('input', { class: 'ide-input', ...named, type: 'number', value: String(value), min: s.min, max: s.max, onchange: (e: Event) => {
           const n = Number((e.target as HTMLInputElement).value);
           if (Number.isFinite(n)) settings.set(s.key, Math.max(s.min ?? -Infinity, Math.min(s.max ?? Infinity, n)));
         } });
       } else {
-        control = h('input', { class: 'ide-input', type: 'text', value: String(value ?? ''), spellcheck: false, onchange: (e: Event) => settings.set(s.key, (e.target as HTMLInputElement).value) });
+        control = h('input', { class: 'ide-input', ...named, type: 'text', value: String(value ?? ''), spellcheck: false, onchange: (e: Event) => settings.set(s.key, (e.target as HTMLInputElement).value) });
       }
       list.append(h('div', { class: `ide-setting${changed ? ' changed' : ''}` },
         h('div', { class: 'ide-setting-head' }, h('b', null, `${s.group}: ${s.title}`), h('code', null, s.key),
@@ -117,9 +118,12 @@ export function keybindingsPage(el: HTMLElement) {
       const label = `${c.category ? `${c.category}: ` : ''}${c.title}`;
       if (q && !`${label} ${key} ${c.id}`.toLowerCase().includes(q)) continue;
       const cell = recording === c.id ? h('td', { class: 'ide-key-rec' }, 'Press the keys… (Esc cancels, Backspace removes)') : h('td', null, key ? h('kbd', null, prettyKey(key)) : h('span', { class: 'ide-dim' }, '—'));
-      const tr = h('tr', { class: c.id in user ? 'changed' : '', title: 'Double-click to change' }, h('td', null, label), cell, h('td', { class: 'ide-dim' }, c.id),
-        h('td', null, c.id in user ? h('button', { class: 'ide-link', type: 'button', onclick: () => setKey(c.id, null) }, 'Reset') : null));
-      tr.addEventListener('dblclick', () => { recording = c.id; suspendKeys(true); paint(); });
+      const record = () => { recording = c.id; suspendKeys(true); paint(); };
+      // the id has its own column; in a narrow pane it stands under the command (ide.css)
+      const tr = h('tr', { class: c.id in user ? 'changed' : '', title: 'Double-click to change' }, h('td', { 'data-id': c.id }, label), cell, h('td', { class: 'ide-dim' }, c.id),
+        h('td', null, h('button', { class: 'ide-link', type: 'button', 'aria-label': `Change the shortcut of ${label}`, onclick: record }, 'Change'),
+          c.id in user ? h('button', { class: 'ide-link', type: 'button', 'aria-label': `Reset the shortcut of ${label}`, onclick: () => setKey(c.id, null) }, 'Reset') : null));
+      tr.addEventListener('dblclick', record);
       body.append(tr);
     }
   };
@@ -136,8 +140,8 @@ export function keybindingsPage(el: HTMLElement) {
   const off = commandsChanged.on(paint);
   search.addEventListener('input', paint);
   el.append(h('div', { class: 'ide-page' }, h('div', { class: 'ide-page-head' }, h('h1', null, 'Keyboard Shortcuts'), search),
-    h('p', { class: 'ide-dim' }, 'Double-click a row to record a new shortcut. The browser keeps a few for itself (Ctrl+N, Ctrl+T, Ctrl+W): those cannot be used here.'),
-    h('table', { class: 'ide-table' }, h('thead', null, h('tr', null, h('th', null, 'Command'), h('th', null, 'Keybinding'), h('th', null, 'Id'), h('th', null, ''))), body)));
+    h('p', { class: 'ide-dim' }, 'Press Change (or double-click a row) to record a new shortcut. The browser keeps a few for itself (Ctrl+N, Ctrl+T, Ctrl+W): those cannot be used here.'),
+    h('div', { class: 'ide-table-box' }, h('table', { class: 'ide-table' }, h('thead', null, h('tr', null, h('th', null, 'Command'), h('th', null, 'Keybinding'), h('th', null, 'Id'), h('th', null, 'Actions'))), body))));
   paint();
   return () => { window.removeEventListener('keydown', onKey, true); suspendKeys(false); off(); };
 }

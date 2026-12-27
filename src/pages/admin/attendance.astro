@@ -119,7 +119,7 @@ const exportHref = `/api/admin/attendance/export?module=${encodeURIComponent(mod
               </div>
             </div>
             <div class="aw-chips" data-chips></div>
-            <div class="aw-wrap" data-wrap>
+            <div class="aw-list"><div class="aw-wrap" data-wrap>
               <table class="aw-table" data-table>
                 <thead data-head></thead>
                 <tbody data-rows></tbody>
@@ -129,7 +129,7 @@ const exportHref = `/api/admin/attendance/export?module=${encodeURIComponent(mod
                 <p data-empty-text></p>
                 <button class="btn btn-ghost btn-sm" type="button" data-clear>Clear filters</button>
               </div>
-            </div>
+            </div></div>
             <div class="aw-foot">
               <p class="aw-legend small">
                 <span><i class="dot present"></i>Present</span>
@@ -164,7 +164,7 @@ const exportHref = `/api/admin/attendance/export?module=${encodeURIComponent(mod
   }
   .aw svg { width: 16px; height: 16px; flex: none; }
   .aw-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px; }
-  .aw-title { display: grid; gap: 6px; }
+  .aw-title { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; max-width: 100%; }
   .aw-eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); }
   .aw-head h1 { font-size: var(--fs-xl); letter-spacing: -.04em; line-height: 1.05; }
   .aw-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -217,7 +217,7 @@ const exportHref = `/api/admin/attendance/export?module=${encodeURIComponent(mod
   .aw-tiles .t1 .v { color: var(--w1); } .aw-tiles .t2 .v { color: var(--w2); } .aw-tiles .t3 .v { color: var(--x); }
 
   /* week chart */
-  .aw-chart { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(64px, 1fr); gap: 10px; overflow-x: auto; padding-bottom: 4px; }
+  .aw-chart { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 10px 8px; }
   .aw-wk { display: grid; grid-template-rows: auto 150px auto; gap: 8px; padding: 10px 8px; border: 1px solid transparent; border-radius: 12px; background: none; font: inherit; color: inherit; cursor: pointer; text-align: center; transition: background var(--t-fast), border-color var(--t-fast); }
   .aw-wk:hover, .aw-wk:focus-visible { background: var(--surface-2); outline: none; }
   .aw-wk.on { border-color: var(--accent); background: color-mix(in oklab, var(--accent) 8%, var(--surface)); }
@@ -230,7 +230,7 @@ const exportHref = `/api/admin/attendance/export?module=${encodeURIComponent(mod
   .aw-wk .lbl { display: grid; gap: 1px; font-size: 12.5px; font-weight: 650; }
   .aw-wk .lbl small { font-weight: 500; font-size: 11px; color: var(--text-3); }
   .aw-labs { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; margin-top: 5px; }
-  .aw-lab { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .01em; white-space: nowrap;
+  .aw-lab { display: inline-flex; align-items: center; justify-content: center; padding: 2px 8px; border-radius: 10px; font-size: 11px; line-height: 1.3; font-weight: 700; letter-spacing: .01em;
     background: color-mix(in oklab, var(--accent) 16%, var(--surface)); color: var(--accent-text); border: 1px solid color-mix(in oklab, var(--accent) 35%, transparent); }
   .aw-lab.more { background: var(--surface-2); color: var(--text-2); border-color: var(--line-2); font-weight: 600; }
   .aw-th-lab { display: block; font-style: normal; font-size: 10px; font-weight: 700; color: var(--accent-text); margin-top: 1px; }
@@ -256,6 +256,7 @@ const exportHref = `/api/admin/attendance/export?module=${encodeURIComponent(mod
   .aw-chip button:hover { background: var(--surface-2); color: var(--text); }
 
   /* register table */
+  .aw-list { container-type: inline-size; min-width: 0; }
   .aw-wrap { position: relative; max-height: 68dvh; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-md); }
   .aw-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
   .aw-table th, .aw-table td { padding: 7px 10px; white-space: nowrap; vertical-align: middle; border-bottom: 1px solid var(--line); background: var(--surface); }
@@ -267,7 +268,7 @@ const exportHref = `/api/admin/attendance/export?module=${encodeURIComponent(mod
   .aw-table th[aria-sort='descending'] button.sort::after { content: '↓'; opacity: 1; }
   .aw-table .stick { position: sticky; left: 0; z-index: 2; box-shadow: 1px 0 0 var(--line); }
   .aw-table thead .stick { z-index: 4; }
-  .aw-table th.wk, .aw-table td.wk { text-align: center; padding: 5px 4px; min-width: 62px; }
+  .aw-table th.wk, .aw-table td.wk { text-align: center; padding: 5px 2px; min-width: 50px; }
   .aw-table th.wk small { display: block; font-weight: 500; font-size: 10.5px; color: var(--text-3); }
   .aw-table th.wk.focus, .aw-table td.wk.focus { background: color-mix(in oklab, var(--accent) 9%, var(--surface)); }
   .aw-table td.wk.hot, .aw-table th.wk.hot { background: color-mix(in oklab, var(--text) 5%, var(--surface)); }
@@ -281,6 +282,36 @@ const exportHref = `/api/admin/attendance/export?module=${encodeURIComponent(mod
   .aw-who:hover b, .aw-who:focus-visible b { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
   .aw-who:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
   .aw-grp { color: var(--text-2); max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+  /* where the weeks have no room beside the name: name and standing, the weeks under them (they wrap), the counts under those.
+     The head stays as a row of sort buttons. */
+  @container (max-width: 900px) {
+    .aw-wrap { max-height: none; overflow: visible; border: 0; border-radius: 0; }
+    .aw-table, .aw-table thead, .aw-table tbody { display: block; }
+    .aw-table thead tr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+    .aw-table thead tr::before { content: 'Sort by'; font-size: 12.5px; color: var(--text-3); }
+    .aw-table thead th { position: static; padding: 0; border: 0; background: none; box-shadow: none; }
+    .aw-table thead th.wk { display: none; }
+    .aw-table thead th button.sort { min-height: 32px; padding: 0 11px; border: 1px solid var(--line-2); border-radius: 999px; }
+    .aw-table thead th:is([aria-sort='ascending'], [aria-sort='descending']) button.sort { border-color: var(--accent-text); color: var(--text); background: var(--surface); }
+    .aw-table tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 12px 2px; border-bottom: 1px solid var(--line); }
+    .aw-table tbody tr:hover td, .aw-table tbody td { padding: 0; border: 0; background: none; }
+    .aw-table tbody td.stick { position: static; flex: 1 1 150px; min-width: 0; box-shadow: none; }
+    .aw-who { max-width: none; min-width: 0; }
+    .aw-table tbody td.std { white-space: normal; text-align: right; }
+    .aw-table tbody tr::before, .aw-table tbody tr::after { content: ''; flex: 1 0 100%; height: 0; }
+    .aw-table tbody tr::before { order: 1; }
+    .aw-table tbody tr::after { order: 3; }
+    .aw-table tbody td.wk { order: 2; display: grid; justify-items: center; gap: 3px; min-width: 34px; margin-right: -6px; border-radius: 8px; }
+    .aw-table tbody td.wk::before { content: attr(data-w); font-size: 11px; font-weight: 600; color: var(--text-3); }
+    .aw-table tbody td.wk.focus { background: color-mix(in oklab, var(--accent) 14%, var(--surface)); }
+    .aw-table tbody td:is(.aw-grp, .n) { order: 4; max-width: none; font-size: 13px; color: var(--text-2); }
+    .aw-table tbody td:is(.aw-grp, .n)::before { content: attr(data-label) ' '; color: var(--text-3); }
+  }
+  /* tablets and small windows: the weeks stand between the name and the standing, so a student takes two short lines */
+  @container (min-width: 700px) and (max-width: 900px) {
+    .aw-table tbody tr::before { content: none; }
+    .aw-table tbody td.std { order: 2; min-width: 150px; }
+  }
   .cell { display: inline-grid; place-items: center; width: 30px; height: 28px; border-radius: 8px; border: 1px solid transparent; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; transition: transform var(--t-fast), box-shadow var(--t-fast); }
   .cell svg { width: 14px; height: 14px; }
   .cell:hover, .cell:focus-visible { transform: scale(1.12); box-shadow: var(--shadow-sm); outline: none; }
@@ -344,7 +375,7 @@ const exportHref = `/api/admin/attendance/export?module=${encodeURIComponent(mod
   .aw-acts .input { height: 36px; padding: 0 10px; border-radius: 9px; flex: 1; min-width: 0; font-size: 13px; }
   .aw-acts .btn { flex: none; }
   .aw-toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 400; padding: 10px 16px; border-radius: 12px; background: var(--text); color: var(--bg); font-size: 13.5px; font-weight: 600; box-shadow: var(--shadow-lg); animation: aw-up 220ms var(--ease-out); }
-  .aw-toast.err { background: var(--danger); color: #fff; }
+  .aw-toast.err { background: var(--danger); color: var(--bg); }
   @keyframes aw-up { from { transform: translate(-50%, 12px); opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .aw *, .aw-drawer[open], .aw-toast { animation: none !important; transition: none !important; } }
 </style>
@@ -515,15 +546,15 @@ const exportHref = `/api/admin/attendance/export?module=${encodeURIComponent(mod
         `<th scope="col" class="wk${state.week === w.key ? ' focus' : ''}" data-col="${w.key}" title="${esc(labTip(w) || w.sessions.map((s) => `${s.labTitle} · ${s.ta} · ${s.slot}`).join('\n'))}">${esc(w.label.replace('Week ', 'W'))}<small>${esc(w.range.split(' – ')[0])}</small>${mainLab(w) ? `<em class="aw-th-lab">${esc(badge(mainLab(w)!).replace('Lab ', 'L').replace(' · Part ', ' · '))}</em>` : ''}</th>`).join('')}${th('attended', 'Present', 'n')}${th('absences', 'Absent', 'n')}${th('standing', 'Standing')}</tr>`;
       $('[data-rows]').innerHTML = rows.map((s) => `<tr>
         <td class="stick"><button type="button" class="aw-who" data-open="${esc(s.key)}"><b>${esc(s.name)}</b><span>${esc(s.id)}</span></button></td>
-        <td class="aw-grp" title="${esc(s.group)}">${esc(s.group || '—')}</td>
+        <td class="aw-grp" data-label="Group" title="${esc(s.group)}">${esc(s.group || '—')}</td>
         ${weeks.map((w) => {
           const c = s.cells[w.key];
           const tip = c.status === 'present' ? `Present · ${when(c.at)}` : c.status === 'excused' ? `Excused${c.note ? `: ${c.note}` : ''}` : c.status === 'absent' ? 'Absent' : 'Week not over yet';
-          return `<td class="wk${state.week === w.key ? ' focus' : ''}" data-col="${w.key}"><button type="button" class="cell ${c.status}" data-open="${esc(s.key)}" data-wk="${w.key}" title="${esc(`${w.label}: ${tip}`)}" aria-label="${esc(`${s.name}, ${w.label}: ${tip}`)}">${ICON[c.status]}</button></td>`;
+          return `<td class="wk${state.week === w.key ? ' focus' : ''}" data-col="${w.key}" data-w="${esc(w.label.replace('Week ', 'W'))}"><button type="button" class="cell ${c.status}" data-open="${esc(s.key)}" data-wk="${w.key}" title="${esc(`${w.label}: ${tip}`)}" aria-label="${esc(`${s.name}, ${w.label}: ${tip}`)}">${ICON[c.status]}</button></td>`;
         }).join('')}
-        <td class="n">${s.attended}</td>
-        <td class="n">${s.absences}${s.excused ? ` <small class="muted">+${s.excused}E</small>` : ''}</td>
-        <td><span class="aw-meter" aria-hidden="true">${meter(s)}</span><span class="lv lv${s.level}">${esc(s.status)}</span>${s.level < 3 && s.absences > 0 ? `<span class="aw-next">${esc(nextStep(s))}</span>` : ''}</td>
+        <td class="n" data-label="Present">${s.attended}</td>
+        <td class="n" data-label="Absent">${s.absences}${s.excused ? ` <small class="muted">+${s.excused}E</small>` : ''}</td>
+        <td class="std"><span class="aw-meter" aria-hidden="true">${meter(s)}</span><span class="lv lv${s.level}">${esc(s.status)}</span>${s.level < 3 && s.absences > 0 ? `<span class="aw-next">${esc(nextStep(s))}</span>` : ''}</td>
       </tr>`).join('');
       $('[data-empty]').hidden = rows.length > 0;
       $('[data-table]').hidden = rows.length === 0;

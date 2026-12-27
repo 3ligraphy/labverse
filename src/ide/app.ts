@@ -262,7 +262,7 @@ export async function boot(mount: HTMLElement, user: IdeUser | null) {
     { id: 'view.prevTab', title: 'Open Previous Editor', category: 'View', key: 'ctrl+pageup', run: () => editors.cycle(-1) },
     { id: 'view.nextTab2', title: 'Open Next Editor (Alt)', key: 'alt+.', hidden: true, run: () => editors.cycle(1) },
     { id: 'view.prevTab2', title: 'Open Previous Editor (Alt)', key: 'alt+,', hidden: true, run: () => editors.cycle(-1) },
-    { id: 'view.wordWrap', title: 'Toggle Word Wrap', category: 'View', key: 'alt+z', run: toggleSetting('editor.wordWrap', 'on', 'off') },
+    { id: 'view.wordWrap', title: 'Toggle Word Wrap', category: 'View', key: 'alt+z', run: () => editors.toggleWrap() },
     { id: 'view.minimap', title: 'Toggle Minimap', category: 'View', run: toggleSetting('editor.minimap.enabled') },
     { id: 'view.whitespace', title: 'Toggle Render Whitespace', category: 'View', run: toggleSetting('editor.renderWhitespace', 'all', 'selection') },
     { id: 'view.zoomIn', title: 'Zoom In (Editor Font)', category: 'View', key: 'ctrl+=', run: () => settings.set('editor.fontSize', Math.min(40, settings.get<number>('editor.fontSize') + 1)) },
@@ -349,6 +349,7 @@ export async function boot(mount: HTMLElement, user: IdeUser | null) {
     memo.set('welcome.seen', true);
   }
   paintStatus();
+  editors.activeChanged.on(() => wb.uncover());
   void editors.preload();
   return ide;
 }

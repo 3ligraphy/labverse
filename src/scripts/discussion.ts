@@ -7,6 +7,7 @@ import { isBreak, tasOf, locationOf, cairoDay, startWords, overWords, aiDeductio
 import { compactDay, freeTimes, started, usualGap, type LogEntry, type LogMove, type RunStates } from '@/lib/discussion/schedule';
 import { createProjectPanel } from '@/scripts/project-panel';
 import { DiscussionRequestError, discussionRequest } from './discussion-booking';
+import { calmly } from './redraw';
 import { speechInput, type SpeechInput } from './voice-chain';
 import { clipMeta, sampleVoice } from './voiceprint';
 import { createTapes } from './discussion-tapes';
@@ -351,10 +352,10 @@ export function initDiscussion() {
     if (!data) return;
     renderStats();
     renderMarkers();
-    renderBoard();
+    calmly(get('board'), renderBoard);
     renderEmpty();
     renderMissing();
-    if (view === 'schedule') renderSchedule();
+    if (view === 'schedule') calmly(root.querySelector<HTMLElement>('[data-panel="schedule"]')!, renderSchedule);
     if (isAdmin) renderSetup();
     if (group) renderHead();
   }
@@ -873,6 +874,9 @@ export function initDiscussion() {
   }
   root.querySelector('[data-reset]')?.addEventListener('click', () => run(resetSession));
   get('extend').addEventListener('click', () => run(async () => { await changeSession('extend', { minutes: 5 }); toast('5 minutes added.', 'ok'); }));
+  // on tablets the members' names stick right under the header of the group, however many lines it takes
+  const head = root.querySelector<HTMLElement>('.dz-ws-head')!;
+  new ResizeObserver(() => { if (head.offsetHeight) root.style.setProperty('--head-h', `${head.offsetHeight}px`); }).observe(head);
   get('close-group').addEventListener('click', () => run(closeGroup));
   get('prev-group').addEventListener('click', () => step(-1));
   get('next-group').addEventListener('click', () => step(1));
@@ -1669,8 +1673,8 @@ export function initDiscussion() {
       const i = Number(row.dataset.mark);
       const prev = row.querySelector<HTMLButtonElement>('[data-page-prev]');
       const next = row.querySelector<HTMLButtonElement>('[data-page-next]');
-      if (prev) { prev.hidden = i === 0; prev.querySelector('small')!.textContent = r[i - 1]?.label ?? ''; }
-      if (next) { next.hidden = i === r.length - 1; next.querySelector('small')!.textContent = r[i + 1]?.label ?? ''; }
+      if (prev) { prev.hidden = i === 0; prev.querySelector('small')!.textContent = prev.title = r[i - 1]?.label ?? ''; }
+      if (next) { next.hidden = i === r.length - 1; next.querySelector('small')!.textContent = next.title = r[i + 1]?.label ?? ''; }
     });
   }
 
@@ -2227,7 +2231,7 @@ export function initDiscussion() {
       const sumRow = (label: string, f: (m: MemberRow) => string) => h('tr', {}, h('td', { text: label }), ...ms.map((m) => h('td', { class: 'num dz-rp-mark', text: m.absent ? '—' : f(m) })));
       const notes = ms.filter((m) => session!.memberNotes?.[m.id]);
       return h('section', 'dz-rp-sec dz-rp-members', h('h3', { text: 'Marks per member' }),
-        h('div', 'dz-table-scroll', h('table', 'dz-rp-table dz-rp-mtable',
+        h('div', { class: 'dz-table-scroll', 'data-wide': '', 'aria-label': 'Marks per member' }, h('table', 'dz-rp-table dz-rp-mtable',
           h('thead', {}, h('tr', {}, h('th', { text: 'Component' }), ...ms.map((m) => h('th', { class: 'num' }, h('span', { text: m.name }), m.name !== m.id ? h('small', { class: 'mono', text: ` ${m.id}` }) : null, m.absent ? h('small', { text: ' · Absent' }) : null)))),
           h('tbody', {}, ...groupsOf(r).flatMap((g) => {
             const rows = g.indices.map(comp);
@@ -2882,7 +2886,7 @@ export function initDiscussion() {
   /** the slot's menu: every move, also without dragging */
   function slotMenu(s: Slot, day: Slot[], free: number[]) {
     const sel = h('select', { class: 'dz-mini-select dz-slot-menu', 'aria-label': `Actions for ${timeOf(s.start)}${s.group ? `, Group ${s.group}` : ''}` }) as HTMLSelectElement;
-    sel.add(new Option(s.group ? `Group ${s.group} ▾` : isBreak(s) ? 'Break ▾' : 'Actions ▾', ''));
+    sel.add(new Option(s.group ? `Group ${s.group}` : isBreak(s) ? 'Break' : 'Actions', ''));
     const group = (label: string, options: [string, string][]) => { if (!options.length) return; const og = h('optgroup', { label }) as HTMLOptGroupElement; for (const [t, v] of options) og.append(new Option(t, v)); sel.append(og); };
     const slots = data!.config.slots;
     const locked = isStarted(s.group);
@@ -2950,7 +2954,7 @@ export function initDiscussion() {
         h('button', { class: 'btn btn-ghost btn-sm', text: 'Compact', title: 'Pull groups earlier into free time so the day ends sooner', onclick: () => run(() => compactDialog(list)) }),
         h('button', { class: 'btn btn-ghost btn-sm', text: 'Shift…', title: 'Move the rest of the day earlier or later', onclick: () => run(() => shiftDialog(list)) }),
         h('button', { class: 'btn btn-ghost btn-sm', text: '+ Slot', title: 'Insert a slot', onclick: () => run(() => insertDialog(list)) })) : null;
-      return h('section', { class: 'dz-day', 'data-past': String(past) },
+      return h('section', { class: 'dz-day', 'data-past': String(past), 'data-key': dayKey(list[0].start) },
         list[0].draft ? draftHeader(list) : h('header', 'dz-day-h', h('h2', { text: dayOf(list[0].start) }), stats, h('span', 'dz-grow'), tools),
         roomRow(list),
         h('ol', 'dz-slots', ...list.map((s) => slotRow(s, list, free))));
@@ -2965,7 +2969,7 @@ export function initDiscussion() {
     if (s.group) actions.push(h('button', { class: 'btn btn-ghost btn-sm', text: phase === 'live' ? 'Join' : 'Open', onclick: () => run(() => selectGroup(s.group!)) }));
     if (isAdmin) actions.push(slotMenu(s, day, free));
     const brk = isBreak(s);
-    const li = h('li', { class: 'dz-slot', 'data-state': state, 'data-booked': String(Boolean(s.group)), 'data-phase': phase ?? undefined, 'data-break': brk ? 'true' : undefined },
+    const li = h('li', { class: 'dz-slot', 'data-key': `${s.id}:${s.group ?? ''}`, 'data-state': state, 'data-booked': String(Boolean(s.group)), 'data-phase': phase ?? undefined, 'data-break': brk ? 'true' : undefined },
       h('span', { class: 'dz-slot-t mono' }, h('strong', { text: timeOf(s.start) }), h('small', { text: `${s.minutes} min` })),
       h('span', { class: 'dz-slot-rail', 'aria-hidden': 'true' }),
       h('span', 'dz-slot-m', brk
@@ -2993,7 +2997,7 @@ export function initDiscussion() {
     if (!tray) return;
     get('tray-count').textContent = String(free.length);
     get('tray-list').replaceChildren(...(free.length ? free.map((g) => {
-      const chip = h('span', { class: 'dz-tray-chip', tabindex: '0', title: 'Drag onto a time' }, h('span', { class: 'dz-grip', 'aria-hidden': 'true', text: '⋮⋮' }), `Group ${g}`);
+      const chip = h('span', { class: 'dz-tray-chip', 'data-key': String(g), tabindex: '0', title: 'Drag onto a time' }, h('span', { class: 'dz-grip', 'aria-hidden': 'true', text: '⋮⋮' }), `Group ${g}`);
       draggable(chip, { kind: 'group', group: g });
       return chip;
     }) : [h('span', { class: 'dz-hint', text: 'Every group has a time.' })]));
@@ -3019,7 +3023,7 @@ export function initDiscussion() {
       const r = compactDay(data!.config, day, runStates());
       const saved = Math.round((r.endBefore - r.endAfter) / 60000);
       if (saved <= 0 && !r.moves.length) return null;
-      return h('button', { class: 'dz-free-day', onclick: () => run(() => compactDialog(daySlots)) },
+      return h('button', { class: 'dz-free-day', 'data-key': day, onclick: () => run(() => compactDialog(daySlots)) },
         h('strong', { text: shortDay(daySlots[0].start) }), h('span', { text: saved > 0 ? `could end ${saved} min sooner (${hm(r.endAfter)})` : `${r.moves.length} group${r.moves.length > 1 ? 's' : ''} could start earlier` }), h('span', { class: 'dz-link', text: 'Compact →' }));
     }).filter(Boolean) as Node[]);
     list.replaceChildren(...(items.length ? items.map((f) => {
@@ -3039,7 +3043,7 @@ export function initDiscussion() {
         const daySlots = data!.config.slots.filter((s) => cairoDay(s.start) === f.day);
         acts.push(h('button', { class: 'dz-link', text: 'Add slot', onclick: () => run(() => insertDialog(daySlots, [...daySlots].reverse().find((s) => Date.parse(slotEnd(s)) <= Date.parse(f.start) + 60000))) }));
       }
-      const li = h('li', { class: 'dz-free-i', 'data-kind': f.kind }, h('span', {}, h('strong', { class: 'mono', text: when }), h('small', { text: f.kind === 'open' ? `Open slot · ${f.minutes} min` : `Gap · ${f.minutes} min with no slot` })), h('span', 'dz-row', ...acts));
+      const li = h('li', { class: 'dz-free-i', 'data-key': f.slot ?? f.start, 'data-kind': f.kind }, h('span', {}, h('strong', { class: 'mono', text: when }), h('small', { text: f.kind === 'open' ? `Open slot · ${f.minutes} min` : `Gap · ${f.minutes} min with no slot` })), h('span', 'dz-row', ...acts));
       if (slot) dropTarget(li, () => dropLabel(slot), () => dropOn(slot, drag!));
       return li;
     }) : [h('li', { class: 'dz-hint', text: 'No free time left: every upcoming slot is booked.' })]));
@@ -3138,12 +3142,21 @@ export function initDiscussion() {
     for (const c of data?.config.rubric ?? []) if (c.group) names.add(c.group);
     list.replaceChildren(...[...names].map((n) => h('option', { value: n })));
   }
+  /** A text box as tall as its text, also in browsers that cannot do that by themselves (`field-sizing`). */
+  function growing(box: HTMLTextAreaElement) {
+    if (CSS.supports('field-sizing', 'content')) return box;
+    let width = 0;
+    const fit = () => { box.style.height = 'auto'; box.style.height = `${box.scrollHeight + 2}px`; };
+    box.addEventListener('input', fit);
+    new ResizeObserver(() => { if (box.clientWidth && box.clientWidth !== width) { width = box.clientWidth; fit(); } }).observe(box);
+    return box;
+  }
   function rubricRow(c: Criterion = { label: '', max: 0, guidance: '' }, saved = false) {
     const existing = saved && anyScored();
     const category = h('input', { class: 'input', value: c.group ?? '', maxLength: 80, list: 'dz-categories', 'data-category': '', 'aria-label': 'Category', placeholder: 'e.g. Demo presentation', onchange: categoryList });
-    const label = h('input', { class: 'input', 'data-label': '', value: c.label, required: true, maxLength: 160, readOnly: existing, 'aria-label': 'Component', placeholder: 'e.g. Code walkthrough' });
+    const label = growing(h('textarea', { class: 'input', 'data-label': '', value: c.label, required: true, maxLength: 160, rows: 1, readOnly: existing, 'aria-label': 'Component', placeholder: 'e.g. Code walkthrough', onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter') e.preventDefault(); } }));
     const max = h('input', { class: 'input num', 'data-max': '', type: 'number', min: '0.01', max: '1000', step: 'any', value: c.max ? String(c.max) : '', readOnly: existing, required: true, 'aria-label': 'Maximum marks', placeholder: '10' });
-    const guidance = h('textarea', { class: 'input', value: c.guidance, maxLength: 2000, rows: 1, 'aria-label': 'Guidance for markers', placeholder: 'What a full mark looks like' });
+    const guidance = growing(h('textarea', { class: 'input', 'data-guidance': '', value: c.guidance, maxLength: 2000, rows: 1, 'aria-label': 'Guidance for markers', placeholder: 'Guidance for markers: what a full mark looks like' }));
     const scope = h('select', { class: 'input dz-scope-sel', 'data-scope': '', 'aria-label': 'Scope: one mark for the group, or one per member' }, h('option', { value: 'group', text: 'Group' }), h('option', { value: 'individual', text: 'Individual' })) as HTMLSelectElement;
     scope.value = c.label ? scopeOf(c) : 'group';
     const row = h('div', { class: 'dz-rubric-row', 'data-existing': String(existing) }, category, label, max, scope, guidance,
@@ -3200,8 +3213,9 @@ export function initDiscussion() {
     const cap = table.querySelector('caption');
     if (!d.config.teams.length) { table.replaceChildren(...(cap ? [cap] : [])); return; }
     table.replaceChildren(...(cap ? [cap] : []),
-      h('thead', {}, h('tr', {}, ...['Group', 'Leader ID', 'TAs (1st + 2nd)', 'Booking', 'Status', ''].map((t) => h('th', { scope: 'col', text: t })))),
-      h('tbody', {}, ...d.config.teams.map((t) => {
+      // the roles keep it a table for screen readers when it is drawn as blocks (discussion.css)
+      h('thead', { role: 'rowgroup' }, h('tr', { role: 'row' }, ...['Group', 'Leader ID', 'TAs (1st + 2nd)', 'Booking', 'Status', 'Remove'].map((t, i) => h('th', { scope: 'col', role: 'columnheader' }, i === 5 ? h('span', { class: 'sr-only', text: t }) : t)))),
+      h('tbody', { role: 'rowgroup' }, ...d.config.teams.map((t) => {
         const slot = slotOf(t.number);
         const leader = h('input', { class: 'dz-cell-input mono', value: t.leader, placeholder: 'Add leader ID', maxLength: 20, 'aria-label': `Leader ID for group ${t.number}`, 'data-invalid': t.leader ? undefined : 'true' }) as HTMLInputElement;
         leader.addEventListener('change', () => run(async () => {
@@ -3223,13 +3237,13 @@ export function initDiscussion() {
         ta2Sel.value = t.ta2 ?? '';
         ta2Sel.addEventListener('change', () => run(() => adminAction('assign-ta', { groups: [t.number], ta: ta2Sel.value, which: 2 }, ta2Sel.value ? `${staffName(ta2Sel.value)} is the second TA of group ${t.number}.` : `Second TA removed from group ${t.number}.`)));
         const phase = phaseOf(t.number);
-        return h('tr', {},
-          h('td', {}, h('strong', { text: `Group ${t.number}` })),
-          h('td', {}, leader),
-          h('td', {}, h('div', 'dz-ta-pair', taSel, ta2Sel)),
-          h('td', { class: 'dz-muted', text: slot ? `${shortDay(slot.start)} · ${timeOf(slot.start)}` : '—' }),
-          h('td', {}, h('span', { class: 'dz-chip', 'data-tone': phase === 'live' ? 'live' : phase === 'finished' ? 'done' : undefined, text: phase === 'waiting' ? 'Waiting' : phase === 'live' ? 'Live' : 'Done' })),
-          h('td', { class: 'dz-td-a' }, h('button', { class: 'dz-icon dz-icon-sm', 'aria-label': `Remove group ${t.number}`, title: 'Remove group', text: '×', onclick: () => run(async () => {
+        return h('tr', { role: 'row' },
+          h('td', { role: 'cell' }, h('strong', { text: `Group ${t.number}` })),
+          h('td', { role: 'cell' }, leader),
+          h('td', { role: 'cell' }, h('div', 'dz-ta-pair', taSel, ta2Sel)),
+          h('td', { role: 'cell', class: 'dz-muted', text: slot ? `${shortDay(slot.start)} · ${timeOf(slot.start)}` : '—' }),
+          h('td', { role: 'cell' }, h('span', { class: 'dz-chip', 'data-tone': phase === 'live' ? 'live' : phase === 'finished' ? 'done' : undefined, text: phase === 'waiting' ? 'Waiting' : phase === 'live' ? 'Live' : 'Done' })),
+          h('td', { role: 'cell', class: 'dz-td-a' }, h('button', { class: 'dz-icon dz-icon-sm', 'aria-label': `Remove group ${t.number}`, title: 'Remove group', text: '×', onclick: () => run(async () => {
             if (await ask(`Remove Group ${t.number}?`, 'The group leaves the list. Groups with a booking or a discussion record cannot be removed.', 'Remove group', true)) await adminAction('remove-team', { group: t.number }, `Group ${t.number} removed.`);
           }) })));
       })));
@@ -3301,7 +3315,7 @@ export function initDiscussion() {
       run(async () => {
         const rows = [...get('rubric').children].map((row) => {
           const v = (k: string) => row.querySelector<HTMLInputElement>(`[data-${k}]`)!;
-          return { group: v('category').value.trim(), label: v('label').value, max: v('max').valueAsNumber, scope: row.querySelector<HTMLSelectElement>('[data-scope]')!.value, guidance: row.querySelector('textarea')!.value };
+          return { group: v('category').value.trim(), label: v('label').value.replace(/\s*\n\s*/g, ' '), max: v('max').valueAsNumber, scope: v('scope').value, guidance: v('guidance').value };
         });
         await adminAction('rubric', { rubric: rows, revision: rubricRevision }, 'Marking scheme saved.');
       });
@@ -3322,7 +3336,7 @@ export function initDiscussion() {
         const { importDiscussionRubric } = await import('./discussion-import');
         const imported = await importDiscussionRubric(file.files[0], async (document) => (await send<{ rubric: Criterion[] }>({ action: 'draft-rubric', document })).rubric);
         const box = get('rubric');
-        [...box.querySelectorAll('.dz-rubric-row[data-existing="false"]')].forEach((r) => { if (!(r.querySelector('[data-label]') as HTMLInputElement).value) r.remove(); });
+        [...box.querySelectorAll('.dz-rubric-row[data-existing="false"]')].forEach((r) => { if (!(r.querySelector('[data-label]') as HTMLTextAreaElement).value) r.remove(); });
         box.append(...imported.map((c) => rubricRow(c)));
         categoryList();
         rubricDirty = true;

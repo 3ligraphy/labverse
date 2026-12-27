@@ -74,7 +74,9 @@ const isActive = (href: string) => {
       <div class="modbar-inner container">
         <a class="modbar-title" href={context.home}><i aria-hidden="true"></i><span>{context.title}</span></a>
         <nav class="modbar-links" aria-label={`${context.title}: sections`}>
-          {context.items.map((item) => <a href={item.href} aria-current={isActive(item.href) ? 'page' : undefined}>{item.label}</a>)}
+          <div data-fit-row>
+            {context.items.map((item) => <a href={item.href} aria-current={isActive(item.href) ? 'page' : undefined}>{item.label}</a>)}
+          </div>
         </nav>
       </div>
     </div>
@@ -105,6 +107,7 @@ const isActive = (href: string) => {
     .nav-inner { gap: 8px; }
     .tabbar { position: fixed; z-index: 95; left: 0; right: 0; bottom: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
       padding: 6px 6px calc(env(safe-area-inset-bottom) + 6px); background: var(--bar-raised); border-top: 1px solid var(--line); }
+    @media (max-width: 359px) { .tab { font-size: 10.5px !important; white-space: nowrap; } }
     .tab { position: relative; display: grid; justify-items: center; gap: 3px; padding: 6px 0 4px; border: 0; background: none; color: var(--text-3);
       font: 600 12px var(--font-body); letter-spacing: .01em; -webkit-tap-highlight-color: transparent; }
     .tab[hidden] { display: none; }
@@ -124,14 +127,20 @@ const isActive = (href: string) => {
     background: var(--bar); border-bottom-color: var(--line);
   }
   .nav[data-scrolled] { --bar-h: 56px; }
+  /* a phone held sideways, or a page enlarged to 400 %: the top bar goes away with the page, the bar at the bottom stays */
+  @media (max-width: 719px) and (max-height: 480px) {
+    .nav { position: absolute; }
+    :global(:root:not(.no-site-nav)) { --bar-top: 0px; }
+    :global(.lp) { top: 0; }
+  }
   .nav-inner { height: var(--bar-h); display: flex; align-items: center; gap: 24px; transition: height var(--t-med) var(--ease-out); }
   .brand { display: inline-flex; align-items: center; gap: 12px; flex: none; }
   .brand-text { display: grid; line-height: 1.1; }
   .brand-name { font-family: var(--font-display); font-weight: 650; letter-spacing: -0.02em; font-size: 16px; }
   .brand-sub { font-size: 12px; color: var(--text-3); letter-spacing: 0.02em; }
   .nav[data-scrolled] .brand-sub { display: none; }
-  /* small phones: the tagline pushed the light/dark button out of the screen */
-  @media (max-width: 430px) { .brand-sub { display: none; } }
+  /* below a laptop's width: no tagline and less air, so Profile, Admin and light/dark always fit */
+  @media (max-width: 1099px) { .nav-inner { gap: 14px; } .brand-sub { display: none; } }
   .nav-institution { display: none; }
   @media (min-width: 1500px) { .nav-institution { display: block; } }
 
@@ -160,6 +169,7 @@ const isActive = (href: string) => {
   .search-trigger:hover { color: var(--text); border-color: var(--text-3); }
   .search-trigger .keys { display: inline-flex; gap: 3px; }
   @media (max-width: 1100px) { .search-trigger .keys { display: none; } }
+  @media (min-width: 720px) and (max-width: 899px) { .search-trigger { width: 38px; padding: 0; justify-content: center; } .search-trigger span { display: none; } }
   @media (max-width: 719px) { .search-trigger { width: 40px; padding: 0; justify-content: center; border-color: transparent; background: none; } }
 
   .theme-toggle :global(svg) { transition: transform var(--t-slow) var(--ease-out); }
@@ -167,17 +177,18 @@ const isActive = (href: string) => {
 
   /* inside a module: its sections, in the module's colour, on a second row */
   .modbar { border-top: 1px solid var(--line); }
-  .modbar-inner { height: 44px; display: flex; align-items: center; gap: 14px; }
-  .modbar-title { display: inline-flex; align-items: center; gap: 8px; flex: none; max-width: 45%; font-size: 13.5px; font-weight: 650; color: var(--text); }
+  .modbar-inner { position: relative; height: 44px; display: flex; align-items: center; gap: 14px; }
+  /* the module's name looks the same at every width: one line, one size; the sections make room for it */
+  .modbar-title { display: inline-flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; max-width: calc(100% - 118px); font-size: 13.5px; font-weight: 650; color: var(--text); }
   .modbar-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .modbar-title i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--mc); box-shadow: 0 0 10px var(--mc); }
-  .modbar-links { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-  .modbar-links::-webkit-scrollbar { display: none; }
-  .modbar-links a { flex: none; padding: 6px 11px; border-radius: var(--r-full); font-size: 13px; color: var(--text-2); white-space: nowrap; transition: color var(--t-fast), background var(--t-fast); }
-  .modbar-links a:hover { color: var(--text); background: var(--surface-2); }
-  .modbar-links a[aria-current='page'] { color: var(--text); background: color-mix(in oklab, var(--mc) 16%, var(--surface-2)); box-shadow: inset 0 -2px var(--mc); }
-  /* a long module name takes two lines, not "…" */
-  @media (max-width: 719px) { .modbar-title { max-width: 46%; font-size: 13px; line-height: 1.15; } .modbar-title span { white-space: normal; } }
+  .modbar-links { flex: 1 1 0; min-width: 0; }
+  .modbar-links [data-fit-row] { column-gap: 2px; }
+  .modbar-links [data-fit-row] a { display: inline-flex; align-items: center; height: var(--fit-h); padding: 0 11px; border-radius: var(--r-full); font-size: 13px; color: var(--text-2); white-space: nowrap; transition: color var(--t-fast), background var(--t-fast); }
+  .modbar-links [data-fit-row] a:hover { color: var(--text); background: var(--surface-2); }
+  .modbar-links [data-fit-row] a[aria-current='page'], .modbar-links :global(.fit-more[data-here]) { color: var(--text); background: color-mix(in oklab, var(--mc) 16%, var(--surface-2)); box-shadow: inset 0 -2px var(--mc); }
+  .modbar-links :global(.fit-more) { margin-left: 2px; }
+  @media (max-width: 719px) { .modbar-inner { gap: 10px; } .modbar-links [data-fit-row] a { padding: 0 10px; } }
 </style>
 
 <script>
@@ -210,10 +221,6 @@ const isActive = (href: string) => {
   }
   onPageLoad(() => {
     try { sessionStorage.setItem(BACK, location.pathname + location.search + location.hash); } catch { /* storage off: Back goes home */ }
-    // phones: the module's sections scroll sideways, so bring the one we are on into view
-    const links = document.querySelector<HTMLElement>('.modbar-links');
-    const here = links?.querySelector<HTMLElement>('[aria-current]');
-    if (links && here) links.scrollLeft = here.offsetLeft - links.offsetLeft - (links.clientWidth - here.offsetWidth) / 2;
     void account();
   });
 </script>

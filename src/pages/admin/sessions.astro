@@ -199,24 +199,33 @@ import AdminShell from '@/components/admin/AdminShell.astro';
   .att-filter .chip b { font-variant-numeric: tabular-nums; }
   .att-q { flex: 0 1 260px; height: 40px; padding: 0 12px; border-radius: 10px; font-size: 16px; }
   .board-table[data-no-groups] :global(:is(th, td):nth-child(3)) { display: none; }
+  .board-table { container-type: inline-size; }
   .board-table .table { min-width: 0; }
-  /* phones: one short row per student: name, then ID and progress under it, attendance on the right */
-  @media (max-width: 719px) {
-    .att-q { flex: 1 1 100%; }
-    .board-table .table, .board-table :global(tbody) { display: block; }
-    .board-table :global(thead) { display: none; }
-    .board-table :global(tbody tr) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; padding: 11px 14px; border-bottom: 1px solid var(--line); }
-    .board-table :global(tbody tr:last-child) { border-bottom: 0; }
-    .board-table :global(td) { padding: 0; border: 0; font-size: 13px; min-width: 0; }
-    .board-table :global(td:nth-child(1)) { grid-column: 1 / 3; font-size: 15px; overflow-wrap: anywhere; }
-    .board-table :global(td:nth-child(2)) { grid-row: 2; color: var(--text-2); }
-    .board-table :global(td:is(:nth-child(3), :nth-child(4), :nth-child(5))) { display: none; }
-    .board-table :global(td:nth-child(6)) { grid-row: 2; color: var(--text-3); }
-    .board-table :global(td:nth-child(7)) { grid-column: 3; grid-row: 1 / 3; }
-  }
+  @media (max-width: 719px) { .att-q { flex: 1 1 100%; } }
   /* :global — rows added live by the script don't carry this page's scoped attribute */
   .board-table :global(td), .board-table :global(th) { white-space: nowrap; }
   .board-table :global(td:first-child) { white-space: normal; font-weight: 550; }
+  @container (max-width: 1000px) { .board-table :global(:is(td, th)) { padding-inline: 10px; } }
+  /* where the seven columns have no room: one short row per student. The name, everything else under it, attendance on the right */
+  @container (max-width: 860px) {
+    .board-table .table, .board-table :global(tbody) { display: block; }
+    .board-table :global(thead) { display: none; }
+    .board-table :global(tbody tr) { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 14px; min-height: 56px; padding: 10px 148px 10px 14px; border-bottom: 1px solid var(--line); }
+    .board-table :global(tbody tr:last-child) { border-bottom: 0; }
+    .board-table :global(td) { padding: 0; border: 0; font-size: 13px; min-width: 0; }
+    .board-table :global(td:nth-child(1)) { flex: 1 0 100%; font-size: 15px; overflow-wrap: anywhere; }
+    .board-table :global(td:nth-child(2)) { color: var(--text-2); }
+    .board-table :global(td:nth-child(4))::before { content: 'Started '; }
+    .board-table :global(td:nth-child(5))::before { content: 'Seen '; }
+    .board-table :global(td:nth-child(7)) { position: absolute; right: 14px; top: 50%; translate: 0 -50%; }
+  }
+  /* phones: attendance on the name's line, the rest gets the full width under it */
+  @container (max-width: 520px) {
+    .board-table :global(tbody tr) { padding-right: 14px; }
+    .board-table :global(td:nth-child(1)) { flex: 1 1 calc(100% - 140px); }
+    .board-table :global(td:nth-child(7)) { position: static; translate: none; order: 1; margin-left: auto; }
+    .board-table :global(td:is(:nth-child(2), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6))) { order: 2; }
+  }
   .board-table :global(.att-state) { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 650; color: var(--text-3); }
   .board-table :global(.att-state.active) { color: var(--ok); }
   .board-table :global(.att-state.checked) { color: var(--accent-text); }
@@ -295,6 +304,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
 <script>
   import { onPageLoad } from '@/scripts/page-load';
   import { answer, plain, safeFetch } from '@/scripts/net';
+  import { calmly } from '@/scripts/redraw';
   import { renderLabPicker, startModule, wireLabPicker, type LabChoice } from '@/scripts/lab-picker';
   /* Dynamic attendance + progress summary. Detailed controls live at /admin/progress. */
   type Session = { id: string; ta_name: string; time_slot: string; opens_at: string; closes_at: string | null; duration_minutes: number | null; open: boolean; closesAt?: string | null };
@@ -378,7 +388,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
       return;
     }
     if (off) {
-      list.innerHTML = sessions.map((session) => `<article class="session-row ${session.open ? 'live-row' : ''}" data-session-id="${esc(session.id)}">
+      list.innerHTML = sessions.map((session) => `<article class="session-row ${session.open ? 'live-row' : ''}" data-session-id="${esc(session.id)}" data-key="${esc(session.id)}">
       <div class="session-meta mono">
         <span class="session-state ${session.open ? 'live' : ''}">${session.open ? 'Open' : 'Past'}</span>
         <span>${esc(session.time_slot)} · ${esc(session.ta_name)}</span>
@@ -390,7 +400,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
     </article>`).join('');
       return;
     }
-    list.innerHTML = sessions.map((session) => `<article class="session-row ${session.open ? 'live-row' : ''}" data-session-id="${esc(session.id)}">
+    list.innerHTML = sessions.map((session) => `<article class="session-row ${session.open ? 'live-row' : ''}" data-session-id="${esc(session.id)}" data-key="${esc(session.id)}">
       <div class="session-meta mono">
         <span class="session-state ${session.open ? 'live' : ''}">${session.open ? 'Live' : 'Inactive'}</span>
         <span>Started ${clock(session.opens_at)}</span>
@@ -453,7 +463,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
     insights.href = `/admin/progress?lab=${encodeURIComponent(s.structure.lab)}${'id' in s.session ? `&session=${encodeURIComponent(s.session.id)}` : ''}`;
     board.querySelector<HTMLTableSectionElement>('[data-att-rows]')!.innerHTML = shown
       .sort((a, b) => Date.parse(b.lastSeen) - Date.parse(a.lastSeen))
-      .map((student) => `<tr>
+      .map((student) => `<tr data-key="${esc(student.key)}">
         <td>${esc(student.name)}</td>
         <td class="mono">${esc(student.id)}</td>
         <td class="mono faint">${esc(student.group)}</td>
@@ -557,26 +567,28 @@ import AdminShell from '@/components/admin/AdminShell.astro';
       const res = await safeFetch(`/api/admin/progress?lab=${encodeURIComponent(root.dataset.lab ?? '')}${module ? `&module=${encodeURIComponent(module)}` : ''}${selectedSession ? `&session=${encodeURIComponent(selectedSession)}` : ''}`, { cache: 'no-store' });
       if (res.status === 401) return location.reload();
       const stats = await answer<LabStats>(res, 'Could not load the lab.');
-      const labSelect = document.querySelector<HTMLSelectElement>('[data-admin-lab]');
-      const sessionSelect = document.querySelector<HTMLSelectElement>('[data-admin-session]');
-      if (labSelect) {
-        labChoices = stats.labs;
-        renderLabPicker(picker(), labChoices, stats.structure.lab);
-        const mod = labChoices.find((l) => l.id === stats.structure.lab)?.module;
-        document.querySelectorAll<HTMLAnchorElement>('[data-assessment-link]').forEach((a) => mod && (a.href = `/admin/assessment/${encodeURIComponent(mod)}`));
-      }
-      if (sessionSelect) {
-        sessionSelect.replaceChildren(...(stats.sessions.length
-          ? stats.sessions.map((session) => new Option(`${session.time_slot} · ${session.ta_name}${session.open ? ' · LIVE' : ''}`, session.id, false, 'id' in stats.session && session.id === stats.session.id))
-          : [new Option('No sessions yet', '')]));
-        if ('id' in stats.session) sessionSelect.value = stats.session.id;
-      }
-      renderSessionManager(stats);
-      render(root, stats);
-      live.classList.add('on');
-      live.textContent = `Updated ${new Date().toLocaleTimeString('en-GB')}`;
-      attendanceLive?.classList.add('on');
-      if (attendanceLive) attendanceLive.textContent = live.textContent;
+      calmly(document.querySelector('main')!, () => {
+        const labSelect = document.querySelector<HTMLSelectElement>('[data-admin-lab]');
+        const sessionSelect = document.querySelector<HTMLSelectElement>('[data-admin-session]');
+        if (labSelect) {
+          labChoices = stats.labs;
+          renderLabPicker(picker(), labChoices, stats.structure.lab);
+          const mod = labChoices.find((l) => l.id === stats.structure.lab)?.module;
+          document.querySelectorAll<HTMLAnchorElement>('[data-assessment-link]').forEach((a) => mod && (a.href = `/admin/assessment/${encodeURIComponent(mod)}`));
+        }
+        if (sessionSelect) {
+          sessionSelect.replaceChildren(...(stats.sessions.length
+            ? stats.sessions.map((session) => new Option(`${session.time_slot} · ${session.ta_name}${session.open ? ' · LIVE' : ''}`, session.id, false, 'id' in stats.session && session.id === stats.session.id))
+            : [new Option('No sessions yet', '')]));
+          if ('id' in stats.session) sessionSelect.value = stats.session.id;
+        }
+        renderSessionManager(stats);
+        render(root, stats);
+        live.classList.add('on');
+        live.textContent = `Updated ${new Date().toLocaleTimeString('en-GB')}`;
+        attendanceLive?.classList.add('on');
+        if (attendanceLive) attendanceLive.textContent = live.textContent;
+      });
     } catch (error) {
       live.classList.remove('on');
       const message = plain(error, 'Could not load the lab.');

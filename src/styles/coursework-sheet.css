@@ -2,7 +2,8 @@
 .cs {
   --cs-bg: #0b0d12; --cs-panel: #11141b; --cs-line: rgba(255, 255, 255, .08); --cs-text: #e9edf3; --cs-dim: #9aa4b5;
   --cs-acc: #c8ff4d; --cs-info: #7c9cff; --cs-ok: #34d399; --cs-warn: #ffb547; --cs-bad: #ff6b78;
-  position: fixed; inset: 0; z-index: 1000; overflow: auto; padding: clamp(16px, 3vw, 40px);
+  --cs-pad: clamp(16px, 3vw, 40px);
+  position: fixed; inset: 0; z-index: 1000; overflow: auto; padding: var(--cs-pad);
   background: radial-gradient(900px 500px at 0 -10%, rgba(124, 156, 255, .12), transparent 60%), var(--cs-bg);
   color: var(--cs-text); font-family: var(--font-body); font-size: 14px;
 }
@@ -34,33 +35,31 @@
 .cs-stats span { color: var(--cs-dim); font-size: 12.5px; }
 .cs-stats strong { font-size: 16px; }
 
-.cs-bar { position: sticky; top: calc(-1 * clamp(16px, 3vw, 40px)); z-index: 3; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 calc(-1 * clamp(16px, 3vw, 40px)) 0; padding: 12px clamp(16px, 3vw, 40px); background: rgba(11, 13, 18, .88); backdrop-filter: blur(10px); }
+.cs-bar { position: sticky; top: calc(-1 * var(--cs-pad)); z-index: 3; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 calc(-1 * var(--cs-pad)) 0; padding: 12px var(--cs-pad); background: rgba(11, 13, 18, .88); backdrop-filter: blur(10px); }
 .cs-search { flex: 1 1 220px; min-width: 0; max-width: 460px; height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--cs-line); background: var(--cs-panel); color: var(--cs-text); font-size: 14px; }
 .cs-seg { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--cs-panel); border: 1px solid var(--cs-line); }
 .cs-seg button { height: 32px; padding: 0 14px; border: 0; border-radius: 8px; background: none; color: var(--cs-dim); font-weight: 600; cursor: pointer; }
 .cs-seg button[aria-selected='true'] { background: #fff; color: #0b0d12; }
 .cs-error { padding: 12px 16px; border-radius: 12px; background: rgba(255, 107, 120, .1); color: var(--cs-bad); font-weight: 600; }
 
-.cs-table-wrap { overflow: auto; border-radius: 14px; border: 1px solid var(--cs-line); background: var(--cs-panel); }
+/* The list is never wider than the window: it changes its shape instead (see "three shapes" below). So nothing scrolls sideways
+   and the column names stay under the toolbar. */
+.cs-list { container: cs-list / inline-size; }
+.cs-table-wrap { overflow: clip; border-radius: 14px; border: 1px solid var(--cs-line); background: var(--cs-panel); }
 .cs-table { width: 100%; border-collapse: separate; border-spacing: 0; white-space: nowrap; }
-.cs-table th { position: sticky; top: 0; z-index: 1; padding: 11px 10px; background: #161a23; color: var(--cs-dim); font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; text-align: left; border-bottom: 1px solid var(--cs-line); }
+.cs-table th { position: sticky; top: calc(var(--cs-bar-h, 64px) - var(--cs-pad)); z-index: 1; padding: 11px 10px; background: #161a23; color: var(--cs-dim); font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; text-align: left; border-bottom: 1px solid var(--cs-line); }
 .cs-table td { padding: 8px 10px; border-bottom: 1px solid rgba(255, 255, 255, .045); }
 .cs-table td.num, .cs-table th.num { text-align: right; }
 .cs-table th.num { font-family: inherit; }
 .cs-table .cs-name, .cs-table .cs-ta { white-space: normal; min-width: 116px; }
+.cs-table[data-view='students'] .cs-name { min-width: 210px; }
 .cs-when small { display: block; color: var(--cs-dim); font-size: 12px; }
 .cs-table tbody tr:hover td { background: rgba(124, 156, 255, .06); }
 .cs-table tr.cs-first td { border-top: 1px solid rgba(255, 255, 255, .1); }
 .cs-table tr.cs-live-row td { background: rgba(255, 181, 71, .06); }
-/* the name stays in sight while the wide table scrolls sideways */
-.cs-table tbody tr:hover { --cs-row: rgba(124, 156, 255, .06); }
-.cs-table tbody tr.cs-live-row { --cs-row: rgba(255, 181, 71, .06); }
-.cs-table tbody tr td.cs-name, .cs-table thead tr th.cs-name { position: sticky; left: 0; z-index: 1; box-shadow: 10px 0 8px -8px rgba(0, 0, 0, .55); }
-.cs-table tbody tr td.cs-name { background: linear-gradient(var(--cs-row, transparent) 0 0), var(--cs-panel); }
-.cs-table thead tr th.cs-name { z-index: 2; }
 .cs-strong { font-weight: 700; color: #fff; }
 .cs-muted { color: var(--cs-dim); }
-.cs-notes { color: var(--cs-dim); font-size: 12.5px; white-space: normal; min-width: 300px; }
+.cs-notes { color: var(--cs-dim); font-size: 12.5px; white-space: normal; min-width: 240px; }
 .cs-grade { font-weight: 800; text-align: center; }
 .cs-g-A { color: var(--cs-ok); } .cs-g-B { color: #9be15d; } .cs-g-C { color: var(--cs-warn); } .cs-g-D { color: #ff9a62; } .cs-g-F { color: var(--cs-bad); } .cs-g-none { color: var(--cs-dim); } .cs-g-open { color: var(--cs-warn); font-weight: 600; font-size: 13px; line-height: 1.25; white-space: normal; }
 .cs-more { margin-left: 8px; color: var(--cs-warn); font-size: 12px; white-space: nowrap; }
@@ -76,12 +75,66 @@
 @keyframes cs-flash { 0% { background: rgba(200, 255, 77, .35); } 100% { background: transparent; } }
 .cs-foot { margin: 12px 2px 0; color: var(--cs-dim); font-size: 12.5px; }
 @media (max-width: 640px) { .cs-dist { grid-template-columns: 1fr 1fr; } }
+
+/* Three shapes, by the room the list really has.
+   1. from 1600px: a plain table with every column.
+   2. 1150 to 1599px: the same table, with the ID under the name, the TA under the group and the notes on their own line. */
+@container cs-list (min-width: 1150px) and (max-width: 1599px) {
+  .cs-table[data-view='students'] :is(&, thead, tbody) { display: block; }
+  .cs-table[data-view='students'] thead { position: sticky; top: calc(var(--cs-bar-h, 64px) - var(--cs-pad)); z-index: 1; background: #161a23; }
+  .cs-table[data-view='students'] tr:not(.cs-detail) { display: grid; grid-template-columns: 30px minmax(150px, 1fr) 122px 150px 74px 74px 66px 100px 76px 74px 104px; column-gap: 10px; align-items: center; padding: 9px 12px; border-bottom: 1px solid rgba(255, 255, 255, .06); }
+  .cs-table[data-view='students'] thead tr:not(.cs-detail) { align-items: end; }
+  .cs-table[data-view='students'] tr:not(.cs-detail) > :is(th, td) { position: static; min-width: 0; padding: 0; border: 0; background: none; white-space: normal; grid-row: 1 / 3; }
+  .cs-table[data-view='students'] tr > :nth-child(1) { grid-column: 1; }
+  .cs-table[data-view='students'] tr > :is(:nth-child(2), :nth-child(3)) { grid-column: 2; }
+  .cs-table[data-view='students'] tr > :is(:nth-child(4), :nth-child(5)) { grid-column: 3; text-align: left; }
+  .cs-table[data-view='students'] tr:not(.cs-detail) > :is(:nth-child(3), :nth-child(4)) { grid-row: 1; align-self: end; }
+  .cs-table[data-view='students'] tr:not(.cs-detail) > :is(:nth-child(2), :nth-child(5)) { grid-row: 2; align-self: start; }
+  .cs-table[data-view='students'] tr:not(.cs-detail) > .cs-notes { grid-column: 2 / -1; grid-row: 3; margin-top: 4px; }
+  .cs-table[data-view='students'] :is(thead tr > :nth-child(14), .cs-notes:empty) { display: none; }
+  .cs-table[data-view='students'] td:nth-child(4)::before { content: 'Group '; font-family: var(--font-body); }
+  .cs-table[data-view='students'] td:is(:nth-child(2), :nth-child(5)) { color: var(--cs-dim); font-size: 12.5px; }
+}
+/* 3. below that: one block per student or group: the name, who and when under it, then every mark under its own name. */
+@container cs-list (max-width: 1149px) {
+  .cs-table :is(&, tbody) { display: block; }
+  .cs-table thead { display: none; }
+  .cs-table tbody tr:not(.cs-detail) { position: relative; display: flex; flex-wrap: wrap; align-items: end; padding: 13px 14px 14px; border-bottom: 1px solid rgba(255, 255, 255, .08); white-space: normal; line-height: 1.5; }
+  .cs-table tbody tr:not(.cs-detail) > td { order: 1; min-width: 0; padding: 0; border: 0; background: none; text-align: left; }
+  .cs-table tbody tr:not(.cs-detail) > .cs-name { order: 0; flex: 1 0 100%; min-height: 27px; padding-right: 48px; font: 650 15px/1.35 var(--font-body); color: var(--cs-text); }
+  .cs-table tbody tr:not(.cs-detail) > .cs-tcell { position: absolute; right: 12px; top: 8px; width: auto; }
+  .cs-table .cs-toggle { width: 36px; height: 32px; }
+  .cs-table tbody tr:not(.cs-detail) > td:is(.mono, .cs-ta, .cs-when), .cs-table[data-view='students'] tbody tr:not(.cs-detail) > td:nth-child(4), .cs-table[data-view='groups'] tbody tr:not(.cs-detail) > td:nth-child(3) { margin-right: 14px; color: var(--cs-dim); font: 13px/1.5 var(--font-body); }
+  .cs-table[data-view='students'] td:nth-child(4)::before, .cs-table[data-view='groups'] td.cs-name::before { content: 'Group '; }
+  .cs-table[data-view='groups'] td:nth-child(3)::after { content: ' members'; }
+  .cs-table .cs-when small { display: inline; font-size: inherit; }
+  .cs-table .cs-when small::before { content: ' · '; }
+  .cs-table tbody tr:not(.cs-detail)::after { content: ''; order: 2; flex: 1 0 100%; height: 0; }
+  /* the marks: all beside each other, four on a phone; the numbers stand on one line even where a name takes two */
+  .cs-table[data-view='students'] tbody tr:not(.cs-detail) > td:nth-child(n + 7):not(.cs-notes), .cs-table[data-view='groups'] tbody tr:not(.cs-detail) > td:nth-child(n + 5) { order: 3; flex: 0 0 var(--cs-w, calc(100% / 7)); margin-top: 10px; padding-right: 8px; font-size: 15px; }
+  .cs-table[data-view='groups'] { --cs-w: 20%; }
+  .cs-table[data-view='students'] td:nth-child(n + 7):not(.cs-notes)::before, .cs-table[data-view='groups'] td:nth-child(n + 5)::before { content: attr(data-label); display: block; font: 12px/1.3 var(--font-body); color: var(--cs-dim); }
+  .cs-table tbody tr:not(.cs-detail) > .cs-notes { order: 4; flex: 1 0 100%; margin-top: 8px; }
+  .cs-table .cs-notes:empty { display: none; }
+  .cs-table .cs-more { display: block; margin: 4px 0 0; }
+}
+@container cs-list (max-width: 660px) {
+  .cs-table[data-view='students'] { --cs-w: 25%; }
+  .cs-table[data-view='groups'] { --cs-w: calc(100% / 3); }
+}
+@container cs-list (max-width: 1599px) {
+  .cs-table[data-view='students'] :is(tr.cs-detail, tr.cs-detail > td) { display: block; }
+  .cs-table[data-view='students'] tbody tr:not(.cs-detail):hover { background: rgba(124, 156, 255, .06); }
+  .cs-table[data-view='students'] tbody tr.cs-live-row:not(.cs-detail) { background: rgba(255, 181, 71, .06); }
+}
+
 @media print {
-  .cs { position: static; background: #fff; color: #000; padding: 0; }
+  .cs { --cs-text: #000; --cs-dim: #444; --cs-line: #ccc; --cs-panel: #fff; --cs-ok: #14632f; --cs-warn: #7a4b00; --cs-bad: #a11226; position: static; background: #fff; color: #000; padding: 0; }
   .cs-actions, .cs-bar, .cs-live { display: none !important; }
   .cs-table-wrap, .cs-dist li { border-color: #ccc; background: #fff; }
-  .cs-table th { background: #eee; color: #000; }
-  .cs-table tbody tr td.cs-name { position: static; background: none; box-shadow: none; }
+  .cs-table th { position: static; background: #eee; color: #000; }
+  .cs-strong { color: #000; }
+  .cs-table tr { break-inside: avoid; }
 }
 .cs-od { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; padding: 6px 12px 6px 10px; border-radius: 999px; background: rgba(0, 120, 212, .14); border: 1px solid rgba(40, 168, 234, .4); color: #9fd2ff; font-size: 13px; font-weight: 600; text-decoration: none; }
 .cs-od[href]:hover { background: rgba(0, 120, 212, .24); }
@@ -133,12 +186,21 @@
 .cs-h-top { display: flex; align-items: center; gap: 8px; }
 .cs-h-top time { margin-left: auto; color: var(--cs-dim); font-size: 12px; }
 @media print { .cs-toggle, .cs-editbar, .cs-toast { display: none !important; } }
-/* the expanded components stay in view while the wide table scrolls sideways */
-.cs-detail-in { position: sticky; left: 0; box-sizing: border-box; width: min(1400px, calc(100vw - 2 * clamp(16px, 3vw, 40px) - 6px)); }
 .cs-toast { z-index: 1010; }
+@media (max-width: 719px) {
+  /* a phone's number fields are bigger (16px, so it does not zoom in): "4.75" must fit; the Group/Individual tag goes under its label */
+  .cs-in { width: 78px; }
+  .cs-item { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; }
+  .cs-item .cs-tag { grid-row: 2; justify-self: start; }
+  .cs-item .cs-iv { grid-row: 1 / 3; grid-column: 2; }
+}
+@media (max-width: 359px) { .cs-g-open { font-size: 12px; } }
 @media (max-width: 640px) {
   .cs-detail-in { padding-left: 12px; padding-right: 12px; }
-  /* on a phone the toolbar is four rows high: it would cover half of the list */
+}
+/* on a phone the toolbar is four rows high, and on a low window two are too many: it would cover half of the list */
+@media (max-width: 640px), (max-height: 480px) {
+  .cs { --cs-bar-h: 0px !important; }
   .cs-bar { position: static; }
 }
 /* the sheet is a full-screen page: the site's top bar (above main's view-transition layer) would cover its sticky toolbar */

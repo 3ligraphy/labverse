@@ -174,6 +174,9 @@ export type CompactResult = { config: Config; moves: { group: number; from: stri
 export function compactDay(config: Config, day: string, states: RunStates, opts: CompactOptions = {}, now = Date.now()): CompactResult {
   const daySlots = config.slots.filter((s) => cairoDay(s.start) === day);
   if (!daySlots.length) return fail('That day has no slots.', 404);
+  const dayEnd = (list: Slot[]) => Math.max(0, ...list.filter((s) => cairoDay(s.start) === day && (s.group || !isBreak(s))).map(endOf));
+  // nobody booked yet: there is no group to pull earlier, and every open time would be deleted
+  if (!daySlots.some((s) => s.group)) return { config, moves: [], removed: 0, endBefore: dayEnd(daySlots), endAfter: dayEnd(daySlots) };
   const gap = Number.isInteger(opts.gap) && opts.gap! >= 0 && opts.gap! <= 120 ? opts.gap! : usualGap(daySlots);
   const frozenUntil = now + Math.max(0, opts.lead ?? 30) * MIN;
   const breaks = daySlots.filter(isBreak).map((b) => [Date.parse(b.start), endOf(b)] as const);
@@ -219,7 +222,6 @@ export function compactDay(config: Config, day: string, states: RunStates, opts:
     }
   }
   const slots = sorted(config.slots.filter((s) => !removed.has(s.id)).map((s) => changed.get(s.id) ?? s));
-  const dayEnd = (list: Slot[]) => Math.max(0, ...list.filter((s) => cairoDay(s.start) === day && (s.group || !isBreak(s))).map(endOf));
   return {
     config: changed.size || removed.size ? { ...config, revision: config.revision + 1, slots } : config,
     moves, removed: removed.size, endBefore: dayEnd(config.slots), endAfter: dayEnd(slots),

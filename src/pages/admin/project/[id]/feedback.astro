@@ -155,8 +155,8 @@ if (!file) return Astro.redirect('/admin/project', 303);
   .fb-opt:hover { border-color: var(--text-3); }
   .fb-opt.on { border-color: var(--accent-text); background: var(--accent-soft); }
   .fb-opt.spin { border-color: var(--accent-text); background: color-mix(in oklab, var(--accent) 22%, transparent); }
-  .fb-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0; background: none; color: var(--text); font: 600 13.5px/1.35 var(--font-body); text-align: left; cursor: pointer; }
-  .fb-pick span { min-width: 0; overflow-wrap: anywhere; }
+  .fb-pick { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border: 0; background: none; color: var(--text); font: 600 13.5px/1.35 var(--font-body); text-align: left; cursor: pointer; }
+  .fb-pick span:not(.fb-radio) { flex: 1 1 100px; min-width: 0; overflow-wrap: anywhere; }
   .fb-pick em { margin-left: auto; padding: 2px 7px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font: 700 9.5px/1.5 var(--font-mono); font-style: normal; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
   .fb-radio { flex: none; width: 16px; height: 16px; border: 1.5px solid var(--text-3); border-radius: 50%; display: grid; place-items: center; }
   .fb-opt.on .fb-radio { border-color: var(--accent-text); }
@@ -322,13 +322,13 @@ if (!file) return Astro.redirect('/admin/project', 303);
         return `<p class="fb-label">Idea</p><div class="fb-idea none">No ideas were found in this group's files. <a href="${groupsLink}">Add one on the Groups page</a></div>`;
       }
       return `<div class="fb-ideas-head"><p class="fb-label">Idea · ${list.length} proposed</p><span class="fb-mode ${choice?.idea ? 'on' : ''}" data-mode>${mode}</span></div>
-        <ul class="fb-options" role="radiogroup" aria-label="Approved idea">${list.map((name, i) => {
+        <div class="fb-options" role="radiogroup" aria-label="Approved idea">${list.map((name, i) => {
           const on = name === choice?.idea;
-          return `<li class="fb-opt ${on ? 'on' : ''}" data-opt="${i}">
+          return `<div class="fb-opt ${on ? 'on' : ''}" data-opt="${i}">
             <button type="button" class="fb-pick" role="radio" aria-checked="${on}" data-pick="${i}"><i class="fb-radio" aria-hidden="true"></i><span>${esc(name)}</span>${on ? '<em>Approved</em>' : ''}</button>
             <button type="button" class="fb-info" data-info="${i}" aria-label="Details about ${esc(name)}">Details</button>
-          </li>`;
-        }).join('')}</ul>
+          </div>`;
+        }).join('')}</div>
         <div class="fb-idea-tools">
           <button type="button" class="btn btn-ghost btn-sm" data-draw ${list.length < 2 ? 'disabled title="Only one idea to choose from"' : ''}>${DICE}<span>Draw at random</span></button>
           ${choice?.idea ? '<button type="button" class="fb-clear" data-clear>Clear choice</button>' : ''}

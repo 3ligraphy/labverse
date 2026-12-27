@@ -61,7 +61,7 @@
 .bk-alert[data-tone='ok'] { border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: var(--ok-soft); }
 .bk-alert[data-tone='ok']::before { content: '✓'; background: var(--ok); color: var(--bg); }
 .bk-alert[data-tone='error'] { border-color: color-mix(in srgb, var(--danger) 45%, transparent); background: var(--danger-soft); }
-.bk-alert[data-tone='error']::before { content: '!'; background: var(--danger); color: #fff; }
+.bk-alert[data-tone='error']::before { content: '!'; background: var(--danger); color: var(--bg); }
 
 /* Skeleton */
 .bk-skeleton { display: grid; gap: 12px; }
@@ -140,12 +140,10 @@
 .bk-picker-head h2 { font-size: 20px; }
 .bk-note { font-size: 14px; padding: 10px 14px; border-radius: var(--r-md); background: var(--warn-soft); color: var(--warn); }
 
-.bk-days {
-  display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity; padding: 2px 2px 8px; margin: 0 -2px;
-  scrollbar-width: thin;
-}
+/* every open day is on the screen, on as many lines as that takes */
+.bk-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; }
 .bk-day {
-  flex: none; scroll-snap-align: start; width: 84px; min-height: 96px; padding: 10px 6px; border-radius: var(--r-lg);
+  max-width: 110px; width: 100%; min-height: 96px; padding: 10px 6px; border-radius: var(--r-lg);
   display: grid; justify-items: center; align-content: center; gap: 2px; cursor: pointer;
   background: var(--bg-2); border: 1px solid var(--line); color: var(--text);
   font: inherit; transition: border-color var(--t-fast), background var(--t-fast), transform var(--t-fast);
@@ -192,7 +190,7 @@
   box-shadow: var(--shadow-lg); backdrop-filter: blur(16px) saturate(1.4);
 }
 .bk-bar-text { display: grid; gap: 1px; min-width: 0; font-weight: 600; font-size: 15px; }
-.bk-bar-text span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bk-bar-text span:last-child { overflow-wrap: anywhere; } /* the whole time, also on two lines */
 .bk-bar-kicker { font: 500 11px/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-3); }
 .bk-bar .btn { flex: none; }
 @media (max-width: 520px) {
@@ -211,7 +209,7 @@
 .bk-dialog h2 { font-size: 20px; }
 .bk-dialog p { color: var(--text-2); line-height: 1.5; }
 .bk-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 8px; }
-.bk-btn-danger { background: var(--danger); color: #fff; }
+.bk-btn-danger { background: var(--danger); color: var(--bg); }
 .bk-btn-danger:hover { filter: brightness(1.08); }
 
 @keyframes bk-rise { from { opacity: 0; transform: translateY(8px); } }

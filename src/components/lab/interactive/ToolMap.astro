@@ -61,7 +61,7 @@ const STEPS = [
   .tm-flow { display: grid; gap: 12px; }
   @media (min-width: 900px) { .tm-flow { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px; } }
   .tm-stage { position: relative; display: grid; gap: 10px; align-content: start; padding: 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg-2); transition: opacity 0.35s var(--ease-out), border-color 0.35s var(--ease-out), box-shadow 0.35s var(--ease-out); }
-  .tm-stage[data-now='dim'] { opacity: 0.38; }
+  .tm-stage[data-now='dim'] { opacity: 0.65; }
   .tm-stage[data-now='on'] { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent); }
   .tm-head { display: flex; align-items: center; gap: 8px; }
   .tm-num { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 800; }

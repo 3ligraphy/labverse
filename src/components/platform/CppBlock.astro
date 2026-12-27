@@ -55,7 +55,7 @@ const gate = b.kind === 'cppvisual' || (b.kind === 'flowchart' && !graded) ? { '
       <pre class="cx-static mono"><code>{lines.map((l, i) => <span class="cx-sl" data-n={String(i + 1)} set:html={l || ' '} />)}</code></pre>
     )}
     {b.kind === 'cpppredict' && <ol class="cx-fallback">{b.options.map((o) => <li>{o.text}</li>)}</ol>}
-    {b.kind === 'flowchart' && <div class="fc-stage" set:html={flowSvg} />}
+    {b.kind === 'flowchart' && <div class="fc-stage" data-wide set:html={flowSvg} />}
     <p class="cx-loading mono">{b.kind === 'cppvisual' ? 'Loading the animation…' : b.kind === 'flowchart' ? 'Loading the flowchart tools…' : 'Loading the C++ machine…'}</p>
   </div>
   {b.kind === 'cppvisual' && b.html && <div class="cx-caption" set:html={b.html} />}

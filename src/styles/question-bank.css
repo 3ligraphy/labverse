@@ -59,7 +59,7 @@
 .qb-import summary { cursor: pointer; font-weight: 600; }
 .qb-import .input { margin-top: 8px; }
 @media print {
-  .qb-top .qb-actions, .qb-bar, .qb-index, .qb-import, .ash-side, .ash-top { display: none !important; }
+  .qb-top .qb-actions, .qb-bar, .qb-index, .qb-import, .ash-side, .ash-phonebar, .ash-top { display: none !important; }
   .qb-card { break-inside: auto; page-break-before: always; border: 0; padding: 0; }
   .qb-q { break-inside: avoid; }
 }

@@ -1,4 +1,5 @@
 import { discussionRequest } from './discussion-booking';
+import { calmly } from './redraw';
 import { speechInput, type SpeechInput } from './voice-chain';
 import { clipMeta, sampleVoice } from './voiceprint';
 
@@ -145,7 +146,7 @@ export function initStage() {
       localStorage.setItem(ID_KEY, id);
       error.hidden = true;
       show('app');
-      render();
+      calmly(root, render);
     } catch (e) {
       if (first || !state) {
         show('enter');
@@ -324,6 +325,7 @@ export function initStage() {
     list.replaceChildren(...s.members.map((m) => {
       const li = document.createElement('li');
       li.className = 'st-card';
+      li.dataset.key = m.id;
       if (m.joined) li.dataset.joined = 'true';
       if (m.absent) li.dataset.absent = 'true';
       if (asked(m)) li.dataset.asked = s.stage?.scope === 'group' ? 'group' : 'true';

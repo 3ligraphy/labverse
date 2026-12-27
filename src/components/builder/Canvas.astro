@@ -1,7 +1,7 @@
 ---
 /**
  * The node-builder workspace (toolbar · palette · canvas · inspector). Behaviour: src/scripts/builder/canvas.ts
- * Phones (≤ 760px) get an app layout instead: app bar, a Steps list (or the canvas), a bottom tab bar, and the
+ * Phones and small tablets (≤ 900px) get an app layout instead: app bar, a Steps list (or the canvas), a bottom tab bar, and the
  * palette, inspector and tools as bottom sheets. Same DOM, switched by CSS and `data-mode` / `data-sheet`.
  */
 import { KITS, kitOf, nodeDefs, type Kit } from '@/lib/platform/core';
@@ -173,7 +173,7 @@ const json = JSON.stringify(config).replace(/</g, '\\u003c');
   .cv-node:hover { border-color: color-mix(in oklab, var(--nc) 60%, var(--line-2)); }
   .cv-node.is-selected { border-color: var(--nc); box-shadow: 0 0 0 4px color-mix(in oklab, var(--nc) 25%, transparent), 0 14px 30px -14px rgb(0 0 0 / .55); }
   .cv-node.is-target { border-color: var(--accent-text); box-shadow: 0 0 0 4px var(--accent-soft); }
-  .cv-node.is-draft { opacity: .62; border-style: dashed; }
+  .cv-node.is-draft { border-style: dashed; background: var(--bg); box-shadow: none; }
   .cv-node.is-root { width: 220px; }
   .cv-node-head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 4px; }
   .cv-type { font: 600 12px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
@@ -187,7 +187,7 @@ const json = JSON.stringify(config).replace(/</g, '\\u003c');
   .cv-port.out:hover { background: var(--nc); transform: scale(1.25); }
   .cv-warn { position: absolute; left: 14px; bottom: 40px; max-width: 420px; padding: 10px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line-2); font-size: 12.5px; color: var(--warn); display: grid; gap: 4px; }
   .cv-warn .mono { color: var(--text-3); font-size: 12px; }
-  .cv-hint { position: absolute; left: 14px; bottom: 12px; font-size: 12px; color: var(--text-3); pointer-events: none; }
+  .cv-hint { position: absolute; left: 14px; bottom: 12px; z-index: 3; max-width: calc(100% - 28px); padding: 5px 10px; border-radius: 14px; border: 1px solid var(--line); background: color-mix(in oklab, var(--surface) 88%, transparent); font-size: 12px; color: var(--text-2); pointer-events: none; }
 
   .cv-inspector h2 { font-size: 18px; letter-spacing: -.02em; overflow-wrap: anywhere; }
   .cv-form { display: grid; gap: 12px; margin-top: 6px; }
@@ -218,7 +218,7 @@ const json = JSON.stringify(config).replace(/</g, '\\u003c');
   .cv-outline, .cv-tabbar, .cv-scrim, .cv-sheet-head, .cv-more, .cv-phone, .cv-back-arrow { display: none; }
 
   /* ---------------------------------------------------------------- phones: an app layout */
-  @media (max-width: 760px) {
+  @media (max-width: 900px) { /* three panes side by side leave no room for the canvas; the same number as in canvas.ts */
     .cv { inset: 0; z-index: 70; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); }
     body:has(.cv) .nav { display: none; } /* the builder is a full-screen app on a phone; its own bar has the way back */
     .cv-desk, .cv-back-label, .cv-tools > :not([data-cv-publish]) { display: none !important; }

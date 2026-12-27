@@ -13,7 +13,7 @@ const md = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;
 ---
 <figure class="cmp" data-cmp data-reveal data-free>
   <figcaption class="cmp-title">{title}</figcaption>
-  <div class="cmp-scroll">
+  <div class="cmp-scroll" data-wide>
     <table class="cmp-table">
       <thead>
         <tr><th scope="col"><span class="sr-only">What</span></th><th scope="col"><b>{a.name}</b>{a.tag && <span class="cmp-tag">{a.tag}</span>}</th><th scope="col"><b>{b.name}</b>{b.tag && <span class="cmp-tag">{b.tag}</span>}</th></tr>
@@ -86,7 +86,6 @@ const md = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;
 <style>
   .cmp { margin: 22px 0 30px; display: grid; gap: 14px; padding: clamp(14px, 2.4vw, 22px); border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--surface); }
   .cmp-title { font-size: 1.05rem; font-weight: 650; color: var(--text); }
-  .cmp-scroll { overflow-x: auto; }
   .cmp-table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 520px; }
   .cmp-table th, .cmp-table td { padding: 9px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; color: var(--text); }
   .cmp-table thead th { font-size: 14px; border-bottom: 1px solid var(--line-2); }

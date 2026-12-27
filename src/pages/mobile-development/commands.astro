@@ -98,9 +98,8 @@ const groups = [...groupBy(commands, (c) => c.data.category)];
   .ch-search { display: grid; gap: 16px; max-width: 760px; }
   .ch-input { height: 56px; font-size: 16px; border-radius: var(--r-lg); padding-right: 48px; }
   .ch-kbd { position: absolute; right: 16px; top: 50%; translate: 0 -50%; }
-  .ch-cats { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px; margin-inline: calc(var(--gutter) * -1); padding-inline: var(--gutter); }
+  .ch-cats { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 4px; }
   .ch-cats .chip { flex: none; }
-  @media (min-width: 720px) { .ch-cats { flex-wrap: wrap; overflow: visible; margin-inline: 0; padding-inline: 0; } }
 
   .ch-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 48px; padding-block: 48px var(--section-y); }
   @media (min-width: 1024px) { .ch-layout { grid-template-columns: 220px minmax(0, 1fr); gap: 64px; } }

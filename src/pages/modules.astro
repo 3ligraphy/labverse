@@ -92,8 +92,8 @@ const json = JSON.stringify({ years: settings.years, modules: modules.map(({ fac
   .md-resume:has([hidden]) { display: none; }
   .md-bar { margin-top: 26px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
   .md-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
-  .md-tabs a { display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--hero-line); color: var(--hero-lead); font-weight: 600; background: color-mix(in oklab, var(--hero-bg) 55%, transparent); backdrop-filter: blur(10px); }
-  .md-tabs a small { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: color-mix(in oklab, var(--hero-text) 10%, transparent); }
+  .md-tabs a { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; max-width: 100%; padding: 6px 18px; border-radius: 24px; line-height: 1.25; border: 1px solid var(--hero-line); color: var(--hero-lead); font-weight: 600; background: color-mix(in oklab, var(--hero-bg) 55%, transparent); backdrop-filter: blur(10px); }
+  .md-tabs a small { flex: none; font-size: 12px; padding: 2px 8px; border-radius: 99px; background: color-mix(in oklab, var(--hero-text) 10%, transparent); }
   .md-tabs a[aria-current='page'] { color: var(--hero-text); border-color: var(--hero-accent); background: color-mix(in oklab, var(--hero-accent) 14%, transparent); }
   .md-years { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 4px; }
   .md-years[hidden], .md-years a[hidden] { display: none; }
@@ -118,7 +118,7 @@ const json = JSON.stringify({ years: settings.years, modules: modules.map(({ fac
   .md .mcard-top { display: flex; justify-content: space-between; gap: 8px; font: 500 12px var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--hero-dim); }
   .md .mcard-tag { padding: 3px 9px; border-radius: 999px; border: 1px solid color-mix(in oklab, var(--c) 50%, transparent); color: var(--hero-text); }
   .md .mcard h2 { font-size: 1.7rem; letter-spacing: -.04em; line-height: 1; }
-  .md .mcard p { color: var(--hero-lead); font-size: 14.5px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .md .mcard p { color: var(--hero-lead); font-size: 14.5px; } /* whole: this page is where people read what a module is about */
   .md .mcard-foot { margin-top: auto; display: flex; justify-content: space-between; align-items: center; font: 500 12px var(--font-mono); color: var(--hero-dim); }
   .md .mcard-go { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--c); color: #0b0d10; color: oklch(from var(--c) clamp(0, (.6 - l) * 1000, 1) 0 0); }
 </style>

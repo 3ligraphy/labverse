@@ -46,13 +46,13 @@
     <button type="button" class="btn btn-ghost btn-sm" data-ij-play>▶ Play all</button>
   </div>
 
-  <table class="ij-compare">
-    <thead><tr><th></th><th><code>../../../components/ui/AppButton</code></th><th><code>@/components/ui/AppButton</code></th></tr></thead>
-    <tbody>
-      <tr><th>Starts from</th><td>the file you are in</td><td><code>src/</code>, always</td></tr>
-      <tr><th>Steps</th><td>3 out + 3 in = 6</td><td>1 jump + 3 in = 4</td></tr>
-      <tr><th>Move ProfileScreen one folder deeper</th><td>❌ breaks — needs <code>../../../../</code></td><td>✅ still works</td></tr>
-      <tr><th>Best for</th><td>a neighbour in the same feature: <code>../api</code></td><td>shared code across the app</td></tr>
+  <table class="ij-compare" role="table">
+    <thead role="rowgroup"><tr role="row"><th role="columnheader"></th><th role="columnheader"><code>../../../components/ui/AppButton</code></th><th role="columnheader"><code>@/components/ui/AppButton</code></th></tr></thead>
+    <tbody role="rowgroup">
+      <tr role="row"><th role="rowheader">Starts from</th><td role="cell">the file you are in</td><td role="cell"><code>src/</code>, always</td></tr>
+      <tr role="row"><th role="rowheader">Steps</th><td role="cell">3 out + 3 in = 6</td><td role="cell">1 jump + 3 in = 4</td></tr>
+      <tr role="row"><th role="rowheader">Move ProfileScreen one folder deeper</th><td role="cell">❌ breaks — needs <code>../../../../</code></td><td role="cell">✅ still works</td></tr>
+      <tr role="row"><th role="rowheader">Best for</th><td role="cell">a neighbour in the same feature: <code>../api</code></td><td role="cell">shared code across the app</td></tr>
     </tbody>
   </table>
 </figure>
@@ -195,6 +195,14 @@
   .ij-compare thead th { border-top: 0; font-weight: 500; }
   .ij-compare thead code { font-size: 12px; }
   .ij-compare tbody th { color: var(--text-3); font-weight: 500; width: 28%; }
+  @media (max-width: 560px) {
+    /* phones: the question on its own line, the two answers side by side under it */
+    .ij-compare, .ij-compare :is(thead, tbody) { display: block; }
+    .ij-compare tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ij-compare thead th:first-child { display: none; }
+    .ij-compare tbody th { grid-column: 1 / -1; width: auto; padding-bottom: 0; }
+    .ij-compare tbody td { border-top: 0; }
+  }
   .ij-compare td { color: var(--text-2); }
   @media (max-width: 620px) { .ij-compare thead code { font-size: 11px; word-break: break-all; } }
   @keyframes ij-found { 40% { transform: scale(1.08); } }

@@ -33,9 +33,17 @@ const pause = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 80
 
 /* ------------------------------------------------------------------ shared parts */
 function stage(parent: HTMLElement, cls = 'fc-stage') {
-  const box = h('div', { class: cls });
+  const box = h('div', { class: cls, 'data-wide': '' });
   parent.append(box);
-  return { box, draw: (chart: Chart, o: SvgOpts = {}) => { box.innerHTML = chartSvg(chart, o); } };
+  return { box, draw: (chart: Chart, o: SvgOpts = {}) => { box.innerHTML = chartSvg(chart, o); follow(box); } };
+}
+
+/** A chart wider than its box: the running shape (or the wrong one) comes into sight by itself. */
+function follow(box: HTMLElement) {
+  const on = box.scrollWidth > box.clientWidth && box.querySelector('.fc-node:is(.is-active, .is-bad)')?.getBoundingClientRect();
+  if (!on) return;
+  const r = box.getBoundingClientRect();
+  if (on.left < r.left + 12 || on.right > r.right - 12) box.scrollLeft += on.left - r.left - (r.width - on.width) / 2;
 }
 
 function resultsList(list: FlowResult[]) {
@@ -201,11 +209,12 @@ function drawMode(host: HTMLElement, cfg: FlowCfg, track: Track) {
   const swap = button('Yes ⇄ No');
   const reset = button('Start again');
   host.append(h('div', { class: 'fc-tools' }, ...adds), h('div', { class: 'fc-edit' }, h('label', { class: 'fc-text-label' }, h('span', {}, 'Text in the shape'), text), del, swap, reset), hint);
-  const canvas = h('div', { class: 'fc-canvas', tabindex: '0', role: 'group', 'aria-label': 'Flowchart canvas: drag shapes to move them, drag the dot under a shape onto another shape to add an arrow' });
+  const canvas = h('div', { class: 'fc-canvas', 'data-wide': '', tabindex: '0', role: 'group', 'aria-label': 'Flowchart canvas: drag shapes to move them, drag the dot under a shape onto another shape to add an arrow' });
   host.append(canvas, msg);
 
   const node = (id?: string) => chart.nodes.find((n) => n.id === id);
-  const size = () => ({ w: Math.max(760, ...chart.nodes.map((n) => n.x + W + 240)), h: Math.max(560, ...chart.nodes.map((n) => n.y + heightOf(n) + 180)) });
+  // as wide as its box, and wider only when a shape stands further to the right (then wide.ts puts its bar under it)
+  const size = () => ({ w: Math.max(280, canvas.clientWidth - 22, ...chart.nodes.map((n) => n.x + W + 30)), h: Math.max(560, ...chart.nodes.map((n) => n.y + heightOf(n) + 180)) });
   let temp: { x1: number; y1: number; x2: number; y2: number } | null = null;
   function paint(o: SvgOpts = extra) {
     extra = o;
@@ -317,6 +326,8 @@ function drawMode(host: HTMLElement, cfg: FlowCfg, track: Track) {
   });
   const reveal = perfectReveal(host, cfg);
   paint({});
+  let wide = canvas.clientWidth;
+  new ResizeObserver(() => { if (canvas.clientWidth !== wide) { wide = canvas.clientWidth; if (!drag && !linking) paint(); } }).observe(canvas);
   runPanel(host, () => chart, (_c, o) => paint(o ?? {}), cfg.input);
 }
 

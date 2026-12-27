@@ -104,3 +104,12 @@ test('free time lists open slots and gaps', () => {
   assert.ok(f.some((x) => x.kind === 'hole'));
   assert.ok(f.some((x) => x.kind === 'open' && x.slot === 's1'));
 });
+
+test('a day nobody booked yet is left alone: compacting it would delete every open time', () => {
+  const c = base();
+  const r = compactDay(c, day, none, { freed: 'remove', gap: 5 }, 0);
+  assert.equal(r.removed, 0);
+  assert.equal(r.moves.length, 0);
+  assert.equal(r.config, c);
+  assert.equal(r.endAfter, r.endBefore);
+});

@@ -127,25 +127,23 @@ import AdminShell from '@/components/admin/AdminShell.astro';
 </Base>
 
 <style is:global>
-  .ac { min-height: 85dvh; padding-top: calc(var(--nav-h) + 44px); padding-bottom: 100px; display: grid; gap: 20px; align-content: start; }
+  .ac { min-height: 85dvh; padding-top: calc(var(--nav-h) + 44px); padding-bottom: 100px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-content: start; }
   .ac-k { color: var(--accent-text); font-size: 12px; }
   .ac-top { display: flex; justify-content: space-between; align-items: end; gap: 20px; flex-wrap: wrap; }
   .ac-top h1 { font-size: var(--fs-xl); letter-spacing: -.04em; margin-top: 3px; }
   .ac-top .muted { max-width: 72ch; margin-top: 6px; }
   .ac-links { display: flex; gap: 8px; flex-wrap: wrap; }
-  .ac-grid { display: grid; gap: 18px; }
-  @media (min-width: 1040px) { .ac-grid { grid-template-columns: 380px 1fr; align-items: start; } }
-  .ac-col { display: grid; gap: 18px; align-content: start; }
-  .ac-card { border: 1px solid var(--line-2); background: var(--surface); border-radius: var(--r-lg); padding: 22px; display: grid; gap: 12px; align-content: start; }
-  @media (max-width: 719px) {
-    .ac-grid, .ac-card { grid-template-columns: minmax(0, 1fr); min-width: 0; }
-    .ac-card { padding: 18px 16px; }
-    .ac-teams { grid-template-columns: minmax(0, 1fr); }
-  }
+  .ac-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .ac-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-content: start; min-width: 0; }
+  /* the invite form stands beside the list only where both have room; before that, its cards stand beside each other */
+  .ac-grid > .ac-col:first-child { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
+  @media (min-width: 1360px) { .ac-grid { grid-template-columns: 340px minmax(0, 1fr); align-items: start; } }
+  .ac-card { border: 1px solid var(--line-2); background: var(--surface); border-radius: var(--r-lg); padding: 22px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; min-width: 0; }
+  @media (max-width: 719px) { .ac-card { padding: 18px 16px; } }
   .ac-card h2 { font-size: var(--fs-lg); }
   .ac-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .ac-pill { padding: 3px 10px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 12px; }
-  .ac-teams { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+  .ac-teams { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
   .ac-team { display: grid; gap: 2px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--bg); }
   .ac-team:hover { border-color: var(--accent-text); }
   .ac-team small { color: var(--text-3); font-size: 12px; }
@@ -161,7 +159,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
   .ac-form small { color: var(--text-3); font-weight: 400; }
   .ac-form .input { height: 42px; padding: 0 12px; }
   .ac-form textarea.input { height: auto; padding: 10px 12px; }
-  .ac-pw { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+  .ac-pw { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
   .ac-roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap: 6px; }
   .ac-roles label { display: block; cursor: pointer; }
   .ac-roles input { position: absolute; opacity: 0; }
@@ -179,7 +177,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
   .ac-semsw input { position: absolute; opacity: 0; }
   .ac-semsw span { display: block; text-align: center; padding: 12px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--surface); font-weight: 650; }
   .ac-semsw input:checked + span { border-color: var(--accent-text); background: var(--accent); color: var(--accent-ink); box-shadow: 0 8px 20px -10px var(--accent); }
-  .ac-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .ac-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 10px; }
   .ac-msg { min-height: 18px; font-size: 13px; }
   .ac-msg.err { color: var(--danger); }
   .ac-msg.ok { color: var(--ok); }
@@ -188,21 +186,23 @@ import AdminShell from '@/components/admin/AdminShell.astro';
   .ac-link code { word-break: break-all; font-size: 12px; }
   .ac-link div { display: flex; gap: 6px; flex-wrap: wrap; }
   .ac-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
-  .ac-filter { display: flex; gap: 4px; }
+  .ac-filter { display: flex; flex-wrap: wrap; gap: 4px; }
   .ac-filter button { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line-2); background: none; color: var(--text-2); font-size: 12.5px; cursor: pointer; }
   .ac-filter button[aria-pressed='true'] { border-color: var(--accent-text); background: var(--accent-soft); color: var(--accent-text); }
-  .ac-q { max-width: 240px; height: 38px; padding: 0 12px; }
-  .ac-row { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; padding: 12px 4px; border-top: 1px solid var(--line); }
+  .ac-q { flex: 1 1 200px; min-width: 0; max-width: 320px; height: 38px; padding: 0 12px; }
+  .ac-rows { container-type: inline-size; }
+  .ac-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px 14px; align-items: center; padding: 12px 4px; border-top: 1px solid var(--line); }
   .ac-row:first-child { border-top: 0; }
-  .ac-row.off { opacity: .72; }
+  .ac-row.off { color: var(--text-2); } .ac-row.off .ac-av { filter: grayscale(1); }
   .ac-av { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; font: 700 12px var(--font-mono); background: var(--rc); color: #0b0d10; }
   .ac-row b { display: block; }
-  .ac-meta { font-size: 12px; color: var(--text-3); }
+  .ac-meta { font-size: 12px; color: var(--text-3); overflow-wrap: anywhere; }
   .ac-role { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font: 600 12px/1.6 var(--font-mono); text-transform: uppercase; background: color-mix(in oklab, var(--rc) 25%, transparent); }
   .ac-act { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-  .ac-act select { height: 32px; padding: 0 8px; font-size: 12px; width: auto; }
-  /* phones: the action buttons get their own row instead of running past the card */
-  @media (max-width: 600px) { .ac-row { grid-template-columns: auto minmax(0, 1fr); } .ac-act { grid-column: 1 / -1; justify-content: flex-start; } }
+  .ac-act select { height: 32px; padding: 0 8px; font-size: 12px; width: auto; max-width: min(100%, 220px); }
+  /* where the name and the buttons have no room side by side, the buttons get their own line under the name */
+  @container (max-width: 1040px) { .ac-row { grid-template-columns: auto minmax(0, 1fr); align-items: start; } .ac-act { grid-column: 2; justify-content: flex-start; } }
+  @container (max-width: 460px) { .ac-act { grid-column: 1 / -1; } }
   .ac-del { color: var(--danger); }
 </style>
 

@@ -49,7 +49,7 @@ const { indexUrl, more = [], label } = Astro.props;
   .sp-input input::placeholder { color: var(--text-3); }
   .sp-input input::-webkit-search-cancel-button { display: none; }
   .sp-esc { cursor: pointer; height: 24px; }
-  .sp-filters { display: flex; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+  .sp-filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
   .sp-filters:empty { display: none; }
   .sp-filters .chip { min-height: 28px; font-size: 12px; padding: 0 10px; flex: none; }
   .sp-body { flex: 1; overflow-y: auto; padding: 8px; overscroll-behavior: contain; }

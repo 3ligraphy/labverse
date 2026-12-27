@@ -19,7 +19,7 @@ const files: [string, number, boolean?][] = [['app', 0], ['_layout.tsx', 1], ['i
     <div class="vsc-side mk-host">
       <p class="vsc-h">EXPLORER</p>
       <p class="vsc-h2">▾ {folder}</p>
-      {files.map(([f, d, on]) => <p class:list={['vsc-f', { on }]} style={`padding-left:${14 + d * 12}px`}>{f.includes('.') ? '▤' : '▸'} {f}</p>)}
+      {files.map(([f, d, on]) => <p class:list={['vsc-f', { on }]} style={`--d:${d}`}>{f.includes('.') ? '▤' : '▸'} {f}</p>)}
       <i class="mk" style="--n:0;top:6px;right:8px">1</i>
     </div>
     <div class="vsc-main">
@@ -49,25 +49,30 @@ const files: [string, number, boolean?][] = [['app', 0], ['_layout.tsx', 1], ['i
   .vsc-side { position: relative; background: #181818; border-right: 1px solid #2b2b2b; padding: 8px 0; overflow: hidden; }
   .vsc-h { font-size: 12px; letter-spacing: 0.08em; color: #9d9d9d; padding: 0 12px 6px; }
   .vsc-h2 { font-weight: 700; font-size: 12px; padding: 2px 8px; color: #cccccc; }
-  .vsc-f { padding: 2px 8px; white-space: nowrap; color: #cccccc; font-family: var(--font-mono); font-size: 12px; }
+  .vsc-f { padding: 2px 8px 2px calc(14px + var(--d) * 12px); white-space: nowrap; color: #cccccc; font-family: var(--font-mono); font-size: 12px; }
   .vsc-f.on { background: #04395e; color: #fff; }
-  .vsc-main { display: grid; grid-template-rows: 1fr auto; min-width: 0; }
+  .vsc-main { display: grid; grid-template: 1fr auto / minmax(0, 1fr); min-width: 0; }
   .vsc-ed { position: relative; min-width: 0; }
   .vsc-tabs { display: flex; background: #181818; border-bottom: 1px solid #2b2b2b; }
   .vsc-tabs span { padding: 7px 12px; color: #9d9d9d; border-right: 1px solid #2b2b2b; white-space: nowrap; }
   .vsc-tabs span.on { background: #1f1f1f; color: #fff; box-shadow: inset 0 1px 0 #0078d4; }
   .vsc-tabs.sm span { font-size: 12px; letter-spacing: 0.05em; border-right: 0; }
   .vsc-tabs.sm span.on { box-shadow: inset 0 -1px 0 #0078d4; background: transparent; }
-  .vsc-code { margin: 0; padding: 12px 14px; font-family: var(--font-mono); font-size: 12px; line-height: 1.7; color: #cccccc; white-space: pre; overflow: hidden; }
+  .vsc-code { margin: 0; padding: 12px 14px; font-family: var(--font-mono); font-size: 12px; line-height: 1.7; color: #cccccc; white-space: pre-wrap; overflow-wrap: anywhere; }
   .vsc-code .k { color: #c586c0; } .vsc-code .s { color: #ce9178; } .vsc-code .f { color: #dcdcaa; } .vsc-code .c { color: #cccccc; animation: blink 1s steps(1) infinite; }
   .vsc-term { position: relative; border-top: 1px solid #2b2b2b; }
-  @media (max-width: 420px) {
-    .mock-fig.vsc { overflow-x: auto; }
-    .vsc > * { min-width: 390px; }
-  }
   @media (max-width: 640px) {
-    .vsc-body { grid-template-columns: 36px 120px 1fr; }
-    .vsc-f { font-size: 12px; }
-    .vsc-code { font-size: 12px; padding: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .vsc-body { grid-template-columns: 36px 120px minmax(0, 1fr); }
+    .vsc-code { padding: 10px; }
+    /* like the real window when it is narrow: only the open tab, so that nothing runs out of the picture */
+    .vsc-tabs span:not(.on) { display: none; }
+  }
+  @media (max-width: 460px) {
+    .vsc-body { grid-template-columns: 32px 106px minmax(0, 1fr); font-size: 11px; }
+    .vsc-h, .vsc-h2, .vsc-f, .vsc-code, .vsc-tabs.sm span { font-size: 11px; }
+    .vsc-h { padding: 0 6px 6px; }
+    .vsc-h2 { padding: 2px 6px; }
+    .vsc-f { padding: 2px 4px 2px calc(6px + var(--d) * 6px); }
+    .vsc-code { padding: 10px 8px; }
   }
 </style>

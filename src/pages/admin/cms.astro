@@ -139,7 +139,8 @@ import AdminShell from '@/components/admin/AdminShell.astro';
   .cms-top { display: flex; justify-content: space-between; align-items: end; gap: 20px; }
   .cms-top h1 { font-size: var(--fs-xl); margin-top: 3px; }
   .cms-top-links, .cms-status-actions, .cms-entry-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .cms-status { min-height: 66px; padding: 10px 12px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 20px; position: sticky; top: calc(var(--nav-h) + 8px); z-index: 20; background: var(--glass); backdrop-filter: blur(18px); }
+  .cms-status { min-height: 66px; padding: 10px 12px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 20px; position: sticky; top: calc(var(--bar-top) + 8px); z-index: 20; background: var(--glass); backdrop-filter: blur(18px); }
+  @media (max-height: 480px) { .cms-status { position: static; } } /* a phone held sideways: the screen is for the text */
   .cms-status-who { display: flex; align-items: center; gap: 10px; }
   .cms-status-who > span:nth-child(2) { display: grid; }
   .cms-status-who b { font-size: 13px; }
@@ -149,13 +150,14 @@ import AdminShell from '@/components/admin/AdminShell.astro';
   .cms-badge { padding: 5px 8px; border-radius: 999px; color: var(--info); background: var(--info-soft); font: 600 12px var(--font-mono); text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; }
   .cms-files { position: absolute; top: calc(100% - 4px); padding: 12px 16px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-md); list-style: none; line-height: 1.8; }
   .cms-workspace { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 18px; align-items: start; }
-  .cms-sidebar { padding: 9px; display: grid; gap: 3px; position: sticky; top: calc(var(--nav-h) + 92px); }
+  .cms-sidebar { padding: 9px; display: grid; gap: 3px; position: sticky; top: calc(var(--bar-top) + 92px); }
   .cms-sidebar button, .cms-side-link { min-height: 38px; border: 0; border-radius: 9px; padding: 0 10px; display: flex; align-items: center; justify-content: space-between; color: var(--text-2); background: none; font: 550 13px var(--font-body); text-align: left; cursor: pointer; }
   .cms-sidebar button:hover:not(:disabled) { color: var(--text); background: var(--surface-2); }
+  .cms-side-link { flex-wrap: wrap; align-content: center; gap: 2px 8px; padding-block: 6px; }
   .cms-side-link:hover { color: var(--text); background: var(--surface-2); }
   .cms-sidebar button[aria-current="true"] { color: var(--accent-text); background: var(--accent-soft); }
   .cms-sidebar button:disabled { opacity: .42; cursor: not-allowed; }
-  .cms-sidebar button small, .cms-side-link small { font: 9px var(--font-mono); text-transform: uppercase; }
+  .cms-sidebar button small, .cms-side-link small { font: 10px var(--font-mono); text-transform: uppercase; white-space: nowrap; }
   .cms-side-label { margin: 13px 10px 3px; font-size: 12px; color: var(--text-3); text-transform: uppercase; letter-spacing: .12em; }
   .cms-side-rule { height: 1px; background: var(--line); margin: 8px; }
   .cms-main { min-width: 0; display: grid; gap: 16px; }
@@ -166,7 +168,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
 
   .cms-course-layout { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 16px; align-items: start; }
   .cms-editor { padding: clamp(18px, 3vw, 28px); display: grid; gap: 20px; }
-  .cms-preview-card { padding: 22px; display: grid; gap: 12px; position: sticky; top: calc(var(--nav-h) + 92px); }
+  .cms-preview-card { padding: 22px; display: grid; gap: 12px; position: sticky; top: calc(var(--bar-top) + 92px); }
   .cms-preview-card h2 { font-size: 18px; }
   .cms-split-preview { height: 14px; border-radius: 99px; overflow: hidden; display: flex; background: var(--surface-3); }
   .cms-split-preview span:nth-child(odd) { background: var(--accent); }
@@ -199,7 +201,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
   .cms-form-actions { display: flex; justify-content: flex-end; gap: 9px; padding-top: 20px; border-top: 1px solid var(--line); }
 
   .cms-list-layout { display: grid; grid-template-columns: minmax(230px, 35%) minmax(0, 1fr); gap: 16px; align-items: start; }
-  .cms-list-browser { padding: 12px; position: sticky; top: calc(var(--nav-h) + 92px); max-height: calc(100dvh - var(--nav-h) - 112px); display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; }
+  .cms-list-browser { padding: 12px; position: sticky; top: calc(var(--bar-top) + 92px); max-height: calc(100dvh - var(--bar-top) - 112px); display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; }
   .cms-list-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
   .cms-entry-list { min-height: 120px; overflow-y: auto; display: grid; align-content: start; gap: 4px; }
   .cms-entry { width: 100%; border: 0; border-radius: 9px; padding: 10px; color: var(--text); background: none; text-align: left; cursor: pointer; }
@@ -239,9 +241,10 @@ import AdminShell from '@/components/admin/AdminShell.astro';
     .cms-status { grid-template-columns: 1fr auto; }
     .cms-status-copy { grid-row: 2; grid-column: 1 / -1; justify-self: start; padding: 0 5px 4px; }
     .cms-workspace { grid-template-columns: 1fr; }
-    .cms-sidebar { position: static; display: flex; overflow-x: auto; border-radius: 12px; }
-    .cms-sidebar button { flex: 0 0 auto; white-space: nowrap; }
-    .cms-side-label, .cms-side-rule, .cms-sidebar button:disabled { display: none; }
+    /* the sections take as many lines as they need: all of them stay on the screen */
+    .cms-sidebar { position: static; display: flex; flex-wrap: wrap; border-radius: 12px; }
+    .cms-sidebar button, .cms-side-link { flex: 0 0 auto; min-height: 44px; white-space: nowrap; }
+    .cms-side-label, .cms-side-rule, .cms-sidebar button:disabled, .cms-side-link small { display: none; }
     .cms-course-layout { grid-template-columns: 1fr; }
     .cms-preview-card { position: static; order: -1; }
   }

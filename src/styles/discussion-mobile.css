@@ -21,15 +21,14 @@
   .dz-step > header > div { min-width: 0; }
 }
 
-/* tablets: the whole page scrolls. One slim row stays on top (group, timer, buttons) and the members' names right under it */
+/* tablets: the whole page scrolls. The group, the timer and the buttons stay on top, with everything about the session in full under them,
+   and the members' names right below. --head-h is the header's real height (src/scripts/discussion.ts): the line can take two rows */
 @media (min-width: 721px) and (max-width: 1100px) {
-  .dz-ws-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 10px; height: 76px; padding: 8px 12px; }
+  .dz-ws-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 6px 10px; min-height: 76px; padding: 8px 12px; }
   .dz-ws-head .dz-clock { order: 0; }
-  .dz-ws-id { gap: 4px; }
-  .dz-ws-meta { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 88%, transparent); }
-  .dz-ws-meta::-webkit-scrollbar { display: none; }
-  .dz-ws-meta > * { flex: none; }
-  .dz-col { --stick: 174px; }
+  .dz-ws-id { display: contents; }
+  .dz-ws-meta { order: 9; grid-column: 1 / -1; }
+  .dz-col { --stick: calc(98px + var(--head-h, 84px)); }
 }
 
 @media (max-width: 720px) {
@@ -85,6 +84,8 @@
   .dz-views button[aria-selected='true'], .dz-ws-tabs button[aria-selected='true'] { color: var(--text); }
   .dz-views button[aria-selected='true'] svg, .dz-ws-tabs button[aria-selected='true'] .dz-seg-ic { background: var(--accent-soft); color: var(--accent-text); }
   .dz-views .dz-dot { top: 4px; right: calc(50% - 22px); }
+  /* the narrowest phones: each tab as wide as its word, so "Discussion" and "Submission" are not cut */
+  @media (max-width: 374px) { .dz-ws-tabs { grid-auto-columns: auto; padding-inline: 0; } .dz-ws-tabs button { padding: 0 1px; font-size: 10px; letter-spacing: -.02em; } .dz-ws-tabs .dz-seg-ic { padding-inline: 8px; } }
   .dz-seg-marks { display: flex !important; }
 
   /* ---------- group list ---------- */
@@ -99,15 +100,13 @@
 
   /* ---------- the open group: header ---------- */
   .dz-ws-head {
-    position: static; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'back id' 'act act';
+    position: static; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'back id' 'meta meta' 'act act';
     align-items: center; gap: 10px 8px; padding: 10px 12px 12px; background: none; backdrop-filter: none;
   }
   .dz-ws-back { grid-area: back; width: 40px; height: 40px; align-self: start; }
-  .dz-ws-id { grid-area: id; gap: 6px; }
-  .dz-ws-id h1 { font-size: 22px; }
-  .dz-ws-meta { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: -12px; padding-right: 12px; mask-image: linear-gradient(90deg, #000 85%, transparent); }
-  .dz-ws-meta::-webkit-scrollbar { display: none; }
-  .dz-ws-meta > * { flex: none; }
+  .dz-ws-id { display: contents; }
+  .dz-ws-id h1 { grid-area: id; font-size: 22px; }
+  .dz-ws-meta { grid-area: meta; }
   .dz-ws-actions { grid-area: act; display: flex; gap: 6px; width: 100%; margin: 0 !important; }
   .dz-ws-actions .dz-icon { width: 44px; height: 44px; flex: none; border: 1px solid var(--hair); border-radius: 12px; }
   .dz-ws-actions .btn { flex: 1 1 0; min-width: 0; height: 44px; margin: 0; padding: 0 8px; font-size: 14px; }
@@ -250,7 +249,6 @@
   .dz-series-wrap > summary { width: 100%; justify-content: center; height: 44px; }
   .dz-series { padding: 14px; }
   .dz-series-grid .btn, .dz-page .input { height: 44px; }
-  .dz-sched-tip { margin-bottom: 12px; }
   .dz-day-h { gap: 6px 10px; }
   .dz-day-tools { width: 100%; }
   .dz-day-tools > * { flex: 1; }
@@ -258,7 +256,7 @@
   .dz-slot-t strong { font-size: 13px; white-space: nowrap; }
   .dz-slot-a { grid-column: 1 / -1; justify-content: flex-end; flex-wrap: wrap; }
   .dz-slot-a > * { min-height: 36px; }
-  .dz-slot-menu { flex: 1; max-width: none; height: 40px; }
+  .dz-slot-menu { flex: 1 1 150px; min-width: 0; max-width: 100%; height: 40px; }
   .dz-slot[data-drop]::after { display: none; }
   .dz-room { flex-wrap: wrap; }
   .dz-room-in { flex-basis: 100%; max-width: none; height: 44px; }
@@ -269,16 +267,15 @@
   .dz-step { padding: 16px 14px; }
   .dz-step > header { align-items: flex-start; }
   .dz-step .btn { height: 44px; }
-  .dz-step .dz-row > .btn { flex: 1 1 auto; } /* as wide as its words, or its words are cut */
+  .dz-step .dz-row > .btn { flex: 1 1 auto; height: auto; min-height: 44px; padding-block: 8px; white-space: normal; } /* as wide as its words, or its words are cut */
   .dz-step .dz-row > .dz-grow:empty { display: none; }
   .dz-source { display: grid; grid-template-columns: 1fr; }
-  .dz-rubric-row { padding: 10px; border: 1px solid var(--hair); border-radius: 12px; background: var(--surface); }
   .dz-rubric-row .dz-icon-sm { width: 36px; height: 36px; margin-top: 4px; }
   .dz-rubric-row textarea.input { min-height: 44px; }
   .dz-policy { grid-template-columns: 1fr 1fr; }
   .dz-policy .btn { grid-column: 1 / -1; }
-  .dz-table td, .dz-table th { white-space: nowrap; }
-  .dz-cell-input { height: 38px; }
+  .dz-table[data-teams] .dz-mini-select { height: 44px; }
+  .dz-cell-input { height: 44px; font-size: 16px; }
   .dz-separate .btn { width: 100%; }
 
   /* ---------- marks nobody entered: one part per block, controls full width ---------- */
@@ -314,5 +311,13 @@
   .dz-seg-ic, .dz-views button svg { padding: 3px 8px; }
   .dz-quick-b { font-size: 12px; }
 }
+
+/* low windows (a phone held sideways, a page zoomed in a lot): only the members stay at the top, the rest scrolls away */
+@media (max-width: 1100px) and (max-height: 480px) {
+  .dz-top, .dz-ws-head { position: relative; top: auto; }
+  .dz-col { --stick: 0px; }
+}
+/* zoomed in so far that the names alone would take half of the window */
+@media (max-width: 1100px) and (max-height: 320px) { .dz-mem-bar { position: static; } }
 
 @media print { .dz-more, .dz-topmenu { display: none !important; } }

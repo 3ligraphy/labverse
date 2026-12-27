@@ -64,13 +64,12 @@
 .gh-radio span span, .gh-check span span { color: var(--gh-mu); font-size: 12px; }
 .gh-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: 6px; background: var(--gh-yellow-bg); border: 1px solid var(--gh-yellow-bd); font-size: 13px; }
 .gh-flash-ok { padding: 10px 14px; border-radius: 6px; background: color-mix(in oklab, #2da44e 15%, transparent); border: 1px solid color-mix(in oklab, #2da44e 45%, transparent); font-size: 13px; }
-.gh-code { font-family: var(--font-mono); font-size: 12px; line-height: 1.8; padding: 12px 14px; border-radius: 6px; background: var(--gh-bg2); border: 1px solid var(--gh-bd); overflow-x: auto; white-space: pre; }
-@media (max-width: 640px) { .gh-code { white-space: pre-wrap; overflow-wrap: anywhere; } }
+.gh-code { font-family: var(--font-mono); font-size: 12px; line-height: 1.8; padding: 12px 14px; border-radius: 6px; background: var(--gh-bg2); border: 1px solid var(--gh-bd); white-space: pre-wrap; overflow-wrap: anywhere; }
 .gh-link { color: var(--gh-blue); }
 .gh-pill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
 .gh-pill.open { background: var(--gh-green); color: #fff; }
 .gh-pill.merged { background: var(--gh-purple); color: #fff; }
-.gh-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--gh-bd); font-size: 13px; overflow-x: auto; scrollbar-width: none; }
+.gh-tabs { display: flex; flex-wrap: wrap; gap: 0 4px; border-bottom: 1px solid var(--gh-bd); font-size: 13px; }
 .gh-tabs span { padding: 8px 12px; color: var(--gh-mu); white-space: nowrap; border-bottom: 2px solid transparent; }
 .gh-tabs span.on { color: var(--gh-tx); border-bottom-color: #fd8c73; font-weight: 600; }
 .gh-mono { font-family: var(--font-mono); font-size: 12px; }
@@ -125,5 +124,6 @@ html.reveal-ready [data-reveal]:not(.in) .stg { animation: none; }
 @keyframes stg-in { to { opacity: 1; transform: none; } }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-reveal] .mk, [data-reveal] .stg { opacity: 1 !important; scale: 1 !important; transform: none !important; animation: none !important; }
+  [data-reveal] .mk, [data-reveal] .stg { opacity: 1 !important; transform: none !important; animation: none !important; }
+  [data-reveal] .mk { scale: 1 !important; } /* on its own: next to `transform: none` the build leaves it out, and the numbers stayed tiny dots */
 }

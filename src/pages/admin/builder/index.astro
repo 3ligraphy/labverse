@@ -102,25 +102,25 @@ import AdminShell from '@/components/admin/AdminShell.astro';
 </Base>
 
 <style is:global>
-  .bh { min-height: 85dvh; padding-top: calc(var(--nav-h) + 44px); padding-bottom: 100px; display: grid; gap: 22px; align-content: start; }
+  .bh { min-height: 85dvh; padding-top: calc(var(--nav-h) + 44px); padding-bottom: 100px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; align-content: start; }
   .bh-k { color: var(--accent-text); font-size: 12px; }
   .bh-top { display: flex; justify-content: space-between; align-items: end; gap: 20px; flex-wrap: wrap; }
   .bh-top h1 { font-size: var(--fs-xl); letter-spacing: -.04em; margin-top: 3px; }
   .bh-top .muted { max-width: 70ch; }
-  .bh-links { display: flex; gap: 8px; }
-  .bh-grid { display: grid; gap: 18px; }
-  @media (min-width: 960px) { .bh-grid { grid-template-columns: 360px 1fr; align-items: start; } }
-  .bh-card { border: 1px solid var(--line-2); background: var(--surface); border-radius: var(--r-lg); padding: 24px; display: grid; gap: 14px; }
+  .bh-links { display: flex; flex-wrap: wrap; gap: 8px; }
+  .bh-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  @media (min-width: 960px) { .bh-grid { grid-template-columns: 360px minmax(0, 1fr); align-items: start; } }
+  .bh-card { border: 1px solid var(--line-2); background: var(--surface); border-radius: var(--r-lg); padding: 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .bh-card h2 { font-size: var(--fs-lg); }
   .bh-new label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
   .bh-new small { color: var(--text-3); font-weight: 400; }
-  .bh-new .input { height: 42px; padding: 0 12px; }
+  .bh-new .input { width: 100%; min-width: 0; height: 42px; padding: 0 12px; }
   .bh-slug { display: flex; align-items: center; gap: 4px; color: var(--text-3); font-size: 13px; }
   .bh-msg { min-height: 18px; font-size: 13px; color: var(--danger); }
-  .bh-list { display: grid; gap: 10px; }
+  .bh-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .bh-fh { font-size: 12px; font-family: var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); margin-top: 12px; }
   .bh-fh:first-child { margin-top: 0; }
-  .bh-mod { display: grid; gap: 12px; padding: 18px 20px; border: 1px solid color-mix(in oklab, var(--c) 35%, var(--line-2)); border-radius: var(--r-lg); background: var(--surface); }
+  .bh-mod { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 18px 20px; border: 1px solid color-mix(in oklab, var(--c) 35%, var(--line-2)); border-radius: var(--r-lg); background: var(--surface); }
   @media (min-width: 720px) { .bh-mod { grid-template-columns: minmax(260px, 1fr) auto; align-items: center; } }
   @media (min-width: 720px) and (max-width: 1399px) { .bh-mod { grid-template-columns: minmax(0, 1fr); } }
   .bh-code { font-size: 12px; color: var(--text-3); }

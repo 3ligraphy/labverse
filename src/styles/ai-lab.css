@@ -36,7 +36,7 @@
 .ax-caption > * { margin: 0; }
 
 /* shared pieces */
-.ax-win-bar { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--text-3); background: color-mix(in oklab, var(--bg) 60%, transparent); }
+.ax-win-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--text-3); background: color-mix(in oklab, var(--bg) 60%, transparent); }
 .ax-dots { display: inline-flex; gap: 5px; }
 .ax-dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--line-2); }
 .ax-dots i:first-child { background: var(--ax-c); }
@@ -216,8 +216,8 @@
 .vz-ctx-seg { flex: 0 0 var(--w); background: var(--ic); box-shadow: inset -1px 0 0 rgb(0 0 0 / 0.35); transition: flex-basis 500ms var(--ease-out); }
 .vz-ctx-cap { position: absolute; top: -1px; bottom: -1px; left: var(--x); width: 2px; background: var(--text); box-shadow: 0 0 10px var(--text); transition: left 500ms var(--ease-out); }
 .vz-ctx-cap::after { content: '200k LIMIT'; position: absolute; top: 2px; right: 6px; font: 700 10px var(--font-mono); color: var(--text); white-space: nowrap; text-shadow: 0 0 4px var(--bg); }
-.vz-ctx-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 6px; margin-top: 14px; }
-.vz-ctx-item { position: relative; display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: center; min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); font-size: 13px; cursor: pointer; }
+.vz-ctx-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 6px; margin-top: 14px; }
+.vz-ctx-item { position: relative; display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); font-size: 13px; cursor: pointer; }
 .vz-ctx-item input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .vz-ctx-sw { width: 26px; height: 14px; border: 1px solid var(--ic); background: transparent; position: relative; }
 .vz-ctx-sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 8px; height: 8px; background: var(--ic); opacity: 0.4; transition: transform var(--t-med) var(--ease-out), opacity var(--t-fast); }
@@ -254,7 +254,7 @@
 .vz-sp-card { margin-top: 10px; padding: 14px; border: 1px solid color-mix(in oklab, var(--ax-a) calc(var(--lv, 0) * 70%), var(--line-2)); background: var(--code-bg); transition: border-color var(--t-med); }
 .vz-sp-prompt { margin: 0 !important; font-size: 14px; line-height: 1.6; color: var(--text); }
 .vz-sp-out { margin-top: 12px; }
-.vz-sp-head { display: flex; align-items: center; gap: 12px; }
+.vz-sp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .vz-sp-count { font-family: var(--font-display); font-size: 26px; line-height: 1; }
 .vz-sp-meter { display: flex; gap: 3px; margin-left: auto; }
 .vz-sp-meter i { width: 16px; height: 8px; background: var(--line-2); transition: background var(--t-med); }

@@ -62,7 +62,7 @@ export const pathOf = (uri: monaco.Uri) => uri.path;
 
 /** File-type glyph for tabs and the explorer. */
 const FILE_ICONS: Record<string, [string, string]> = {
-  js: ['JS', '#e8d44d'], mjs: ['JS', '#e8d44d'], cjs: ['JS', '#e8d44d'], jsx: ['⚛', '#61dafb'], ts: ['TS', '#3178c6'], tsx: ['⚛', '#3178c6'], json: ['{}', '#cbcb41'], html: ['<>', '#e44d26'],
+  js: ['JS', '#e8d44d'], mjs: ['JS', '#e8d44d'], cjs: ['JS', '#e8d44d'], jsx: ['⚛', '#61dafb'], ts: ['TS', 'var(--ide-ts)'], tsx: ['⚛', 'var(--ide-ts)'], json: ['{}', '#cbcb41'], html: ['<>', '#e44d26'],
   css: ['#', '#42a5f5'], scss: ['#', '#cd6799'], md: ['M↓', '#519aba'], py: ['py', '#4b8bbe'], java: ['J', '#e76f00'], c: ['C', '#599eff'], cpp: ['C+', '#599eff'], h: ['h', '#a074c4'],
   cs: ['C#', '#68217a'], php: ['php', '#8892be'], go: ['go', '#00add8'], rs: ['rs', '#dea584'], rb: ['rb', '#cc342d'], swift: ['sw', '#f05138'], kt: ['kt', '#a97bff'], dart: ['dt', '#40c4ff'],
   sql: ['sql', '#dad8d8'], sh: ['$', '#89e051'], ps1: ['>_', '#5391fe'], yml: ['y', '#cb171e'], yaml: ['y', '#cb171e'], xml: ['<>', '#e37933'], lua: ['lua', '#51a0cf'], r: ['R', '#198ce7'],
@@ -100,8 +100,10 @@ class Group {
   editor: monaco.editor.IStandaloneCodeEditor | null = null;
   diffEditor: monaco.editor.IStandaloneDiffEditor | null = null;
   viewCleanup: (() => void) | void = undefined;
+  /** narrower than about 60 letters of code: long lines wrap and the overview beside them goes */
+  slim = false;
   constructor(readonly id: string) {
-    this.tabsEl = h('div', { class: 'ide-tabs', role: 'tablist' });
+    this.tabsEl = h('div', { class: 'ide-tabs', role: 'tablist', 'aria-label': 'Open files' });
     this.crumbsEl = h('div', { class: 'ide-crumbs' });
     this.editorEl = h('div', { class: 'ide-pane' });
     this.diffEl = h('div', { class: 'ide-pane', hidden: true });
@@ -137,20 +139,26 @@ export class Editors {
   }
 
   /* ------------------------------------------------------------ models */
-  editorOptions(): monaco.editor.IEditorOptions & monaco.editor.IGlobalEditorOptions {
+  editorOptions(slim = false): monaco.editor.IEditorOptions & monaco.editor.IGlobalEditorOptions {
     const s = <T>(k: string) => settings.get<T>(k);
     return {
       fontSize: s<number>('editor.fontSize'), fontFamily: s<string>('editor.fontFamily'), fontLigatures: s<boolean>('editor.fontLigatures'),
-      tabSize: s<number>('editor.tabSize'), insertSpaces: s<boolean>('editor.insertSpaces'), wordWrap: s<any>('editor.wordWrap'),
-      minimap: { enabled: s<boolean>('editor.minimap.enabled') }, lineNumbers: s<any>('editor.lineNumbers'), renderWhitespace: s<any>('editor.renderWhitespace'),
+      tabSize: s<number>('editor.tabSize'), insertSpaces: s<boolean>('editor.insertSpaces'), wordWrap: slim && this.wrapSlim ? 'on' : s<any>('editor.wordWrap'),
+      minimap: { enabled: !slim && s<boolean>('editor.minimap.enabled') }, glyphMargin: !slim, lineNumbers: s<any>('editor.lineNumbers'), renderWhitespace: s<any>('editor.renderWhitespace'),
       cursorStyle: s<any>('editor.cursorStyle'), cursorBlinking: s<any>('editor.cursorBlinking'), bracketPairColorization: { enabled: s<boolean>('editor.bracketPairColorization') },
       autoClosingBrackets: s<boolean>('editor.autoClosingBrackets') ? 'languageDefined' : 'never', autoClosingQuotes: s<boolean>('editor.autoClosingBrackets') ? 'languageDefined' : 'never',
       stickyScroll: { enabled: s<boolean>('editor.stickyScroll') }, smoothScrolling: s<boolean>('editor.smoothScrolling'),
     };
   }
+  /** In a narrow editor long lines wrap until that is switched off; in a wide one the setting counts. */
+  private wrapSlim = true;
+  toggleWrap() {
+    if (this.activeGroup.slim) { this.wrapSlim = !this.wrapSlim; this.applyOptions(); }
+    else settings.set('editor.wordWrap', settings.get('editor.wordWrap') === 'on' ? 'off' : 'on');
+  }
   private applyOptions() {
     const o = this.editorOptions();
-    for (const g of this.groups) { g.editor?.updateOptions(o); g.diffEditor?.updateOptions(o); }
+    for (const g of this.groups) { const own = this.editorOptions(g.slim); g.editor?.updateOptions(own); g.diffEditor?.updateOptions(own); }
     for (const { model } of this.models.values()) model.updateOptions({ tabSize: o.tabSize, insertSpaces: o.insertSpaces });
   }
 
@@ -247,8 +255,11 @@ export class Editors {
     const g = new Group(uid());
     const at = after ? this.groups.indexOf(after) + 1 : this.groups.length;
     this.groups.splice(at, 0, g);
-    g.el.addEventListener('mousedown', () => this.focusGroup(g), true);
-    g.el.addEventListener('focusin', () => this.focusGroup(g));
+    // one group at a time: only a finished click brings the other one in, so nothing moves under the finger before that
+    const enter = () => { if (!this.stacked) this.focusGroup(g); };
+    g.el.addEventListener('mousedown', enter, true);
+    g.el.addEventListener('focusin', enter);
+    g.tabsEl.parentElement!.addEventListener('click', () => this.focusGroup(g));
     this.wireDrop(g);
     this.layoutGroups();
     this.activeGroup ??= g;
@@ -283,10 +294,22 @@ export class Editors {
     if (this.activeGroup === g) return;
     this.activeGroup = g;
     this.groups.forEach((x) => x.el.classList.toggle('active', x === g));
-    this.paintTabs();
+    this.paintActions(); // the tabs themselves stay: one of them may be under the mouse button right now
+    if (this.stacked) this.layout();
     this.activeChanged.emit();
   }
-  layout() { for (const g of this.groups) { g.editor?.layout(); g.diffEditor?.layout(); } }
+  /** Too little room to read two groups side by side: one at a time fills the place, the others keep their row of tabs (ide.css). */
+  private stacked = false;
+  layout() {
+    const room = this.el.clientWidth;
+    if (room) this.stacked = room < this.groups.length * (this.groups.length > 2 ? 260 : 340);
+    this.el.classList.toggle('stacked', this.stacked);
+    for (const g of this.groups) {
+      const slim = room > 0 && g.el.clientWidth < 480;
+      if (room && slim !== g.slim) { g.slim = slim; const own = this.editorOptions(slim); g.editor?.updateOptions(own); g.diffEditor?.updateOptions(own); }
+      g.editor?.layout(); g.diffEditor?.layout();
+    }
+  }
   /** Split: the active tab is opened in a new group to the right. */
   async split() {
     if (this.groups.length >= 3) { notify('Up to three editor groups can be open side by side.'); return; }
@@ -391,9 +414,9 @@ export class Editors {
   private ensureEditor(g: Group) {
     if (g.editor) return g.editor;
     const ed = monaco.editor.create(g.editorEl, {
-      model: null, automaticLayout: false, theme: 'ide-theme', scrollBeyondLastLine: true, fixedOverflowWidgets: true, glyphMargin: true,
+      model: null, automaticLayout: false, theme: 'ide-theme', scrollBeyondLastLine: true, fixedOverflowWidgets: true,
       padding: { top: 6 }, inlineSuggest: { enabled: true }, quickSuggestions: true, suggestOnTriggerCharacters: true, linkedEditing: true, formatOnPaste: false,
-      mouseWheelZoom: true, multiCursorModifier: 'alt', folding: true, showFoldingControls: 'mouseover', renderLineHighlight: 'all', ...this.editorOptions(),
+      mouseWheelZoom: true, multiCursorModifier: 'alt', folding: true, showFoldingControls: 'mouseover', renderLineHighlight: 'all', ...this.editorOptions(g.slim),
     });
     ed.onDidChangeCursorPosition(() => this.cursorChanged.emit());
     ed.onDidChangeCursorSelection(() => this.cursorChanged.emit());
@@ -420,7 +443,7 @@ export class Editors {
       if (tab.state) ed.restoreViewState(tab.state);
       ed.layout();
     } else if (tab.kind === 'diff') {
-      g.diffEditor ??= monaco.editor.createDiffEditor(g.diffEl, { automaticLayout: false, theme: 'ide-theme', renderSideBySide: true, originalEditable: false, ...this.editorOptions() });
+      g.diffEditor ??= monaco.editor.createDiffEditor(g.diffEl, { automaticLayout: false, theme: 'ide-theme', renderSideBySide: true, originalEditable: false, ...this.editorOptions(g.slim) });
       const old = g.diffEditor.getModel();
       const original = monaco.editor.createModel(tab.diff!.original, tab.diff!.language);
       const live = tab.diff!.modified === undefined && tab.path && (await this.fs.exists(tab.path));
@@ -486,12 +509,22 @@ export class Editors {
       clear(g.tabsEl);
       for (const tab of g.tabs) {
         const dirty = tab.kind === 'file' && this.isDirty(tab.path!);
-        const el = h('div', { class: `ide-tab${g.active === tab ? ' on' : ''}${tab.preview ? ' preview' : ''}${dirty ? ' dirty' : ''}`, role: 'tab', draggable: true, title: tab.path ?? tab.title, 'aria-selected': String(g.active === tab) },
+        const el = h('div', { class: `ide-tab${g.active === tab ? ' on' : ''}${tab.preview ? ' preview' : ''}${dirty ? ' dirty' : ''}`, role: 'tab', tabindex: g.active === tab ? '0' : '-1', 'aria-label': `${tab.title}${dirty ? ', not saved' : ''}`, 'aria-keyshortcuts': 'Delete', draggable: true, title: tab.path ?? tab.title, 'aria-selected': String(g.active === tab) },
           tab.iconName ? icon(tab.iconName) : tab.path ? fileIcon(tab.path) : icon('file'),
           h('span', { class: 'ide-tab-title' }, tab.title),
-          h('button', { class: 'ide-tab-close', type: 'button', title: dirty ? 'Unsaved changes — close' : 'Close', onclick: (e: Event) => { e.stopPropagation(); void this.closeTab(g, tab); } }, icon(dirty ? 'circle-filled' : 'close')));
+          // for the mouse; with the keyboard Delete closes the tab
+          h('span', { class: 'ide-tab-close', 'aria-hidden': 'true', title: dirty ? 'Unsaved changes — close' : 'Close', onclick: (e: Event) => { e.stopPropagation(); void this.closeTab(g, tab); } }, icon(dirty ? 'circle-filled' : 'close')));
         el.addEventListener('mousedown', (e) => { if (e.button === 1) { e.preventDefault(); void this.closeTab(g, tab); } });
         el.addEventListener('click', () => void this.openTab(tab, g));
+        el.addEventListener('keydown', (e) => {
+          if (e.target !== el) return;
+          const step = e.key === 'ArrowRight' ? el.nextElementSibling : e.key === 'ArrowLeft' ? el.previousElementSibling : null;
+          if (step) (step as HTMLElement).focus();
+          else if (e.key === 'Enter' || e.key === ' ') void this.openTab(tab, g);
+          else if (e.key === 'Delete') void this.closeTab(g, tab);
+          else return;
+          e.preventDefault();
+        });
         el.addEventListener('dblclick', () => { tab.preview = false; this.paintTabs(); });
         el.addEventListener('dragstart', (e) => { e.dataTransfer!.setData('application/x-ide-tab', JSON.stringify({ g: g.id, t: tab.id })); e.dataTransfer!.effectAllowed = 'move'; });
         el.addEventListener('dragover', (e) => { if (e.dataTransfer!.types.includes('application/x-ide-tab')) { e.preventDefault(); el.classList.add('drop'); } });
@@ -514,6 +547,11 @@ export class Editors {
         g.tabsEl.append(el);
         if (g.active === tab) queueMicrotask(() => el.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
       }
+    }
+    this.paintActions();
+  }
+  private paintActions() {
+    for (const g of this.groups) {
       const actions = g.el.querySelector('.ide-tabs-actions')!;
       clear(actions);
       if (g === this.activeGroup) actions.append(...this.tabActions(g));

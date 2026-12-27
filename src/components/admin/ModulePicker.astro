@@ -14,8 +14,8 @@ const { modules, current, href, label = 'Module' } = Astro.props;
 </label>
 
 <style>
-  .mpick { display: inline-grid; gap: 4px; min-width: min(340px, 100%); font-size: 12px; font-weight: 600; color: var(--text-3); }
-  .mpick select { height: 40px; padding: 0 12px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--text); }
+  .mpick { display: inline-grid; grid-template-columns: minmax(0, 1fr); gap: 4px; width: min(340px, 100%); font-size: 12px; font-weight: 600; color: var(--text-3); }
+  .mpick select { width: 100%; min-width: 0; height: 40px; padding: 0 12px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--text); }
 </style>
 
 <script>

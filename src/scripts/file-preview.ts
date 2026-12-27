@@ -314,7 +314,7 @@ export function documentView(lines: string[], kind: 'docx' | 'pptx'): HTMLElemen
     if (!line.startsWith('• ')) list = null;
     if (line.startsWith('§ ')) doc.append(el('h3', '', line.slice(2)));
     else if (line.includes(' | ')) {
-      if (!table) { table = el('table'); const wrap = el('div', 'fp-table'); wrap.append(table); doc.append(wrap); }
+      if (!table) { table = el('table'); const wrap = el('div', 'fp-table'); wrap.dataset.wide = ''; wrap.append(table); doc.append(wrap); }
       const tr = el('tr');
       for (const cell of line.split(' | ')) tr.append(el('td', '', cell));
       table.append(tr);
@@ -394,7 +394,7 @@ function injectStyle() {
   .fp-doc p, .fp-doc ul, .fp-doc h3 { margin: 0; }
   .fp-doc h3 { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line-2); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
   .fp-doc ul { padding-left: 22px; display: grid; gap: 4px; }
-  .fp-table { overflow-x: auto; }
+  .fp-table { min-width: 0; }
   .fp-doc table { border-collapse: collapse; width: 100%; font-size: 14px; }
   .fp-doc td { border: 1px solid var(--line-2); padding: 6px 8px; vertical-align: top; }
   .fp-note { font-size: 12.5px; color: var(--text-3); padding: 8px 10px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); }

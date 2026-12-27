@@ -34,8 +34,8 @@
 @media (min-width: 720px) { .ls form { grid-template-columns: 1.4fr 1fr auto; align-items: end; } }
 .ls .ls-session { grid-column: 1 / -1; }
 /* outside a session the content stays fully readable; only the blocked controls look unavailable */
-[data-lab][data-session-access='readonly'] :is([data-exercise] button:not(.copy-btn), [data-playground] button:not(.copy-btn), [data-repo-submit] :is(input, button), [data-checkin] button, .task-done),
-[data-lab]:is([data-session-access='practice'], [data-session-access='staff']) :is([data-repo-submit] :is(input, button), [data-checkin] button) { opacity: 0.55; cursor: not-allowed !important; }
+[data-lab][data-session-access='readonly'] :is([data-exercise] button:not(.copy-btn, .rv-line, .fit-more), [data-playground] button:not(.copy-btn, .fit-more), [data-repo-submit] :is(input, button), [data-checkin] button, .task-done),
+[data-lab]:is([data-session-access='practice'], [data-session-access='staff']) :is([data-repo-submit] :is(input, button), [data-checkin] button) { opacity: 0.65; cursor: not-allowed !important; }
 [data-lab][data-session-access='readonly'] .cm-editor { cursor: not-allowed; }
 .lab-gate-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 10px 0 0; padding: 12px 14px; border-radius: var(--r-md); border: 1px solid color-mix(in oklab, var(--warn) 45%, var(--line)); background: color-mix(in oklab, var(--warn) 9%, var(--surface)); font-size: var(--fs-sm); color: var(--text); }
 .lab-gate-note:empty { display: none; }
@@ -160,7 +160,10 @@ a.lp-ex[href]:hover, a.lp-ex[href]:focus-visible { color: var(--text); text-deco
 }
 .wb-switch { display: none; }
 .wb-code { min-width: 0; display: grid; border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--code-bg); overflow: hidden; }
-.wb-files { display: flex; gap: 2px; padding: 6px 6px 0; border-bottom: 1px solid var(--line); background: var(--surface-2); overflow-x: auto; }
+/* the files that have no room are behind "More files" (src/scripts/fit-row.ts) */
+.wb-files { --fit-h: 32px; box-sizing: content-box; height: 32px; margin: 0; padding: 6px 6px 0; column-gap: 2px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+.wb-tabs { display: contents; }
+.wb-files > .fit-more { height: 26px; margin-bottom: 6px; font-size: 12px; }
 .wb-tab { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; font-size: 12px; color: var(--text-3); border-radius: 8px 8px 0 0; border: 1px solid transparent; border-bottom: 0; white-space: nowrap; }
 .wb-tab[aria-selected='true'] { color: var(--text); background: var(--code-bg); border-color: var(--line); margin-bottom: -1px; }
 .wb-ro { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; padding: 1px 5px; border-radius: 4px; background: var(--surface-3); color: var(--text-3); }
@@ -205,7 +208,7 @@ a.lp-ex[href]:hover, a.lp-ex[href]:focus-visible { color: var(--text); text-deco
   .wb-switch { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); justify-self: start; }
   .wb-switch button { padding: 6px 14px; border-radius: 9px; font-size: 13px; font-weight: 600; color: var(--text-3); }
   .wb-switch button[aria-pressed='true'] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
-  .wb[data-view='code'] .wb-run { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+  .wb[data-view='code'] .wb-run { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; visibility: hidden; } /* the app goes on running; Tab does not go there */
   .wb[data-view='preview'] .wb-code { display: none; }
   .wb { position: relative; }
 }
@@ -214,7 +217,7 @@ a.lp-ex[href]:hover, a.lp-ex[href]:focus-visible { color: var(--text); text-deco
 /* ---------- live demo ---------- */
 .demo-card { display: grid; gap: 12px; padding: clamp(14px, 2vw, 20px); border-radius: var(--r-xl); border: 1px dashed color-mix(in oklab, var(--info) 45%, var(--line)); background: linear-gradient(160deg, var(--info-soft), transparent 50%), var(--surface); }
 .demo-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.demo-head h3 { margin: 0 !important; flex: 1; font-size: 1.1rem !important; color: var(--text); }
+.demo-head h3 { margin: 0 !important; flex: 1 1 200px; font-size: 1.1rem !important; color: var(--text); }
 .demo-k { font-size: 12px; letter-spacing: 0.14em; color: var(--info); }
 .demo-k::first-letter { animation: blink 1.6s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0.2; } }
@@ -244,6 +247,8 @@ a.lp-ex[href]:hover, a.lp-ex[href]:focus-visible { color: var(--text); text-deco
 .ord-arrows button { width: 28px; height: 28px; border-radius: 8px; color: var(--text-3); }
 .ord-arrows button:hover:not(:disabled) { background: var(--surface-3); color: var(--text); }
 .ord-arrows button:disabled { opacity: 0.3; }
+/* phones: grip, number and arrows on one line, the sentence under them over the whole width */
+@media (max-width: 479px) { .ord-row { grid-template-columns: auto minmax(0, 1fr) auto; padding: 8px 10px; } .ord-t { grid-row: 2; grid-column: 1 / -1; } }
 .ord-row[data-state='pass'] { border-color: color-mix(in oklab, var(--ok) 50%, transparent); background: var(--ok-soft); }
 .ord-row[data-state='fail'] { border-color: color-mix(in oklab, var(--danger) 45%, transparent); background: var(--danger-soft); }
 
@@ -265,9 +270,9 @@ a.lp-ex[href]:hover, a.lp-ex[href]:focus-visible { color: var(--text); text-deco
 @media (max-width: 560px) { .mt-row { grid-template-columns: minmax(0, 1fr); } .mt-slot { min-width: 0; } }
 
 /* label (mock shop screen) */
-.lb { display: grid; gap: 18px; align-items: start; }
-@media (min-width: 760px) { .lb { grid-template-columns: auto 1fr; } }
-.lb-phone { width: 290px; padding: 10px; border-radius: 40px; background: linear-gradient(145deg, #2a2f38, #0c0e12 40%, #1b1f26); justify-self: center; }
+.lb { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (min-width: 760px) { .lb { grid-template-columns: auto minmax(0, 1fr); } }
+.lb-phone { width: 290px; max-width: 100%; padding: 10px; border-radius: 40px; background: linear-gradient(145deg, #2a2f38, #0c0e12 40%, #1b1f26); justify-self: center; }
 .ms { position: relative; display: grid; gap: 10px; padding: 34px 12px 10px; border-radius: 31px; background: #f8fafc; color: #0f172a; font-size: 13px; outline-offset: -3px; }
 .ms [data-zone] { position: relative; border-radius: 12px; }
 .ms-header { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.08); font-size: 15px; }
@@ -357,10 +362,11 @@ a.lp-ex[href]:hover, a.lp-ex[href]:focus-visible { color: var(--text); text-deco
 .dp-kv td:first-child { overflow-wrap: break-word; } /* keys break at - or _, values (tokens) anywhere */
 .dp-v small { display: block; color: var(--text-2); font-family: var(--font-body); }
 .dp-t { color: var(--text-2); white-space: nowrap; }
+/* phones: key and type on one line, the value under them over the whole width */
+@media (max-width: 479px) { .dp-kv tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; } .dp-kv :is(th, td):nth-child(2) { grid-row: 2; grid-column: 1 / -1; } .dp-kv :is(th, td):is(:first-child, :last-child) { border-bottom: 0; } }
 .dp-tn { margin: 0 0 4px !important; display: flex; gap: 8px; align-items: baseline; font-size: 12.5px; color: var(--text-2); }
 .dp-tn b { color: var(--text); }
-.dp-scroll { overflow-x: auto; }
-.dp .dp-scroll > table { display: table; max-width: none; overflow: visible; contain: none; } /* the box around it scrolls, also on phones */
+.dp .dp-scroll > table { display: table; max-width: none; overflow: visible; contain: none; } /* the box around it scrolls, also on phones (wide.ts) */
 .dp-table td { white-space: nowrap; }
 .dp-null, .dp-none { color: var(--text-2); font-style: italic; }
 .dp-files, .dp-log { list-style: none; margin: 0 !important; padding: 0 !important; display: grid; gap: 4px; font-size: 12.5px; }

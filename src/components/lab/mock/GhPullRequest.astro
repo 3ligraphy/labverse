@@ -85,9 +85,15 @@ const { stage, user = 'your-username', repo = 'my-first-app', branch = 'feature/
 
 <style is:global>
   .pr-states { list-style: none; padding: 0 !important; margin: 0 !important; display: grid; gap: 14px; }
-  .pr-states li { position: relative; display: grid; grid-template-columns: 28px 1fr; gap: 12px; margin: 0 !important; padding: 0 !important; }
+  .pr-states li { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; margin: 0 !important; padding: 0 !important; }
   .pr-states li:not(:last-child)::after { content: ''; position: absolute; left: 13px; top: 30px; bottom: -14px; width: 2px; background: var(--gh-bd); }
   .st-n { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--gh-bg2); border: 1px solid var(--gh-bd); font: 700 12px var(--font-mono); color: var(--gh-mu); }
   .st-box { padding: 12px 14px; border: 1px solid var(--gh-bd); border-radius: 6px; background: var(--gh-bg); min-width: 0; }
   .pr-states li:last-child .st-n { background: var(--gh-purple); border-color: var(--gh-purple); color: #fff; }
+  @media (max-width: 360px) {
+    .pr-states li { grid-template-columns: 22px minmax(0, 1fr); gap: 8px; }
+    .pr-states li:not(:last-child)::after { left: 10px; top: 24px; }
+    .st-n { width: 22px; height: 22px; }
+    .st-box { padding: 12px 8px; }
+  }
 </style>

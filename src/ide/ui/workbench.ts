@@ -20,7 +20,8 @@ export class Workbench {
   private sideTitle = h('span', { class: 'ide-side-title' });
   private sideActions = h('div', { class: 'ide-side-actions' });
   private sideBody = h('div', { class: 'ide-side-body' });
-  private side = h('aside', { class: 'ide-side' }, h('header', { class: 'ide-side-head' }, this.sideTitle, this.sideActions), this.sideBody);
+  private sideClose = iconButton('close', 'Close Side Bar', () => this.toggleSide());
+  private side = h('aside', { class: 'ide-side' }, h('header', { class: 'ide-side-head' }, this.sideTitle, h('div', { class: 'ide-side-tools' }, this.sideActions, this.sideClose)), this.sideBody);
   private panelTabs = h('div', { class: 'ide-panel-tabs', role: 'tablist' });
   private panelActions = h('div', { class: 'ide-panel-actions' });
   private panelBody = h('div', { class: 'ide-panel-body' });
@@ -37,7 +38,13 @@ export class Workbench {
   private badges = new Map<string, string>();
   activeSide = memo.get('side.view', 'explorer');
   activePanel = memo.get('panel.view', 'terminal');
-  sideVisible = memo.get('side.visible', true);
+  /** A small window (ide.css) has no room beside the code: there the side bar lies over it, only as long as it is needed.
+   *  What was chosen for a wide window stays, so making the window wide again brings everything back. */
+  private small = matchMedia('(max-width: 760px)');
+  private sideBeside = memo.get('side.visible', true);
+  private sideOver = this.sideBeside;
+  get sideVisible() { return this.small.matches ? this.sideOver : this.sideBeside; }
+  set sideVisible(on: boolean) { if (this.small.matches) this.sideOver = on; else this.sideBeside = on; }
   panelVisible = memo.get('panel.visible', false);
   panelMax = false;
   readonly layoutChanged = new Emitter();
@@ -67,6 +74,10 @@ export class Workbench {
       memo.set('panel.height', hgt);
     }, () => this.panel.getBoundingClientRect().height);
     new ResizeObserver(() => this.relayout()).observe(this.main);
+    this.small.addEventListener('change', () => { this.sideOver = false; if (this.sideVisible) this.showSide(this.activeSide, false, false); else this.apply(); });
+    // over the code: a click beside it, Escape, or opening something closes it again
+    body.addEventListener('click', (e) => { if (e.target === body) this.uncover(); });
+    this.side.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented && !(e.target as Element).matches('input, textarea')) this.uncover(); });
     settings.changed.on((k) => { if (k === 'workbench.sideBar.location') this.apply(); });
     this.apply();
   }
@@ -85,13 +96,16 @@ export class Workbench {
     sash.addEventListener('dblclick', () => { if (sash.classList.contains('h')) this.togglePanelMax(); });
   }
   relayout() { this.editors.layout(); this.layoutChanged.emit(); }
+  /** Takes the side bar off the code (small windows only). */
+  uncover() { if (this.small.matches && this.sideOver) this.toggleSide(); }
 
   private apply() {
     this.root.classList.toggle('side-right', settings.get('workbench.sideBar.location') === 'right');
     this.root.classList.toggle('no-side', !this.sideVisible);
     this.root.classList.toggle('no-panel', !this.panelVisible);
     this.root.classList.toggle('panel-max', this.panelMax && this.panelVisible);
-    memo.set('side.visible', this.sideVisible); memo.set('panel.visible', this.panelVisible);
+    this.main.inert = this.small.matches && this.sideVisible; // what lies under the side bar cannot be clicked by mistake
+    memo.set('side.visible', this.sideBeside); memo.set('panel.visible', this.panelVisible);
     this.paintActivity();
     requestAnimationFrame(() => this.relayout());
   }
@@ -160,7 +174,7 @@ export class Workbench {
     this.activePanel = id;
     memo.set('panel.view', id);
     for (const x of this.panelViews) x.el.hidden = x !== v;
-    if (reveal) this.panelVisible = true;
+    if (reveal && !this.panelVisible) { this.panelVisible = true; this.sideOver = false; }
     this.paintPanelTabs();
     this.apply();
     if (this.panelVisible) requestAnimationFrame(() => v.onShow?.());
@@ -233,6 +247,10 @@ export class Workbench {
       btn.classList.add('on');
       showMenu(r.left, r.bottom, this.toItems(m.items()), { onClose: () => { btn.classList.remove('on'); if (open === btn) open = null; } });
     };
+    // narrow windows: all the menus behind one button (ide.css), as the desktop editor does
+    const all = h('button', { class: 'ide-menubar-all', type: 'button', role: 'menuitem', 'aria-haspopup': 'true', 'aria-label': 'Menu', title: 'Menu' }, icon('menu'));
+    all.addEventListener('click', () => { const r = all.getBoundingClientRect(); showMenu(r.left, r.bottom, menus.map((m) => ({ label: m.label, run: () => show(all, m) }))); });
+    this.menubar.append(all);
     for (const m of menus) {
       const btn = h('button', { class: 'ide-menubar-btn', type: 'button', role: 'menuitem', 'aria-haspopup': 'true' }, m.label);
       btn.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); if (open === btn) { closeMenus(); btn.classList.remove('on'); open = null; } else show(btn, m); });

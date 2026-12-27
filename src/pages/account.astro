@@ -103,16 +103,17 @@ const knownYear = settings.years.includes(user.profile.year);
 <style>
   .pr { position: relative; min-height: 100dvh; padding: calc(var(--nav-h) + 44px) 0 100px; background: var(--hero-bg); color: var(--hero-text); isolation: isolate; overflow: hidden; overflow: clip; }
   .pr-sky { position: absolute; inset: 0; z-index: -1; background: radial-gradient(circle at 85% 0%, color-mix(in oklab, #7cb1ff 30%, transparent), transparent 45%), radial-gradient(circle at 0% 20%, color-mix(in oklab, #c8ff4d 22%, transparent), transparent 40%); }
-  .pr-in { display: grid; gap: 28px; }
+  .pr-in { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .pr-head { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+  .pr-head > div { min-width: 0; overflow-wrap: anywhere; } /* a long email or name goes on in the next line */
   .pr-av { display: grid; place-items: center; width: 84px; height: 84px; border-radius: 26px; font: 700 28px var(--font-display); color: #0b0d10; background: linear-gradient(135deg, #c8ff4d, #7cb1ff); box-shadow: 0 18px 40px -16px #7cb1ff; }
   .pr-k { font-size: 12px; color: var(--hero-accent); }
   .pr-head h1 { font-size: clamp(2rem, 1.2rem + 3vw, 3.6rem); letter-spacing: -.05em; line-height: 1; }
   .pr-mail { margin-top: 4px; color: var(--hero-dim); font-size: 13px; }
   .pr-out { margin-left: auto; }
-  .pr-grid { display: grid; gap: 18px; }
-  @media (min-width: 980px) { .pr-grid { grid-template-columns: 1fr 1fr; align-items: start; } }
-  .pr-col { display: grid; gap: 18px; }
+  .pr-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  @media (min-width: 980px) { .pr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+  .pr-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .pr-card { padding: 24px; display: grid; gap: 14px; }
   .pr-card h2 { font-size: var(--fs-lg); letter-spacing: -.02em; }
   label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }

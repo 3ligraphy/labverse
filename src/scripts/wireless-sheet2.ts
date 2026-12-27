@@ -27,14 +27,22 @@ function initExplorer(fig: HTMLElement) {
   let i = Number(fig.dataset.i), j = Number(fig.dataset.j);
   let selected: Hex = { q: 0, r: 0 };
 
+  let width = svg.clientWidth || 600;
+
   const render = () => {
     const n = clusterSize(i, j);
     const t = tiling(i, j);
     const rings = triangle ? Math.max(3, i + j + 1) : Math.min(11, Math.max(4, i + j + 2));
     const cells = grid(rings);
     const size = 560 / (Math.sqrt(3) * (2 * rings + 1));
+    const pad = 8, w = Math.sqrt(3) * size * (2 * rings + 1), h = size * (3 * rings + 2);
+    // drawing units in one screen pixel: a narrow window shrinks the drawing, but its letters stay readable
+    const unit = Math.max((w + 2 * pad) / width, (h + 2 * pad) / 520);
+    const letters = Math.min(Math.max(10, 9.5 * unit), (Math.sqrt(3) * size * 0.92) / (0.62 * String(n).length));
+    svg.style.setProperty('--lbl', `${letters.toFixed(1)}px`);
+    svg.style.setProperty('--tag', `${Math.max(15, Math.min(13 * unit, size * 1.1)).toFixed(1)}px`);
     const showBorders = $<HTMLInputElement>(fig, '[data-borders]')?.checked ?? true;
-    const showLabels = ($<HTMLInputElement>(fig, '[data-labels]')?.checked ?? true) && size >= 11;
+    const showLabels = ($<HTMLInputElement>(fig, '[data-labels]')?.checked ?? true) && letters / unit >= 7;
     const showTier = triangle || ($<HTMLInputElement>(fig, '[data-tier]')?.checked ?? true);
     if (Math.max(Math.abs(selected.q), Math.abs(selected.r), Math.abs(selected.q + selected.r)) > rings) selected = { q: 0, r: 0 };
     const selLabel = t.label(selected);
@@ -94,7 +102,6 @@ function initExplorer(fig: HTMLElement) {
         overlay += `<text class="tag w" x="${s.x - size * 1.3}" y="${s.y}">C1</text><text class="tag w" x="${m.x + size * 0.9}" y="${m.y + size * 0.9}">C2</text><text class="tag w" x="${e.x + size * 1.3}" y="${e.y}">C1</text>`;
       }
     }
-    const pad = 8, w = Math.sqrt(3) * size * (2 * rings + 1), h = size * (3 * rings + 2);
     svg.setAttribute('viewBox', `${-w / 2 - pad} ${-h / 2 - pad} ${w + 2 * pad} ${h + 2 * pad}`);
     svg.innerHTML = `<defs><marker id="cx-arrow-${fig.dataset.uid}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#ffd166"/></marker></defs>${cellsSvg}${borders}${labels}${overlay}`;
     svg.setAttribute('aria-label', `Hexagonal grid of clusters with ${n} cells each, shift i = ${i}, j = ${j}. Channel set ${selLabel + 1} is highlighted.`);
@@ -131,6 +138,7 @@ function initExplorer(fig: HTMLElement) {
   });
   fig.addEventListener('change', (e) => { if ((e.target as Element).matches('input[type=checkbox]')) render(); });
   render();
+  new ResizeObserver(() => { const now = svg.clientWidth; if (now && Math.abs(now - width) > 2) { width = now; render(); } }).observe(svg);
 }
 
 /* ------------------------------------------------------------------ shift checks */

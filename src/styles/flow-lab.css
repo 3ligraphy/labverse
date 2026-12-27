@@ -1,10 +1,10 @@
 /* Flowchart widgets (src/lab/flow/ui.ts) inside C++ kit blocks (.cx-block). Colours: each shape kind has its own
    tint so students learn the shapes; running / wrong / selected states use the accent, danger and dashes. */
 .cx-k-flowchart { --kc: #ff8ad8; }
-.fc { display: grid; gap: 12px; min-width: 0; }
+.fc { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
 .fc-stage, .fc-canvas { border: 1px solid var(--line); border-radius: 12px; background: var(--code-bg, var(--surface-2)); padding: 10px; overflow-x: auto; min-width: 0; }
 .fc-stage .fc-svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
-.fc-canvas { position: relative; max-height: 640px; overflow: auto; outline-offset: 2px; }
+.fc-canvas { position: relative; outline-offset: 2px; } /* as high as the chart: only the page scrolls up and down */
 .fc-canvas .fc-svg { display: block; max-width: none; }
 .fc-shape { fill: var(--surface); stroke: var(--text-3); stroke-width: 1.6; transition: stroke 0.15s ease-out, fill 0.15s ease-out; }
 .fc-terminal .fc-shape { fill: color-mix(in oklab, #34d399 16%, var(--surface)); stroke: #34d399; }
@@ -37,12 +37,12 @@
 .fc-text-input, .fc-input, .fc-answer, .fc-select { flex: 1 1 auto; min-width: 0; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line-2, var(--line)); background: var(--surface); color: var(--text); font-size: 14px; }
 .fc-answer { width: 100%; resize: vertical; }
 .fc-hint { margin: 0 !important; font-size: 12px; color: var(--text-3); }
-.fc-run { display: grid; gap: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); }
+.fc-run { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); }
 .fc-run-out { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; }
-@media (max-width: 560px) { .fc-run-out { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .fc-run-out { grid-template-columns: minmax(0, 1fr); } }
 .fc-k { margin: 0 0 4px !important; font-size: 11px; letter-spacing: 0.04em; color: var(--text-3); }
 .fc-screen { margin: 0; min-height: 48px; max-height: 180px; overflow: auto; padding: 8px 10px; border-radius: 8px; background: var(--code-bg, #0b0f14); color: var(--text); font-size: 13px; white-space: pre-wrap; }
-.fc-vars { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 13px; }
+.fc-vars { margin: 0; overflow-wrap: anywhere; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; font-size: 13px; }
 .fc-vars dt { color: var(--text-2); }
 .fc-vars dd { margin: 0; color: var(--text); }
 .fc-dim { color: var(--text-3); }

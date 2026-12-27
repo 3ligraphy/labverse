@@ -2,6 +2,7 @@
  * Code exercises and live demos: editor (file tabs) + live preview (phone or browser frame) + console.
  * The preview updates as you type; Check runs the exercise's checks against the running app.
  */
+import { fitRow } from '@/scripts/fit-row';
 import { openInEditor } from './open-in-editor.ts';
 import { compileAll } from '../engine/compile.ts';
 import { evaluate, lintFiles, type AppRunner } from '../engine/checks.ts';
@@ -54,7 +55,8 @@ export class Workbench {
     this.files = { ...this.starter, ...(saved ?? {}) };
     this.paths = Object.keys(this.starter);
 
-    this.tabs = h('div', { class: 'wb-files', role: 'tablist', 'aria-label': 'Files' });
+    this.tabs = h('div', { class: 'wb-tabs', role: 'tablist', 'aria-label': 'Files' });
+    const files = h('div', { class: 'wb-files' }, this.tabs);
     this.errorBar = h('div', { class: 'wb-error', role: 'status', hidden: true });
     this.consoleList = h('ol', { class: 'wb-log' });
     this.consoleCount = h('span', { class: 'wb-log-n mono' });
@@ -74,7 +76,7 @@ export class Workbench {
       'div',
       { class: 'wb', 'data-frame': this.frame, 'data-view': 'code' },
       h('div', { class: 'wb-switch', role: 'group', 'aria-label': 'Show the code or the preview' }, h('button', { type: 'button', 'data-v': 'code', 'aria-pressed': 'true', onclick: view('code') }, 'Code'), h('button', { type: 'button', 'data-v': 'preview', 'aria-pressed': 'false', onclick: view('preview') }, 'Preview')),
-      h('div', { class: 'wb-code' }, this.tabs, editorHost),
+      h('div', { class: 'wb-code' }, files, editorHost),
       h(
         'div',
         { class: 'wb-run' },
@@ -138,6 +140,7 @@ export class Workbench {
     });
     for (const path of this.paths) this.editor.addFile(path, this.files[path], this.readOnly.has(path));
     this.renderTabs();
+    fitRow(files, { items: '.wb-tab', label: 'More files' });
     this.editor.show(this.paths[0]);
 
     this.preview = this.newPreview();
@@ -203,6 +206,7 @@ export class Workbench {
             role: 'tab',
             class: 'wb-tab mono',
             'aria-selected': String(path === (this.editor?.current || this.paths[0])),
+            'data-fit-label': path,
             onclick: () => {
               this.sync();
               this.editor.show(path);

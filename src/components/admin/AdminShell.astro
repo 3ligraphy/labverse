@@ -76,10 +76,16 @@ if (current && !tabItems.includes(current)) tabItems[3] = current;
 const short: Record<string, string> = { discussion: 'Discussion', 'question-bank': 'Questions', marking: 'Marking', resets: 'Passwords', home: 'Home', sessions: 'Attendance', attendance: 'Warnings', progress: 'Progress', stats: 'Stats', submissions: 'Projects', canvas: 'Canvas', assessment: 'Assessment', team: 'Team', banner: 'Banners', builder: 'Builder', teams: 'Teams', catalogue: 'Catalogue', components: 'Components', accounts: 'Accounts', cms: 'CMS' };
 ---
 <div class="ash" data-ash-active={active}>
-  <!-- phones: no site navbar on admin pages, so Back and light/dark sit in a slim bar on top -->
+  <!-- phones and small windows: no site navbar on admin pages, so Back, the tools and light/dark sit in a slim bar on top.
+       Phones have the tools in the tab bar below instead. As many tools as fit; "All tools" opens the whole menu. -->
   <div class="ash-phonebar">
     <a class="ash-back" href="/" data-ash-back>← Back</a>
     <b>Admin</b>
+    <nav class="ash-pills" aria-label="Admin sections">
+      <div data-fit-row data-fit-own data-ash-pills>
+        {allItems.map((i) => <a href={i.href} data-astro-reload={i.key === 'discussion' ? '' : undefined} aria-current={i.key === active ? 'page' : undefined} data-fit-label={i.label}>{i.label}{i.key === 'resets' && <span class="ash-badge" data-reset-badge hidden></span>}{i.key === 'submissions' && <span class="ash-badge" data-sub-badge hidden></span>}</a>)}
+      </div>
+    </nav>
     <button type="button" class="icon-btn" data-theme-toggle aria-label="Switch between light and dark"><Icon name="sun" class="i-sun" size={18} /><Icon name="moon" class="i-moon" size={18} /></button>
   </div>
   <aside class="ash-side" aria-label="Admin">
@@ -112,7 +118,7 @@ const short: Record<string, string> = { discussion: 'Discussion', 'question-bank
     <button type="button" class="ash-tab" data-ash-more aria-expanded="false" aria-controls="ash-more"><span class="ash-ic" aria-hidden="true"><Icon name="dots" size={15} /></span>More<span class="ash-badge dot" data-reset-badge hidden></span><span class="ash-badge dot" data-sub-badge hidden></span></button>
   </nav>
   <div class="ash-scrim" data-ash-scrim hidden></div>
-  <div class="ash-sheet" id="ash-more" data-ash-sheet hidden role="dialog" aria-label="Admin menu">
+  <div class="ash-sheet" id="ash-more" data-ash-sheet hidden role="dialog" aria-modal="true" aria-label="Admin menu" tabindex="-1">
     <div class="ash-sheet-head"><span class="ash-grab" aria-hidden="true"></span><b>Admin workspace</b><button type="button" class="ash-x" data-ash-close aria-label="Close"><Icon name="close" size={16} /></button></div>
     <div class="ash-me">
       <span class="ash-av" aria-hidden="true">{initials}</span>
@@ -175,7 +181,7 @@ const short: Record<string, string> = { discussion: 'Discussion', 'question-bank
   .ash-foot a, .ash-foot button { padding: 6px 10px; border-radius: 8px; color: var(--text-3); text-align: left; background: none; border: 0; cursor: pointer; font: inherit; }
   .ash-foot a:hover, .ash-foot button:hover { color: var(--text); background: var(--surface-2); }
   .ash-main { min-width: 0; }
-  .ash-badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; display: inline-grid; place-items: center; background: var(--danger); color: #fff; font: 700 11px var(--font-mono); }
+  .ash-badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; display: inline-grid; place-items: center; background: var(--danger); color: var(--bg); font: 700 11px var(--font-mono); }
   .ash-badge.dot { position: absolute; top: 4px; right: calc(50% - 20px); min-width: 9px; height: 9px; padding: 0; font-size: 0; }
   .ash-badge[hidden] { display: none; }
   body:has(.ash) .footer { display: none; }
@@ -186,73 +192,78 @@ const short: Record<string, string> = { discussion: 'Discussion', 'question-bank
     background: linear-gradient(180deg, color-mix(in oklab, var(--surface) 92%, transparent), color-mix(in oklab, var(--surface) 80%, transparent));
     border-color: color-mix(in oklab, var(--line-2) 80%, transparent); box-shadow: 0 1px 0 color-mix(in oklab, var(--text) 5%, transparent) inset, 0 20px 50px -34px rgb(0 0 0 / .45); }
   /* (no backdrop-filter on cards: Chrome renders the text inside them soft) */
-  /* tablets: the menu row sits above the page, so the page doesn't need its own clearance for the header */
-  @media (max-width: 1099px) { .ash-main > :first-child { padding-top: 24px !important; } }
-
-  /* phones: an app layout — bottom tab bar + "More" sheet instead of the menu row */
-  .ash-tabbar, .ash-scrim, .ash-sheet { display: none; }
-  @media (max-width: 719px) {
+  .ash-pills, .ash-tabbar, .ash-scrim, .ash-sheet { display: none; }
+  /* without the sidebar (phones and small windows): one slim bar that stays on top, and the whole menu in a sheet */
+  @media (max-width: 1099px) {
+    :root:has(.ash) { --bar-top: calc(var(--nav-h) + 57px); } /* what sticks to the top of a page stands under the bar */
     .ash-side { display: none; }
-    .ash-phonebar { position: sticky; top: 0; z-index: 90; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 16px;
+    .ash-main > :first-child { padding-top: 24px !important; } /* the bar is in the page, so no clearance for a header */
+    .ash-phonebar { position: sticky; top: var(--nav-h); z-index: 90; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 57px; padding: 0 16px;
       background: var(--bar-raised); border-bottom: 1px solid var(--line); }
     .ash-phonebar b { font-family: var(--font-display); font-size: 15px; }
-    .ash-main > :first-child { padding-top: calc(var(--nav-h) + 18px) !important; padding-bottom: calc(96px + env(safe-area-inset-bottom)) !important; }
-    .ash-tabbar { position: fixed; z-index: 95; left: 0; right: 0; bottom: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
-      padding: 6px 6px calc(env(safe-area-inset-bottom) + 6px); background: var(--bar-raised); border-top: 1px solid var(--line); }
-    .ash-tab { position: relative; display: grid; justify-items: center; gap: 3px; padding: 5px 0 3px; border: 0; background: none; color: var(--text-3); font: 600 12px var(--font-body); -webkit-tap-highlight-color: transparent; }
-    .ash-tab .ash-ic { width: 28px; height: 28px; border-radius: 9px; font-size: 13px; }
-    .ash-tab[aria-current='page'] { color: var(--text); }
-    .ash-tab[aria-current='page'] .ash-ic { background: var(--accent); color: var(--accent-ink); box-shadow: 0 6px 16px -6px var(--accent-glow); }
-    .ash-tab:active { transform: scale(.94); }
+    .ash-phonebar > :is(.ash-back, .icon-btn) { flex: none; }
     .ash-scrim:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 110; background: rgb(5 8 12 / .45); backdrop-filter: blur(2px); }
-    .ash-sheet:not([hidden]) { display: grid; gap: 14px; position: fixed; z-index: 111; left: 0; right: 0; bottom: 0; max-height: 86dvh; overflow: auto; padding: 0 16px calc(env(safe-area-inset-bottom) + 18px);
+    .ash-sheet:not([hidden]) { display: grid; gap: 14px; position: fixed; z-index: 111; left: 0; right: 0; bottom: 0; max-height: 86dvh; overflow: auto; overscroll-behavior: contain; padding: 0 16px calc(env(safe-area-inset-bottom) + 18px);
       border-radius: 22px 22px 0 0; background: var(--surface); box-shadow: 0 -20px 60px -20px rgb(0 0 0 / .5); animation: ash-up .28s cubic-bezier(.2,.8,.2,1); }
+    .ash-sheet:focus { outline: none; }
     @keyframes ash-up { from { transform: translateY(100%); } }
     /* <main> is its own stacking layer (page transitions), so the sheet can't rise above the fixed header: lower the header instead */
     body:has([data-ash-sheet]:not([hidden])) .nav { z-index: 0; }
     .ash-sheet-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; margin: 0 -16px; padding: 18px 16px 10px; background: var(--surface); border-bottom: 1px solid var(--line); }
     .ash-sheet-head b { font-size: 16px; }
     .ash-grab { position: absolute; left: 50%; top: 7px; width: 40px; height: 5px; margin-left: -20px; border-radius: 99px; background: var(--line-2); }
-    .ash-x { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--surface-2); color: var(--text-2); }
-    .ash-sheet > * { grid-area: auto; min-width: 0; } /* the tablet rules name grid areas for the sidebar's copies */
-    .ash-sheet .ash-gt { display: block !important; padding: 0 2px; }
-    .ash-sheet .ash-me { grid-area: auto; padding: 10px 12px; }
+    .ash-x { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--surface-2); color: var(--text-2); }
+    .ash-sheet .ash-gt { padding: 0 2px; }
+    .ash-sheet .ash-me { padding: 10px 12px; }
     .ash-sheet-group { display: grid; gap: 6px; }
-    .ash-sheet-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .ash-sheet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 8px; }
     .ash-sheet-item { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 10px; border-radius: 14px; border: 1px solid var(--line-2); background: var(--bg); color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.25; }
+    .ash-sheet-item:hover { border-color: var(--text-3); }
     .ash-sheet-item.on { border-color: var(--accent-text); background: var(--accent-soft); }
     .ash-sheet-item.on .ash-ic { background: var(--accent); color: var(--accent-ink); }
     .ash-sheet-foot { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    .ash-sheet-foot a, .ash-sheet-foot button { display: grid; place-items: center; min-height: 44px; border-radius: 12px; border: 1px solid var(--line-2); background: none; color: var(--text-2); font: 600 12.5px var(--font-body); }
+    .ash-sheet-foot a, .ash-sheet-foot button { display: grid; place-items: center; min-height: 44px; border-radius: 12px; border: 1px solid var(--line-2); background: none; color: var(--text-2); font: 600 12.5px var(--font-body); cursor: pointer; }
     .ash-sheet-foot button { color: var(--danger); }
   }
-  .ash-main :is(h1) { color: var(--text); }
-  /* phones and tablets: who's signed in + profile/sign out on one row, the menu as a swipeable row of pills.
-     Kept after the desktop rules so it wins over them. */
-  @media (max-width: 1099px) {
-    .ash-side { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "top top" "me foot" "nav nav"; align-items: center; gap: 10px;
-      padding: calc(var(--nav-h) + 12px) 16px 12px; border-right: 0; border-bottom: 1px solid var(--line); }
-    .ash-brand, .ash-gt, .ash-module-menu { display: none !important; }
-    .ash-top { grid-area: top; }
-    .ash-nav { flex-wrap: nowrap; }
-    .ash-me { grid-area: me; min-width: 0; padding: 8px 10px; }
-    .ash-me > span:last-child { min-width: 0; }
-    .ash-me b, .ash-me small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .ash-av { width: 30px; height: 30px; border-radius: 9px; font-size: 12px; }
-    .ash-foot { grid-area: foot; display: flex; gap: 4px; padding-top: 0; border-top: 0; }
-    .ash-foot a, .ash-foot button { padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 999px; white-space: nowrap; color: var(--text-2); }
-    .ash-nav { grid-area: nav; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; scroll-padding-inline: 16px; }
-    .ash-nav::-webkit-scrollbar { display: none; }
-    .ash-nav .ash-group { display: contents; }
-    .ash-link { flex: none; white-space: nowrap; padding: 6px 12px 6px 6px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--surface); }
-    .ash-link.on { border-color: color-mix(in oklab, var(--accent-text) 60%, transparent); background: var(--accent-soft); }
-    .ash-link.on::before { display: none; }
+  /* small windows: the tools in the bar, the sheet hangs from it */
+  @media (min-width: 720px) and (max-width: 1099px) {
+    .ash-phonebar > b, .ash-grab { display: none; }
+    .ash-pills { display: block; flex: 1 1 0; min-width: 0; }
+    .ash-pills [data-fit-row] { column-gap: 4px; }
+    .ash-pills a { display: inline-flex; align-items: center; gap: 7px; height: var(--fit-h); padding: 0 11px; border-radius: 999px; font-size: 13px; color: var(--text-2); white-space: nowrap; transition: background var(--t-fast), color var(--t-fast); }
+    .ash-pills a:hover { color: var(--text); background: var(--surface-2); }
+    .ash-pills :is(a[aria-current='page'], .fit-more[data-here]) { color: var(--text); font-weight: 600; background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent-text) 45%, transparent); }
+    .ash-pills .ash-badge { margin-left: 0; }
+    .ash-pills .fit-more { position: relative; }
+    /* something waits behind "All tools" */
+    .ash-pills [data-fit-row]:has([data-off] .ash-badge:not([hidden])) .fit-more::after { content: ''; position: absolute; top: 1px; right: 2px; width: 9px; height: 9px; border-radius: 50%; background: var(--danger); }
+    .ash-sheet:not([hidden]) { top: calc(var(--bar-top) + 8px); bottom: auto; width: min(760px, 100vw - 32px); max-height: calc(100dvh - var(--bar-top) - 24px); margin-inline: auto; border-radius: 22px; border: 1px solid var(--line-2); box-shadow: var(--shadow-lg); animation-name: ash-down; }
+    @keyframes ash-down { from { transform: translateY(-10px); opacity: 0; } }
   }
+  /* a phone held sideways, or a page enlarged to 400 %: the bar at the top goes away with the page, the one at the bottom stays */
+  @media (max-width: 719px) and (max-height: 480px) {
+    :root:has(.ash) { --bar-top: 0px; }
+    .ash-phonebar { position: static; }
+  }
+  /* phones: an app layout — the first tools in a tab bar at the bottom, the rest under its "More" */
+  @media (max-width: 719px) {
+    .ash-main > :first-child { padding-top: calc(var(--nav-h) + 18px) !important; padding-bottom: calc(96px + env(safe-area-inset-bottom)) !important; }
+    .ash-tabbar { position: fixed; z-index: 95; left: 0; right: 0; bottom: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+      padding: 6px 6px calc(env(safe-area-inset-bottom) + 6px); background: var(--bar-raised); border-top: 1px solid var(--line); }
+    .ash-tab { position: relative; display: grid; justify-items: center; gap: 3px; padding: 5px 0 3px; border: 0; background: none; color: var(--text-3); font: 600 12px var(--font-body); -webkit-tap-highlight-color: transparent; }
+    @media (max-width: 359px) { .ash-tab { font-size: 10.5px; } }
+    .ash-tab .ash-ic { width: 28px; height: 28px; border-radius: 9px; font-size: 13px; }
+    .ash-tab[aria-current='page'] { color: var(--text); }
+    .ash-tab[aria-current='page'] .ash-ic { background: var(--accent); color: var(--accent-ink); box-shadow: 0 6px 16px -6px var(--accent-glow); }
+    .ash-tab:active { transform: scale(.94); }
+  }
+  .ash-main :is(h1) { color: var(--text); }
 </style>
 
 <script>
   import { onPageLoad } from '@/scripts/page-load';
   import { safeFetch } from '@/scripts/net';
+  import { fitRow } from '@/scripts/fit-row';
   /** The red badge on "Password requests": how many students are waiting for a TA (refreshed every minute). */
   let badgeTimer = 0;
   const refreshBadge = async () => {
@@ -287,21 +298,33 @@ const short: Record<string, string> = { discussion: 'Discussion', 'question-bank
     void refreshSubmissions();
     clearInterval(badgeTimer);
     badgeTimer = window.setInterval(() => { if (document.visibilityState === 'visible') { void refreshBadge(); void refreshSubmissions(); } }, 120_000);
-    // Phones: scroll the menu row so the current page's pill is visible (without moving the page).
-    const nav = document.querySelector<HTMLElement>('.ash-nav');
-    const on = nav?.querySelector<HTMLElement>('.ash-link.on');
-    if (nav && on && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = on.offsetLeft - nav.offsetLeft - 16;
-    // phones: the "More" sheet
+    // without the sidebar: the whole menu in a sheet, opened from "More" (phones) or "All tools" (small windows)
     const more = document.querySelector<HTMLButtonElement>('[data-ash-more]');
+    const pills = document.querySelector<HTMLElement>('[data-ash-pills]');
     const sheet = document.querySelector<HTMLElement>('[data-ash-sheet]');
     const scrim = document.querySelector<HTMLElement>('[data-ash-scrim]');
-    if (more && sheet && scrim && !more.dataset.wired) {
+    if (more && pills && sheet && scrim && !more.dataset.wired) {
       more.dataset.wired = '1';
-      const show = (open: boolean) => { sheet.hidden = !open; scrim.hidden = !open; more.setAttribute('aria-expanded', String(open)); document.body.style.overflow = open ? 'hidden' : ''; };
-      more.addEventListener('click', () => show(sheet.hidden !== false));
+      let from: HTMLElement = more;
+      const all = fitRow(pills, { label: 'All tools', keep: true, open: (button) => { from = button; show(Boolean(sheet.hidden)); } });
+      const openers = [more, all].filter((b) => b !== null);
+      all?.setAttribute('aria-controls', sheet.id);
+      const show = (open: boolean) => {
+        const was = !sheet.hidden;
+        sheet.hidden = !open;
+        scrim.hidden = !open;
+        openers.forEach((b) => b.setAttribute('aria-expanded', String(open)));
+        // the page behind rests; it is only locked where that does not take a scrollbar away and move everything
+        document.querySelectorAll<HTMLElement>('.ash-main, .ash-phonebar, .ash-tabbar').forEach((part) => (part.inert = open));
+        document.body.style.overflow = open && innerWidth === document.documentElement.clientWidth ? 'hidden' : '';
+        if (open) sheet.focus({ preventScroll: true });
+        else if (was) from.focus({ preventScroll: true });
+      };
+      more.addEventListener('click', () => { from = more; show(Boolean(sheet.hidden)); });
       scrim.addEventListener('click', () => show(false));
       sheet.querySelector('[data-ash-close]')?.addEventListener('click', () => show(false));
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sheet.hidden) show(false); });
+      matchMedia('(min-width: 1100px)').addEventListener('change', (e) => { if (e.matches && !sheet.hidden) show(false); }); // the sidebar is back
     }
     document.querySelectorAll('[data-ash-out]').forEach((b) => b.addEventListener('click', async () => {
       const r = await safeFetch('/api/auth/logout', { method: 'POST' });

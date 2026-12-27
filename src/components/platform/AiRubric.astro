@@ -99,7 +99,7 @@ const sections = [...source.matchAll(/^## (.+)$/gm)].map((m) => ({ title: m[1], 
   .nx-rb-body :global(h2) { scroll-margin-top: calc(var(--nav-h) + 24px); margin-top: 56px; font-family: var(--font-display); text-transform: uppercase; }
   .nx-rb-body :global(p), .nx-rb-body :global(ol), .nx-rb-body :global(ul) { max-width: 72ch; }
   /* wide tables (the marking rubric has 8 columns) scroll sideways instead of widening the page */
-  .nx-rb-body :global(table) { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 14px; }
+  .nx-rb-body :global(table) { border-collapse: collapse; font-size: 14px; } /* its box scrolls (app.ts, wide.ts) */
   .nx-rb-body :global(th), .nx-rb-body :global(td) { min-width: 120px; padding: 10px 12px; border: 1px solid var(--line-2); vertical-align: top; text-align: left; }
   .nx-rb-body :global(th) { background: var(--surface-2); font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.04em; }
   .nx-rb-body :global(td:first-child) { min-width: 0; font-weight: 600; }

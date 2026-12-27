@@ -67,9 +67,12 @@ export function mountCanvas(root: HTMLElement, cfg: CanvasConfig) {
   const publishBtn = $<HTMLButtonElement>('[data-cv-publish]');
   const zoomLabel = $('[data-cv-zoom]');
   const outline = $('[data-cv-outline]');
-  const phone = matchMedia('(max-width: 760px)');
+  const phone = matchMedia('(max-width: 900px)'); // the same number as in Canvas.astro
   /** Phone "+" between two steps: the new node goes after this one. */
   let insertAfter: string | null = null;
+
+  /** Smallest zoom of the first view: below it the words on the nodes cannot be read. */
+  const READABLE = 0.7;
 
   /* ------------------------------------------------------------ helpers */
 
@@ -282,7 +285,7 @@ export function mountCanvas(root: HTMLElement, cfg: CanvasConfig) {
   function setMode(mode: 'outline' | 'canvas') {
     root.dataset.mode = mode;
     root.querySelectorAll<HTMLElement>('[data-cv-mode-btn]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cvModeBtn === mode)));
-    if (mode === 'canvas') requestAnimationFrame(() => { renderEdges(); fit(); });
+    if (mode === 'canvas') requestAnimationFrame(() => { renderEdges(); fit(READABLE); });
   }
 
   const portPos = (n: FlowNode, side: 'in' | 'out') => {
@@ -553,15 +556,17 @@ export function mountCanvas(root: HTMLElement, cfg: CanvasConfig) {
     });
   }
 
-  function fit() {
+  /** Everything on the screen, but never smaller than `least`: a flow that is longer than that starts with its first node. */
+  function fit(least = 0.3) {
     if (!flow.nodes.length) return;
     const xs = flow.nodes.map((n) => n.x), ys = flow.nodes.map((n) => n.y);
     const minX = Math.min(...xs) - 40, minY = Math.min(...ys) - 40;
     const maxX = Math.max(...xs) + NODE_W + 40, maxY = Math.max(...ys) + 160;
     const r = stage.getBoundingClientRect();
-    view.k = Math.max(0.3, Math.min(1.2, Math.min(r.width / (maxX - minX), r.height / (maxY - minY))));
-    view.x = (r.width - (maxX - minX) * view.k) / 2 - minX * view.k;
-    view.y = (r.height - (maxY - minY) * view.k) / 2 - minY * view.k;
+    const w = maxX - minX, h = maxY - minY;
+    view.k = Math.max(least, Math.min(1.2, r.width / w, r.height / h));
+    view.x = Math.max(0, (r.width - w * view.k) / 2) - minX * view.k;
+    view.y = Math.max(0, (r.height - h * view.k) / 2) - minY * view.k;
     applyView();
   }
 
@@ -846,7 +851,7 @@ export function mountCanvas(root: HTMLElement, cfg: CanvasConfig) {
   });
 
   $('[data-cv-save]').addEventListener('click', () => void save());
-  $('[data-cv-fit]').addEventListener('click', fit);
+  $('[data-cv-fit]').addEventListener('click', () => fit());
   $('[data-cv-layout]').addEventListener('click', autoLayout);
   $('[data-cv-zoom-in]').addEventListener('click', () => zoomAt(1.2));
   $('[data-cv-zoom-out]').addEventListener('click', () => zoomAt(1 / 1.2));
@@ -922,7 +927,16 @@ export function mountCanvas(root: HTMLElement, cfg: CanvasConfig) {
   renderNodes();
   renderInspector();
   applyView();
-  requestAnimationFrame(() => { renderEdges(); fit(); });
+  requestAnimationFrame(() => { renderEdges(); fit(READABLE); });
+  // the window changes: what was in the middle stays in the middle
+  let across = stage.clientWidth;
+  new ResizeObserver(() => {
+    const now = stage.clientWidth;
+    if (now === across) return;
+    if (now && across) { view.x += (now - across) / 2; applyView(); }
+    else if (now) { renderEdges(); fit(READABLE); } // it was away: the phone layout showed the list of steps
+    across = now;
+  }).observe(stage);
   setDirty(groupedLegacyLabs);
   if (groupedLegacyLabs) status.textContent = 'Labs grouped into Week 1 — save changes';
 }

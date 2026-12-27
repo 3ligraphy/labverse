@@ -181,6 +181,8 @@ export function mountStart(lab: string) {
       if (!target || target.closest('[data-lab-start]') || target.closest('[data-gate-note]') || target.closest('a,.copy-btn') || target.closest('[data-walkthrough],[data-free]')) return;
       // Practice and staff preview: exercises and demos work, but attendance and submissions still need a session.
       if (/^(practice|staff)$/.test(labRoot.dataset.sessionAccess ?? '') && !target.closest('[data-repo-submit],[data-checkin]')) return;
+      // looking around records nothing: the bar of a wide list and the "More" of a row always work
+      if (target.closest('.wide-rail,.fit-more')) return;
       // moving focus, scrolling and copying stay available, so keyboard users are never trapped
       if (event instanceof KeyboardEvent && (PASS_KEYS.test(event.key) || ((event.ctrlKey || event.metaKey) && /^[ac]$/i.test(event.key)))) return;
       // only what needs a session is held back: exercises, demos, editors, hand-in, check-in and Done ticks.
@@ -203,7 +205,7 @@ export function mountStart(lab: string) {
     labRoot.querySelectorAll('[data-gate-off]').forEach((el) => { el.removeAttribute('data-gate-off'); el.removeAttribute('aria-disabled'); });
     if (scope) labRoot.querySelectorAll<HTMLElement>(`:is(${scope}) :is(button, input, select, textarea), [data-task-check]:is(button, input)`).forEach((el) => {
       if (open && el.matches('[data-task-check]')) return;
-      if (el.closest('[data-gate-note]') || el.hasAttribute('aria-disabled')) return;
+      if (el.closest('[data-gate-note],.wide-rail,.fit-more') || el.hasAttribute('aria-disabled')) return;
       el.setAttribute('aria-disabled', 'true');
       el.setAttribute('data-gate-off', '');
     });

@@ -215,7 +215,7 @@ const sections = [
               <li style={`flex:${Math.max(minutes(p.time), 4)}; --c:${PART_COLORS[i % PART_COLORS.length]}; --i:${i}`}>
                 <a href={`#${p.id}`} data-plan-part={p.n}>
                   <span class="pb-fill" aria-hidden="true"></span>
-                  <span class="pb-n mono">PART {pad(Number(p.n))}</span>
+                  <span class="pb-n mono"><span class="pb-w">PART </span>{pad(Number(p.n))}</span>
                   <span class="pb-t">{p.title}</span>
                   <span class="pb-m">{p.time} · {p.tasks.length} {p.tasks.length === 1 ? unit.slice(0, -1) : unit}</span>
                 </a>
@@ -378,7 +378,7 @@ const sections = [
   @media (min-width: 1024px) { .lh-grid { grid-template-columns: 1fr 340px; gap: 64px; } }
   .lh-no { font-size: 12px; letter-spacing: 0.14em; color: var(--text-3); display: flex; align-items: baseline; gap: 10px; }
   .lh-no span { font-family: var(--font-display); font-size: 48px; letter-spacing: -0.05em; font-weight: 650; color: var(--accent-text); line-height: 0.9; }
-  .lh-title { margin-top: 12px; max-width: 24ch; font-size: clamp(2rem, 1.45rem + 2.3vw, 3.5rem); }
+  .lh-title { margin-top: 12px; max-width: 14.74em; font-size: clamp(2rem, 1.45rem + 2.3vw, 3.5rem); }
   .lh-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 24px; }
   .lh-chips .badge { display: inline-flex; align-items: center; gap: 6px; }
   .lh-me { margin-top: 14px; }
@@ -389,6 +389,7 @@ const sections = [
   /* progress dashboard */
   .dash { display: flex; align-items: center; gap: 20px; padding: 20px; border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-md); }
   .ring { position: relative; width: 104px; height: 104px; flex: none; }
+  @media (max-width: 400px) { .dash { gap: 14px; padding: 16px; } .ring { width: 84px; height: 84px; } }
   .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
   .ring .rb { fill: none; stroke: var(--line); stroke-width: 10; }
   .ring .rf { fill: none; stroke: var(--accent); stroke-width: 10; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; transition: stroke-dashoffset 900ms var(--ease-out); }
@@ -413,15 +414,18 @@ const sections = [
   .pb-fill { position: absolute; inset: 0; background: linear-gradient(90deg, color-mix(in oklab, var(--c) 28%, transparent), color-mix(in oklab, var(--c) 10%, transparent)); transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform 900ms var(--ease-out); }
   .pb-n, .pb-t, .pb-m { position: relative; }
   .pb-n { font-size: 12px; letter-spacing: 0.12em; color: var(--text-3); }
-  .pb-t { font-weight: 650; line-height: 1.3; color: var(--text); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+  .pb-t { font-weight: 650; line-height: 1.3; color: var(--text); }
   .pb-m { font-size: 12.5px; line-height: 1.4; color: var(--text-3); }
   .plan .plan-bar li { opacity: 0; transform: translateY(10px) scaleX(0.92); transform-origin: left; }
   .plan.in .plan-bar li { animation: plan-in 700ms var(--ease-out) forwards; animation-delay: calc(250ms + var(--i) * 150ms); }
   @keyframes plan-in { to { opacity: 1; transform: none; } }
   @media (max-width: 719px) {
-    /* phones: the parts scroll sideways instead of filling two screens before the first exercise */
-    .plan-bar { display: flex; flex-direction: row; gap: 8px; margin-inline: calc(var(--gutter) * -1); padding-inline: var(--gutter); overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: var(--gutter); scrollbar-width: none; }
-    .plan-bar li { flex: 0 0 min(64vw, 250px) !important; scroll-snap-align: start; }
+    /* phones: one short line per part, so the whole plan is on the screen: nothing to push sideways, nothing hidden */
+    .plan-bar { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 6px; }
+    .plan-bar a { grid-template-columns: 22px minmax(0, 1fr); align-content: center; gap: 0 12px; min-height: 52px; padding: 8px 14px; }
+    .pb-n { grid-row: 1 / 3; align-self: center; font-size: 14px; letter-spacing: 0; }
+    .pb-w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .pb-t, .pb-m { grid-column: 2; }
   }
   @media (prefers-reduced-motion: reduce) { .plan .plan-bar li { opacity: 1; transform: none; animation: none; } }
 

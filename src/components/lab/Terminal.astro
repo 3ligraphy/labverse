@@ -76,8 +76,10 @@ if (qr) {
   .tw-title { flex: 1; font-size: 12px; color: #7c8594; line-height: 1.35; }
   .term-win .copy-btn { color: #7c8594; }
   .term-win .copy-btn:hover { background: #232932; color: #eceef1; }
-  .tw-body { padding: 14px 16px 16px; font-size: 13px; line-height: 1.75; color: #aab1bd; overflow-x: auto; scrollbar-width: thin; }
-  .tl { display: flex; gap: 10px; white-space: pre; min-width: max-content; }
+  .tw-body { padding: 14px 16px 16px; font-size: 13px; line-height: 1.75; color: #aab1bd; }
+  /* a long line goes on in the next one, as in a real terminal */
+  .tl { display: flex; gap: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .tl .t { min-width: 0; }
   .tl .p { color: #c8ff4d; user-select: none; }
   .tl-cmd .t { color: #eceef1; font-weight: 500; }
   .tl-comment .t { color: #808a99; font-style: italic; }

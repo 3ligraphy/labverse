@@ -17,7 +17,7 @@ import bueLogo from '@/assets/branding/bue-logo.png';
 <style>
   .institution-brand { display: flex; flex: none; align-items: center; gap: 12px; width: fit-content; max-width: 100%; }
   /* small phones: the full lockup (~375px) is wider than the screen, so it may wrap and the BUE logo is smaller */
-  @media (max-width: 400px) { .institution-brand:not(.compact) { flex-wrap: wrap; } .institution-brand:not(.compact) .bue-mark img { width: 124px; } }
+  @media (max-width: 460px) { .institution-brand:not(.compact) { flex-wrap: wrap; } .institution-brand:not(.compact) .bue-mark img { width: 124px; } .institution-brand:not(.compact) .brand-rule { display: none; } }
   .bue-mark { display: grid; flex: none; place-items: center; padding: 9px 12px; border-radius: 12px; background: #fff; box-shadow: 0 0 0 1px rgb(15 23 42 / 0.12); }
   .bue-mark img { display: block; width: 154px; height: auto; }
   .brand-rule { width: 1px; height: 52px; background: var(--line-2); }
@@ -28,7 +28,7 @@ import bueLogo from '@/assets/branding/bue-logo.png';
   .ics-badge i { position: absolute; z-index: 1; right: 4px; bottom: 3px; font: 700 8px/1 var(--font-mono); color: rgb(255 255 255 / 0.72); }
   .faculty-copy { display: grid; gap: 2px; line-height: 1.05; }
   .faculty-copy small { font: 600 12px/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-3); }
-  .faculty-copy strong { font-family: var(--font-display); font-size: 14px; letter-spacing: -0.01em; }
+  .faculty-copy strong { white-space: nowrap; font-family: var(--font-display); font-size: 14px; letter-spacing: -0.01em; }
   .compact { gap: 9px; }
   .compact .bue-mark { position: relative; width: 34px; height: 34px; padding: 0; overflow: hidden; border-radius: 9px; }
   .compact .bue-mark img { position: absolute; left: 0; top: 0; width: auto; max-width: none; height: 34px; }

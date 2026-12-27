@@ -102,7 +102,7 @@ export class DevicePanel {
         .join('')}</tbody></table>`;
     }
     for (const t of s.tables ?? []) {
-      html += `<div class="dp-table"><p class="dp-tn"><b class="mono">${esc(t.name)}</b><span>${t.total} row${t.total === 1 ? '' : 's'}</span></p><div class="dp-scroll"><table><thead><tr>${t.columns.map((c) => `<th class="mono">${esc(c)}</th>`).join('')}</tr></thead><tbody>${
+      html += `<div class="dp-table"><p class="dp-tn"><b class="mono">${esc(t.name)}</b><span>${t.total} row${t.total === 1 ? '' : 's'}</span></p><div class="dp-scroll" data-wide><table><thead><tr>${t.columns.map((c) => `<th class="mono">${esc(c)}</th>`).join('')}</tr></thead><tbody>${
         t.rows.length
           ? t.rows.map((row) => {
               const key = `${s.id}|${t.name}|${JSON.stringify(row)}`;

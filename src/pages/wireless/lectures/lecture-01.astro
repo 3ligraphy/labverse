@@ -47,11 +47,13 @@ const pages = Array.from({ length: PDF_PAGES }, (_, i) => i + 1);
   <section class="wl-strip-wrap" aria-label="All slides of the lecture PDF">
     <div class="container">
       <div class="wl-strip-head"><p class="mono">THE LECTURE PDF · {PDF_PAGES} SLIDES</p><span>Pick a slide to view it, open the PDF at that page, or jump to where it is taught.</span></div>
+      <div class="wl-strip-box" data-wide role="region" aria-label="Slides">
       <ol class="wl-strip">
         {pages.map((p) => (
           <li><button type="button" data-open-slide={p} aria-label={`Slide ${p}: ${pageToSection[p].title}`}><img src={slideImage(p)} alt="" width="160" height="90" loading="lazy" decoding="async" /><span class="mono">{String(p).padStart(2, '0')}</span></button></li>
         ))}
       </ol>
+      </div>
     </div>
   </section>
 

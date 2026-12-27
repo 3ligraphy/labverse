@@ -47,7 +47,7 @@ const OWNER = [
     </section>
   </div>
 
-  <div class="rls-tablewrap">
+  <div class="rls-tablewrap" data-wide>
     <table class="rls-table">
       <thead><tr><th>owner (user_id)</th><th>title</th><th>the rule for this row</th><th>result</th></tr></thead>
       <tbody data-rls-rows></tbody>
@@ -144,14 +144,14 @@ const OWNER = [
   .rls-set span { display: inline-block; padding: 6px 12px; border-radius: var(--r-full); border: 1px solid var(--line-2); background: var(--bg-2); color: var(--text); font-size: 13px; font-weight: 600; transition: background-color 0.2s var(--ease-out), border-color 0.2s var(--ease-out); }
   .rls-set input:checked + span { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
   .rls-set input:focus-visible + span { outline: 2px solid var(--accent-text); outline-offset: 2px; }
-  .rls-danger-opt input:checked + span { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .rls-danger-opt input:checked + span { background: var(--danger); border-color: var(--danger); color: var(--bg); }
   .rls-grid { display: grid; gap: 10px; }
   @media (min-width: 820px) { .rls-grid { grid-template-columns: 1fr 1fr; } }
   .rls-box { display: grid; gap: 6px; align-content: start; min-width: 0; padding: 12px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--bg-2); }
   .rls-k { margin: 0 !important; font-size: 13px; font-weight: 600; color: var(--text-2); }
   .rls-code { margin: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--code-bg); color: var(--text); font: 12.5px/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
   .rls[data-mode='off'] .rls-box:nth-child(2) { border-color: color-mix(in oklab, var(--danger) 55%, var(--line)); }
-  .rls-tablewrap { overflow-x: auto; border-radius: 12px; border: 1px solid var(--line-2); }
+  .rls-tablewrap { border-radius: 12px; border: 1px solid var(--line-2); }
   .rls .rls-table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 13.5px; }
   .rls .rls-table th { text-align: left; padding: 8px 10px; font-size: 12px; font-weight: 600; color: var(--text-2); background: var(--bg-2); border-bottom: 1px solid var(--line-2); text-transform: none; letter-spacing: 0; font-family: var(--font-body); }
   .rls .rls-table :global(td) { padding: 8px 10px; border-bottom: 1px solid var(--line); color: var(--text); vertical-align: top; }

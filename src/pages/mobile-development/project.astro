@@ -56,7 +56,7 @@ const nav = d ? [
       </header>
 
       <nav class="pj-subnav" aria-label="Project sections" data-subnav>
-        <div class="container"><ul>{nav.map(([id, label]) => <li><a href={`#${id}`} data-sub={id}>{label}</a></li>)}</ul></div>
+        <div class="container"><div class="pj-subrow" data-fit-row>{nav.map(([id, label]) => <a href={`#${id}`} data-sub={id}>{label}</a>)}</div></div>
       </nav>
 
       <div class="container pj-body">
@@ -190,7 +190,7 @@ const nav = d ? [
   .pjh-badge .live { width: 8px; height: 8px; border-radius: 50%; background: var(--hero-accent); }
   .pjh-due { font-size: 12px; color: var(--hero-muted); }
   .pjh-due b { color: var(--hero-warn); font-weight: 500; }
-  .pjh-title { margin-top: 32px; font-size: clamp(3rem, 1.4rem + 6vw, 7.5rem); line-height: 0.92; letter-spacing: -0.05em; font-weight: 700; max-width: 13ch; }
+  .pjh-title { margin-top: 32px; font-size: clamp(3rem, 1.4rem + 6vw, 7.5rem); line-height: 0.92; letter-spacing: -0.05em; font-weight: 700; max-width: 8em; }
   .pjh-lead { margin-top: 28px; font-size: var(--fs-md); color: var(--hero-lead); max-width: 58ch; }
   .pjh-cta { margin-block: 4px 20px; }
   .pjh-stats { margin-top: 56px; display: grid; grid-template-columns: repeat(2, 1fr); border-top: 1px solid var(--hero-line); }
@@ -199,11 +199,14 @@ const nav = d ? [
   .pjh-stats dt { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--hero-dim); }
   .pjh-stats dd { font-family: var(--font-display); font-size: 48px; font-weight: 600; letter-spacing: -0.04em; margin-top: 6px; line-height: 1; }
 
-  .pj-subnav { position: sticky; top: 56px; z-index: 50; background: var(--bar); border-bottom: 1px solid var(--line); }
-  .pj-subnav ul { list-style: none; padding: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
-  .pj-subnav a { position: relative; display: block; padding: 14px 12px; font-size: 13.5px; color: var(--text-3); white-space: nowrap; transition: color var(--t-fast); }
-  .pj-subnav a:hover, .pj-subnav a.active { color: var(--text); }
-  .pj-subnav a.active::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 2px; background: var(--accent); }
+  .pj-subnav { position: sticky; top: var(--bar-top); z-index: 50; background: var(--bar); border-bottom: 1px solid var(--line); }
+  @media (max-height: 480px) { .pj-subnav { position: static; } }
+  .pj-subnav > .container { position: relative; }
+  .pj-subrow { --fit-h: 44px; column-gap: 4px; }
+  .pj-subrow > a { position: relative; display: flex; align-items: center; height: var(--fit-h); padding: 0 12px; font-size: 13.5px; color: var(--text-3); white-space: nowrap; transition: color var(--t-fast); }
+  .pj-subrow > a:hover, .pj-subrow > a[aria-current] { color: var(--text); }
+  .pj-subrow > :global(.fit-more) { align-self: center; height: 34px; margin-block: 5px; }
+  .pj-subrow > a[aria-current]::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 2px; background: var(--accent); }
 
   .pj-body { padding-bottom: var(--section-y); }
   .pj-sec { padding-block: clamp(56px, 7vw, 104px); border-bottom: 1px solid var(--line); scroll-margin-top: calc(var(--nav-h) + 56px); }
@@ -296,7 +299,7 @@ const nav = d ? [
   async function loadFiles() {
     const sec = document.querySelector<HTMLElement>('[data-pj-files]');
     const list = sec?.querySelector<HTMLElement>('[data-pj-file-list]');
-    const link = document.querySelector<HTMLElement>('[data-sub="files"]')?.parentElement;
+    const link = document.querySelector<HTMLElement>('[data-sub="files"]');
     if (!sec || !list) return;
     if (link) link.hidden = true;
     const data = await fetch('/api/project/files').then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -327,7 +330,7 @@ const nav = d ? [
   /** Proposal results: shown only once staff publish them; a student sees their own group by typing their ID. */
   async function loadResults() {
     const sec = document.querySelector<HTMLElement>('[data-pj-results]');
-    const link = document.querySelector<HTMLElement>('[data-sub="results"]')?.parentElement;
+    const link = document.querySelector<HTMLElement>('[data-sub="results"]');
     if (link) link.hidden = true;
     if (!sec || sec.dataset.wired) return;
     const data = await fetch('/api/project/result').then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -413,11 +416,7 @@ const nav = d ? [
     const io = new IntersectionObserver((es) => {
       es.forEach((e) => {
         if (!e.isIntersecting) return;
-        links.forEach((l) => {
-          const on = l.dataset.sub === e.target.id;
-          l.classList.toggle('active', on);
-          if (on) { const ul = l.closest('ul')!; ul.scrollTo({ left: l.offsetLeft - ul.clientWidth / 2 + l.offsetWidth / 2, behavior: 'smooth' }); }
-        });
+        links.forEach((l) => { if (l.dataset.sub === e.target.id) l.setAttribute('aria-current', 'true'); else l.removeAttribute('aria-current'); });
       });
     }, { rootMargin: '-30% 0px -60% 0px' });
     links.forEach((l) => { const t = document.getElementById(l.dataset.sub!); if (t) io.observe(t); });

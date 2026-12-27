@@ -2,6 +2,7 @@ import type { Sheet as BaseSheet, StudentRow, GroupRow } from '@/lib/discussion/
 import { gradeText } from '@/lib/discussion/core';
 import type { Change } from '@/lib/discussion/coursework-edit';
 import { answer, plain, safeFetch } from '@/scripts/net';
+import { calmly, keepPlace } from '@/scripts/redraw';
 
 type Sheet = BaseSheet & { access?: 'read' | 'edit'; admin?: boolean };
 /** a tiny element builder */
@@ -63,6 +64,8 @@ export function initSheet() {
     setTimeout(() => { $('cs-csv').textContent = 'Copy live CSV link'; }, 1800);
   });
   $<HTMLInputElement>('cs-search').addEventListener('input', () => render());
+  // the column names stop right under the toolbar, however many rows its buttons take
+  new ResizeObserver(() => root.style.setProperty('--cs-bar-h', `${$('cs-bar').offsetHeight}px`)).observe($('cs-bar'));
   $('cs-gaps').addEventListener('click', () => {
     gapsOnly = !gapsOnly;
     if (gapsOnly && view !== 'students') root.querySelector<HTMLButtonElement>('[data-cs-view="students"]')!.click(); else render();
@@ -89,7 +92,7 @@ export function initSheet() {
       $('cs-error').hidden = true;
       $('cs-live').dataset.state = 'ok';
       // do not redraw under someone typing a mark
-      if (!(document.activeElement instanceof HTMLInputElement && document.activeElement.closest('.cs-detail'))) render();
+      if (!(document.activeElement instanceof HTMLInputElement && document.activeElement.closest('.cs-detail'))) calmly(root!, render);
     } catch (e) {
       $('cs-error').textContent = plain(e, 'Could not show the sheet.');
       if (!sheet) $('cs-sub').textContent = `Not loaded yet · tries again every ${RETRY_MS / 1000} seconds`;
@@ -177,6 +180,16 @@ export function initSheet() {
       $('cs-foot').textContent = `${rows.length} of ${s.groups.length} groups · ${L.phase2}, ${L.demo.toLowerCase()} and coursework are the members' averages.`;
     }
     table.replaceChildren(head, body);
+    table.dataset.view = view;
+    // where the columns have no room, each row becomes a block and every mark carries its column's name
+    for (const part of [head, body]) part.setAttribute('role', 'rowgroup');
+    for (const row of [...head.rows, ...body.rows]) {
+      row.setAttribute('role', 'row');
+      [...row.cells].forEach((c, i) => {
+        c.setAttribute('role', c.tagName === 'TH' ? 'columnheader' : 'cell');
+        if (c.tagName === 'TD' && c.colSpan === 1) c.dataset.label = cols[i].replace('#', '');
+      });
+    }
     previous = next;
   }
 
@@ -194,12 +207,13 @@ export function initSheet() {
   }
   function studentRow(r: StudentRow, first: boolean) {
     const row = document.createElement('tr');
+    row.dataset.key = r.id;
     if (first) row.classList.add('cs-first');
     if (r.status === 'Live') row.classList.add('cs-live-row');
     const k = (c: string) => `${r.id}|${c}`;
     const isOpen = open.has(r.id);
     const toggle = el('button', { type: 'button', class: 'cs-toggle', 'aria-expanded': String(isOpen), 'aria-label': `${isOpen ? 'Hide' : 'Show'} ${r.id}'s grading components`, text: '▸',
-      onclick: () => { if (open.has(r.id)) open.delete(r.id); else open.add(r.id); render(); } });
+      onclick: () => { if (open.has(r.id)) open.delete(r.id); else open.add(r.id); keepPlace(root!, render); } });
     row.append(
       el('td', { class: 'cs-tcell' }, toggle), td(r.id, 'mono'), td(r.name || '—', 'cs-name'), td(String(r.group), 'num'), td(r.ta || '—', 'cs-ta'), place(r),
       td(fmt(r.phase1), 'num', k('p1')), td(fmt(r.phase2), 'num', k('p2')), td(fmt(r.demo), 'num', k('demo')),
@@ -284,7 +298,7 @@ export function initSheet() {
     const row = document.createElement('tr');
     const k = (c: string) => `g${g.group}|${c}`;
     row.append(
-      td(String(g.group), 'num cs-strong'), td(g.ta || '—'), td(String(g.members), 'num'), place(g),
+      td(String(g.group), 'num cs-strong cs-name'), td(g.ta || '—', 'cs-ta'), td(String(g.members), 'num'), place(g),
       td(fmt(g.phase1), 'num', k('p1')), td(fmt(g.phase2), 'num', k('p2')), td(fmt(g.demo), 'num', k('demo')), td(fmt(g.coursework), 'num cs-strong', k('cw')), status(g.status, g.missing ? `${g.missing} not complete` : ''),
     );
     return row;

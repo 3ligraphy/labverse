@@ -8,6 +8,9 @@ import { wireCalm } from './calm';
 import { wireScrollFocus } from './scroll-focus';
 import { wireTicks } from './ticks';
 import { holdUnderBar, jumpTop, keepPlace, wirePlace } from './place';
+import { fitRows } from './fit-row';
+import { wideLists } from './wide';
+import { openWithArrows } from './menus';
 import { breakable } from '@/lib/lab/breakable';
 
 const $ = <T extends Element = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s);
@@ -118,7 +121,7 @@ function enhanceCode(root: ParentNode = document) {
     pre.setAttribute('tabindex', '0');
   });
   $$('.prose table').forEach((t) => {
-    if (t.parentElement?.classList.contains('table-wrap')) return;
+    if (t.parentElement?.matches('.table-wrap, [data-wide]')) return;
     const w = document.createElement('div');
     w.className = 'table-wrap';
     t.replaceWith(w);
@@ -377,11 +380,14 @@ document.body.appendChild(live);
 
 initSearch();
 wirePlace();
+openWithArrows(document);
 
 document.addEventListener('astro:page-load', () => {
   onScroll();
   enhanceCode();
   buildOSTabs();
+  fitRows();
+  wideLists(); // after the tables in the text got their boxes
   wireScrollFocus(); // after the code frames are built
   wireTicks();
   initReveal();
@@ -396,5 +402,6 @@ document.addEventListener('astro:page-load', () => {
   document.body.style.overflow = '';
 });
 document.addEventListener('astro:after-swap', () => {
+  fitRows(); // before the new page is painted, so its menu does not change under the eye
   if (!document.body.contains(live)) document.body.appendChild(live);
 });

@@ -24,6 +24,16 @@ export type Session = {
 
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const WELCOME = '\x1b[2mThis terminal shows the output of your program. Open a file and press \x1b[0m\x1b[1m▶ Run\x1b[0m\x1b[2m (F5).\r\nWhen the program asks for input, type here and press Enter. Nothing needs to be installed.\x1b[0m\r\n';
+/** Breaks a line between words; a terminal by itself breaks it in the middle of one. (Colour codes take no room.) */
+const wrapWords = (line: string, cols: number) => {
+  let out = '', x = 0;
+  for (const word of line.split(' ')) {
+    const n = word.replace(/\x1b\[\d*m/g, '').length;
+    if (x && x + 1 + n > cols) { out += '\r\n'; x = 0; } else if (x) { out += ' '; x++; }
+    out += word; x += n;
+  }
+  return out;
+};
 
 export class Terminals {
   readonly el = h('div', { class: 'ide-term' });
@@ -85,7 +95,11 @@ export class Terminals {
     this.show(s);
     return s;
   }
-  private welcome() { const s = this.make('Terminal', 'welcome'); s.term.write(WELCOME); }
+  private welcome() {
+    const s = this.make('Terminal', 'welcome');
+    // one frame later the terminal knows how many letters fit into a line (show)
+    requestAnimationFrame(() => s.term.write(WELCOME.split('\r\n').map((line) => wrapWords(line, s.term.cols)).join('\r\n')));
+  }
 
   /**
    * The terminal of one runner (C++, Python, JavaScript…): reused for every run of that kind, cleared first.

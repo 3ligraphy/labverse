@@ -99,5 +99,7 @@ export function chartSvg(chart: Chart, o: SvgOpts = {}): string {
       ? `<circle class="fc-handle" data-handle="${esc(n.id)}" cx="${n.x + W / 2}" cy="${n.y + heightOf(n) + 1}" r="7"><title>Drag to another shape to add an arrow</title></circle>` : '';
     return `<g class="${cls}" data-node="${esc(n.id)}">${shape(n)}${label(n, o.blanks?.[n.id])}${handle}</g>`;
   }).join('');
-  return `<svg class="fc-svg" xmlns="http://www.w3.org/2000/svg" viewBox="${vx} ${vy} ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Flowchart"><defs><marker id="fc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fc-head" /></marker></defs>${edges}${nodes}</svg>`;
+  // shrinks to fit only as far as its letters can still be read; from there on its box scrolls sideways
+  const least = Math.round(w * (w > 400 ? 0.9 : 0.78));
+  return `<svg class="fc-svg" style="min-width:${least}px" xmlns="http://www.w3.org/2000/svg" viewBox="${vx} ${vy} ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Flowchart"><defs><marker id="fc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fc-head" /></marker></defs>${edges}${nodes}</svg>`;
 }

@@ -1,5 +1,6 @@
 import type { Slot } from '@/lib/discussion/core';
 import { safeFetch } from './net';
+import { calmly, keepPlace } from './redraw';
 
 export const formatSlot = (slot: Slot) => `${new Date(slot.start).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} · ${slot.minutes} min`;
 
@@ -199,7 +200,7 @@ export function initBooking() {
       const d = new Date(list[0].start);
       const b = el('button', 'bk-day');
       b.type = 'button';
-      b.dataset.day = k;
+      b.dataset.day = b.dataset.key = k;
       b.setAttribute('aria-pressed', String(k === day));
       if (k === TBD_KEY) b.classList.add('bk-day-tbd');
       b.append(
@@ -262,7 +263,7 @@ export function initBooking() {
       note.textContent = 'That time was just taken. Please pick another.';
       note.hidden = false;
     }
-    render();
+    calmly(root, render);
   }
 
   function schedule() {
@@ -304,7 +305,7 @@ export function initBooking() {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-day]');
     if (!b) return;
     day = b.dataset.day!;
-    renderPicker();
+    keepPlace(root, renderPicker);
   });
   days.addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;

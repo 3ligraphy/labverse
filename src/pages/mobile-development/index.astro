@@ -232,18 +232,18 @@ const workspace = [
   .ov-row { display: grid; gap: 12px; padding-block: 22px; border-top: 1px solid var(--line); color: var(--text-2); }
   @media (min-width: 900px) { .ov-row { grid-template-columns: 280px 1fr; gap: 48px; } }
   .ov-k { font-size: 12px; font-weight: 500; letter-spacing: 0.04em; color: var(--text-3); text-transform: uppercase; padding-top: 4px; font-family: var(--font-mono); }
-  .ov-big { font-family: var(--font-display); font-size: var(--fs-xl); line-height: 1.2; letter-spacing: -0.02em; color: var(--text); font-weight: 550; max-width: 30ch; }
+  .ov-big { font-family: var(--font-display); font-size: var(--fs-xl); line-height: 1.2; letter-spacing: -0.02em; color: var(--text); font-weight: 550; max-width: 20.3em; }
   .inline-link { color: var(--accent-text); white-space: nowrap; }
   .asm { display: grid; gap: 18px; max-width: 640px; }
   .team { list-style: none; padding: 0; display: grid; gap: 0; border-top: 1px solid var(--line); }
-  .team li { display: grid; grid-template-columns: 40px 1fr; align-items: center; gap: 4px 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
-  @media (min-width: 720px) { .team li { grid-template-columns: 40px 1fr auto; } }
+  .team li { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 4px 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  @media (min-width: 720px) { .team li { grid-template-columns: 40px minmax(0, 1fr) auto; } }
   .av { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; background: var(--surface-2); border: 1px solid var(--line-2); color: var(--text); grid-row: span 2; }
   @media (min-width: 720px) { .av { grid-row: auto; } }
   .team li:first-child .av { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
   .tm { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
   .tm-n { font-weight: 550; color: var(--text); }
-  .tm-r { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); }
+  .tm-r { white-space: nowrap; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); }
   .tm-e { display: inline-block; padding-block: 3px; font-size: 12.5px; color: var(--text-3); overflow-wrap: anywhere; transition: color var(--t-fast); }
   .tm-e:hover { color: var(--accent-text); }
 
@@ -286,7 +286,7 @@ const workspace = [
   .pj-card .badge-accent { color: #c8ff4d; background: rgb(200 255 77 / 0.1); border-color: rgb(200 255 77 / 0.4); }
   .pj-card .faint { color: #7c8594; }
   .pj-top { display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
-  .pj-title { margin-top: 22px; font-size: clamp(2rem, 1.4rem + 2.4vw, 3.4rem); line-height: 1; letter-spacing: -0.04em; max-width: 22ch; }
+  .pj-title { margin-top: 22px; font-size: clamp(2rem, 1.4rem + 2.4vw, 3.4rem); line-height: 1; letter-spacing: -0.04em; max-width: 15em; }
   .pj-lead { margin-top: 16px; max-width: 56ch; color: #aab1bd; font-size: var(--fs-md); }
   .pj-track { list-style: none; padding: 0; margin-top: 32px; display: grid; gap: 0; position: relative; }
   @media (min-width: 860px) { .pj-track { grid-template-columns: repeat(5, 1fr); } .pj-track::before { content: ''; position: absolute; left: 0; right: 0; top: 7px; height: 1px; background: #2f3642; } }

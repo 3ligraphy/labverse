@@ -39,7 +39,7 @@ const course = courseTitle(module);
       <small>Open a student (▸) to change any component. Each change is saved at once, recorded with <span data-cs-who>your name</span>, and the course admins are notified.</small>
     </div>
 
-    <div class="cs-bar">
+    <div class="cs-bar" data-cs-bar>
       <input class="cs-search" type="search" data-cs-search placeholder="Search ID, name, group or TA" aria-label="Search by student ID, name, group or TA" />
       <div class="cs-seg" role="tablist">
         <button role="tab" aria-selected="true" data-cs-view="students">Students</button>
@@ -51,7 +51,7 @@ const course = courseTitle(module);
     </div>
 
     <p class="cs-error" data-cs-error role="alert" hidden></p>
-    <div class="cs-table-wrap"><table class="cs-table" data-cs-table></table></div>
+    <div class="cs-list"><div class="cs-table-wrap"><table class="cs-table" role="table" aria-labelledby="cs-title" data-cs-table></table></div></div>
     <p class="cs-foot" data-cs-foot></p>
     <details class="cs-out" data-cs-out hidden><summary></summary><ul></ul></details>
     <p class="cs-toast" data-cs-toast role="status" hidden></p>

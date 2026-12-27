@@ -112,6 +112,10 @@ const whereLabel = { laptop: 'Your laptop', github: 'On GitHub', both: 'Laptop â
     .gf-step.cur .gf-num { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
     .gf-label, .gf-where, .gf-cmd { grid-column: 2; }
     .gflow.compact .gf-graph { margin-top: 18px; }
+    .gflow.compact .gf-lane { font-size: 20px; transform: translateY(14px); }
+    .gflow.compact .gf-lane.br { transform: translateY(-6px); }
+    .gflow.compact .gf-node text { font-size: 20px; transform: translateY(2px); }
+    .gflow.compact .gf-node circle:not(.gf-pulse) { r: 19px; }
   }
   @media (prefers-reduced-motion: reduce) {
     .gf-main, .gf-br { stroke-dashoffset: 0; }

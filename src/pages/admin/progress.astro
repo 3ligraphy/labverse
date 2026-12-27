@@ -98,6 +98,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
                 </div>
               </div>
             </div>
+            <p class="pa-key" data-pa-key hidden><span class="sq ok">1</span> solved <span class="sq part">2</span> tried, not solved yet <span class="sq">3</span> not tried</p>
             <div class="pa-table-wrap">
               <table class="pa-table">
                 <thead data-pa-head></thead>
@@ -226,12 +227,11 @@ import AdminShell from '@/components/admin/AdminShell.astro';
   .lc-feed :global(.lc-none) { display: block; color: var(--text-3); }
   @media (prefers-reduced-motion: reduce) { .lc-tiles :global(.lc-tile.new), .lc-tiles :global(.lc-tile.active .lc-dot) { animation: none; } }
 
-  .pa-grid { display: grid; gap: 16px; }
-  @media (min-width: 1100px) { .pa-grid { grid-template-columns: 340px minmax(0, 1fr); align-items: start; } .pa-ex { position: sticky; top: calc(var(--nav-h) + 16px); } }
+  .pa-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 
   /* exercise overview */
-  .pa-exlist { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 12px; }
-  .pa-exlist :global(li) { display: grid; gap: 5px; }
+  .pa-exlist { list-style: none; padding: 0; margin: 14px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 14px 28px; }
+  .pa-exlist :global(li) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
   .pa-exlist :global(.ex-top) { display: flex; align-items: baseline; gap: 8px; font-size: 14px; }
   .pa-exlist :global(.ex-n) { font: 600 12px var(--font-mono); color: var(--text-3); min-width: 26px; }
   .pa-exlist :global(.ex-name) { flex: 1; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -252,27 +252,49 @@ import AdminShell from '@/components/admin/AdminShell.astro';
   .pa-thead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
   .pa-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
   .pa-search { height: 36px; padding: 0 12px; border-radius: 10px; width: 210px; max-width: 100%; }
-  .pa-sort { display: flex; gap: 6px; }
-  .pa-table-wrap { overflow-x: auto; margin-inline: -20px; padding-inline: 20px; }
+  .pa-sort { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pa-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 12px; font-size: 13px; color: var(--text-2); }
+  .pa-key[hidden] { display: none; }
+  .pa-key .sq:not(:first-child) { margin-left: 8px; }
+  .pa-table-wrap { container-type: inline-size; }
   .pa-table { width: 100%; border-collapse: collapse; font-size: 14px; }
   .pa-table :global(th) { text-align: left; font: 600 12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); padding: 8px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-  .pa-table :global(th.cell-h) { text-align: center; padding-inline: 2px; }
   .pa-table :global(td) { padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
   .pa-table :global(tr.st-row) { cursor: pointer; transition: background var(--t-fast); }
   .pa-table :global(tr.st-row:hover) { background: var(--surface-2); }
   .pa-table :global(tr.flash) { animation: pa-flash 1.6s var(--ease-out); }
   @keyframes pa-flash { 0% { background: var(--accent-soft); } 100% { background: transparent; } }
-  .pa-table :global(.who b) { display: block; font-weight: 600; color: var(--text); }
+  .pa-table :global(.who) { min-width: 190px; white-space: normal; }
+  .pa-table :global(.who b) { display: block; font-weight: 600; color: var(--text); overflow-wrap: break-word; }
   .pa-table :global(.who small) { font: 12px var(--font-mono); color: var(--text-3); }
   .pa-table :global(.prog) { display: grid; grid-template-columns: 80px 38px; align-items: center; gap: 10px; }
   .pa-table :global(.prog span) { font: 600 13px var(--font-mono); text-align: right; }
-  .pa-table :global(.cell) { width: 26px; text-align: center; padding-inline: 2px; }
-  .pa-table :global(.sq) { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; font: 700 12px var(--font-mono); background: var(--surface-3); color: var(--text-3); }
-  .pa-table :global(.sq.ok) { background: var(--ok); color: #fff; }
-  .pa-table :global(.sq.part) { background: var(--warn-soft); color: var(--warn); border: 1px solid color-mix(in oklab, var(--warn) 45%, transparent); }
+  .pa-table :global(.cells) { width: 100%; min-width: 230px; white-space: normal; }
+  .pa-table :global(.sqs) { display: flex; flex-wrap: wrap; gap: 4px; }
+  /* one square per exercise, with its number: full = solved, half = tried, empty = not tried (never by colour alone) */
+  .pa-students :global(.sq) { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--line-2); font: 600 11.5px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-3); }
+  .pa-students :global(.sq.ok) { border-color: transparent; background: var(--ok); color: var(--bg); font-weight: 700; }
+  .pa-students :global(.sq.part) { border-color: color-mix(in oklab, var(--warn) 60%, transparent); background: linear-gradient(to top, color-mix(in oklab, var(--warn) 38%, transparent) 50%, transparent 50%); color: var(--text); }
+  .pa-table :global(.did) { font-size: 13px; color: var(--text-2); line-height: 1.45; }
+  .pa-table :global(.did small) { display: block; font-size: 12.5px; color: var(--text-3); }
   .pa-table :global(.repo) { font-size: 13px; }
   .pa-table :global(.repo a) { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
   .pa-table :global(.dim) { color: var(--text-3); font-size: 13px; }
+  /* where the columns have no room: name and progress, the squares under them, the rest under those */
+  @container (max-width: 860px) {
+    .pa-table, .pa-table > tbody { display: block; }
+    .pa-table > thead { display: none; }
+    .pa-table :global(tr.st-row) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+    .pa-table :global(tr.st-row > td) { padding: 0; border: 0; }
+    .pa-table :global(tr.st-row > .who) { flex: 1 1 150px; min-width: 0; }
+    .pa-table :global(tr.st-row > .cells) { order: 1; flex: 1 1 100%; min-width: 0; }
+    .pa-table :global(tr.st-row > :is(.was, .did, .repo)) { order: 2; min-width: 0; white-space: normal; }
+    .pa-table :global(.was .att.no)::before { content: 'Not checked in '; }
+    .pa-table :global(.did small) { display: inline; }
+    .pa-table :global(.did small)::before { content: '· '; }
+    .pa-table :global(.repo > .dim) { display: none; }
+    .pa-table :global(.repo a)::before { content: 'Repo: '; }
+  }
   .pa-empty { padding: 28px 8px; text-align: center; color: var(--text-3); }
 
   /* drawer */
@@ -297,7 +319,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
   .pa-drawer :global(.d-try.ok) { border-color: color-mix(in oklab, var(--ok) 50%, var(--line)); color: var(--ok); }
   .pa-drawer :global(.d-try[aria-pressed='true']) { background: var(--text); color: var(--bg); border-color: var(--text); }
   .pa-drawer :global(.d-code) { margin: 0 12px 12px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--code-bg); overflow: hidden; }
-  .pa-drawer :global(.d-code-tabs) { display: flex; gap: 2px; padding: 6px 8px 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
+  .pa-drawer :global(.d-code-tabs) { display: flex; flex-wrap: wrap; gap: 2px; padding: 6px 8px 0; border-bottom: 1px solid var(--line); }
   .pa-drawer :global(.d-code-tabs button) { font: 12px var(--font-mono); padding: 5px 10px; color: var(--text-3); border-radius: 6px 6px 0 0; }
   .pa-drawer :global(.d-code-tabs button[aria-selected='true']) { color: var(--text); background: var(--surface-2); }
   .pa-drawer :global(.d-code pre) { margin: 0; padding: 12px 14px; max-height: 360px; overflow: auto; font: 12.5px/1.65 var(--font-mono); color: var(--text); white-space: pre; }
@@ -314,6 +336,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
 <script>
   import { onPageLoad } from '@/scripts/page-load';
   import { safeFetch } from '@/scripts/net';
+  import { calmly, keepPlace } from '@/scripts/redraw';
   import { renderLabPicker, startModule, wireLabPicker, type LabChoice } from '@/scripts/lab-picker';
   type Cell = { passed: number; total: number; attempts: number };
   type Student = { key: string; id: string; name: string; group: string; lastSeen: string; locked: boolean; percent: number; solved: number; tasksDone: number; submission: { url: string; reviewed: boolean; note: string } | null; cells: Record<string, Cell>; attended: string | null; seen: number; activeSec: number };
@@ -414,7 +437,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
         if ('id' in data.session) sessionId = data.session.id;
         live.className = 'pa-live mono on';
         live.textContent = `Updated ${new Date().toLocaleTimeString('en-GB')}`;
-        render();
+        calmly(root!, render);
         if (wanted) { const key = wanted; wanted = null; void openStudent(key); }
       } catch {
         live.className = 'pa-live mono err';
@@ -469,20 +492,17 @@ import AdminShell from '@/components/admin/AdminShell.astro';
       );
       if (!d.structure.exercises.length) $('[data-pa-ex]').replaceChildren(h('li', { class: 'dim' }, 'This lab has no auto-checked exercises.'));
 
-      // table head (labs no longer ask for a group: the column shows only where students gave one before)
-      const grouped = d.students.some((s) => hasGroup(s));
+      // table head (labs no longer ask for a group: it stands beside the ID only where students gave one before)
       $('[data-pa-head]').replaceChildren(
         h('tr', {},
           h('th', { scope: 'col' }, 'Student'),
-          grouped ? h('th', { scope: 'col' }, 'Group') : null,
           h('th', { scope: 'col' }, 'Attended'),
           h('th', { scope: 'col' }, 'Progress'),
-          ...d.structure.exercises.map((e) => h('th', { scope: 'col', class: 'cell-h', title: e.title }, short(e.id))),
-          h('th', { scope: 'col' }, 'Tasks'),
-          h('th', { scope: 'col', title: 'Tasks read (on screen ≥ 4 s) · active time' }, 'Seen'),
-          d.structure.hasSubmission ? h('th', { scope: 'col' }, 'Repo') : null,
-          h('th', { scope: 'col' }, 'Last seen')),
+          d.structure.exercises.length ? h('th', { scope: 'col' }, 'Exercises') : null,
+          h('th', { scope: 'col', title: 'Tasks ticked · tasks read (on screen for 4 seconds or more) · active time · last seen' }, 'Tasks and time'),
+          d.structure.hasSubmission ? h('th', { scope: 'col' }, 'Repo') : null),
       );
+      $('[data-pa-key]').hidden = !d.structure.exercises.length || !d.students.length;
 
       // rows
       const q = query.toLowerCase();
@@ -497,24 +517,22 @@ import AdminShell from '@/components/admin/AdminShell.astro';
           const changed = !first && seen.get(s.key) !== sig;
           seen.set(s.key, sig);
           const tr = h('tr', { class: `st-row${changed ? ' flash' : ''}`, tabindex: 0, 'data-key': s.key, onclick: () => openStudent(s.key), onkeydown: (e: KeyboardEvent) => e.key === 'Enter' && openStudent(s.key) },
-            h('td', { class: 'who' }, h('b', {}, s.name), h('small', {}, s.id)),
-            grouped ? h('td', { class: 'mono dim' }, s.group) : null,
-            h('td', {}, s.attended
+            h('td', { class: 'who' }, h('b', {}, s.name), h('small', {}, hasGroup(s) ? `${s.id} · ${s.group}` : s.id)),
+            h('td', { class: 'was' }, s.attended
               ? h('span', { class: 'att yes', title: new Date(s.attended).toLocaleString('en-GB') }, `✓ ${clock(s.attended)}`)
               : h('span', { class: 'att no' }, '–')),
             h('td', {}, h('div', { class: 'prog' }, bar(s.percent), h('span', {}, `${s.percent}%`))),
-            ...d.structure.exercises.map((e) => {
+            d.structure.exercises.length ? h('td', { class: 'cells' }, h('div', { class: 'sqs' }, ...d.structure.exercises.map((e) => {
               const c = s.cells[e.id];
               const solved = c && c.passed >= c.total;
-              return h('td', { class: 'cell' },
-                h('span', { class: `sq${solved ? ' ok' : c ? ' part' : ''}`, title: `${e.title}: ${c ? `${c.passed}/${c.total} · ${c.attempts} ${c.attempts === 1 ? 'try' : 'tries'}` : 'not tried'}` }, solved ? '✓' : c ? `${c.passed}/${c.total}` : ''));
-            }),
-            h('td', { class: 'dim' }, `${s.tasksDone}/${d.structure.tasks.length}`),
-            h('td', { class: 'dim' }, `${s.seen}/${d.structure.tasks.length} · ${duration(s.activeSec)}`),
+              const says = `${short(e.id)} ${e.title}: ${c ? `${solved ? 'solved' : `${c.passed} of ${c.total} checks`} · ${c.attempts} ${c.attempts === 1 ? 'try' : 'tries'}` : 'not tried'}`;
+              return h('span', { class: `sq${solved ? ' ok' : c ? ' part' : ''}`, title: says, role: 'img', 'aria-label': says }, short(e.id).replace(/^E(?=\d)/, ''));
+            }))) : null,
+            h('td', { class: 'did' }, `${s.tasksDone} of ${d.structure.tasks.length} ticked, ${s.seen} read `,
+              h('small', { title: new Date(s.lastSeen).toLocaleString('en-GB') }, `${duration(s.activeSec)} · seen ${ago(s.lastSeen)}`)),
             d.structure.hasSubmission
               ? h('td', { class: 'repo' }, s.submission ? h('a', { href: s.submission.url, target: '_blank', rel: 'noopener', onclick: (e: Event) => e.stopPropagation() }, s.submission.reviewed ? '✓ reviewed' : 'open') : h('span', { class: 'dim' }, '–'))
-              : null,
-            h('td', { class: 'dim', title: new Date(s.lastSeen).toLocaleString('en-GB') }, ago(s.lastSeen)));
+              : null);
           return tr;
         }),
       );
@@ -540,7 +558,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
 
       $('[data-lc-filter]').replaceChildren(
         ...(['here', 'help', 'idle', 'away', 'done', 'all'] as const).map((f) =>
-          h('button', { type: 'button', class: 'chip', 'aria-pressed': String(liveFilter === f), onclick: () => { liveFilter = f; liveAll = false; renderLive(d); } },
+          h('button', { type: 'button', class: 'chip', 'aria-pressed': String(liveFilter === f), onclick: () => { liveFilter = f; liveAll = false; keepPlace(root!, () => renderLive(d)); } },
             f === 'all' ? 'Everyone' : f === 'here' ? 'Here now' : LIVE_LABEL[f], h('b', {}, String(f === 'all' ? rows.length : f === 'here' ? here : counts[f])))),
       );
 
@@ -559,7 +577,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
             r.status === 'done' || (r.status === 'away' && !r.working) ? null : h('span', { class: 'lc-on', title: title(r.working) }, r.working ? h('b', {}, short(r.working)) : null, r.working ? title(r.working) : d.structure.exercises.length ? 'All exercises solved · tasks left' : 'Reading the tasks'),
             h('span', { class: 'lc-why' }, r.status === 'active' && r.lastActive ? `${r.why} · ${ago(r.lastActive)}` : r.why));
         }) : [h('p', { class: 'lc-empty' }, !rows.length ? 'Students appear here as soon as they start the lab.' : liveFilter === 'here' ? 'Students show up here while they work. “Everyone” has the last state of each student.' : `No one is in “${LIVE_LABEL[liveFilter as Live]}”.`)]),
-        ...(shown.length > LIVE_FIRST && !liveAll ? [h('button', { type: 'button', class: 'btn btn-ghost btn-sm lc-more', onclick: () => { liveAll = true; renderLive(d); } }, `Show all ${shown.length} students`)] : []),
+        ...(shown.length > LIVE_FIRST && !liveAll ? [h('button', { type: 'button', class: 'btn btn-ghost btn-sm lc-more', onclick: () => { liveAll = true; keepPlace(root!, () => renderLive(d)); } }, `Show all ${shown.length} students`)] : []),
       );
       for (const r of rows) liveWas.set(r.key, r.status);
 

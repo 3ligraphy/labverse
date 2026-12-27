@@ -37,10 +37,9 @@ const groups = [{ title: 'Platform', links: [{ label: 'Home', href: '/' }, { lab
 
 <style>
   .footer { border-top: 1px solid var(--line); padding-top: 72px; overflow: hidden; background: var(--bg-2); }
-  .f-top { display: grid; gap: 40px; grid-template-columns: 1fr 1fr; }
-  @media (min-width: 900px) { .f-top { grid-template-columns: 1.6fr repeat(3, 1fr); } }
-  .f-brand { grid-column: 1 / -1; display: grid; gap: 16px; max-width: 380px; align-content: start; }
-  @media (min-width: 900px) { .f-brand { grid-column: auto; } }
+  .f-top { display: grid; gap: 40px; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 720px) { .f-top { grid-template-columns: minmax(400px, 1.6fr) 3fr; } }
+  .f-brand { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 400px; align-content: start; }
   .f-logo { display: inline-flex; align-items: center; gap: 12px; font-family: var(--font-display); font-weight: 650; font-size: 20px; letter-spacing: -0.02em; }
   .f-institution { max-width: 34ch; font-size: 13px; font-weight: 650; line-height: 1.45; color: var(--accent-text); }
   .f-status { display: inline-flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-3); }

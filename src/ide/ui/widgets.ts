@@ -109,8 +109,9 @@ let quickOpen: { close: () => void } | null = null;
 export function quickInput<T = string>(opts: QuickOpts<T>): Promise<{ item?: QuickItem<T>; text: string } | null> {
   quickOpen?.close();
   return new Promise((resolve) => {
-    const input = h('input', { class: 'ide-quick-input', type: opts.password ? 'password' : 'text', placeholder: opts.placeholder ?? '', value: opts.value ?? '', spellcheck: false, autocomplete: 'off' });
-    const list = h('div', { class: 'ide-quick-list', role: 'listbox' });
+    const input = h('input', { class: 'ide-quick-input', type: opts.password ? 'password' : 'text', placeholder: opts.placeholder ?? '', value: opts.value ?? '', spellcheck: false, autocomplete: 'off', 'aria-label': opts.placeholder ?? 'Quick input',
+      ...(opts.items ? { role: 'combobox', 'aria-expanded': 'true', 'aria-autocomplete': 'list', 'aria-controls': 'ide-quick-list' } : {}) });
+    const list = h('div', { class: 'ide-quick-list', id: 'ide-quick-list', role: 'listbox', 'aria-label': 'Results' });
     const msg = h('div', { class: 'ide-quick-msg' });
     const box = h('div', { class: 'ide-quick', role: 'dialog', 'aria-label': opts.placeholder ?? 'Quick input' }, input, msg, list);
     const veil = h('div', { class: 'ide-quick-veil' }, box);
@@ -129,7 +130,7 @@ export function quickInput<T = string>(opts: QuickOpts<T>): Promise<{ item?: Qui
       clear(list);
       shown.forEach((it, i) => {
         if (it.separator) list.append(h('div', { class: 'ide-quick-sep' }, it.separator));
-        const row = h('div', { class: `ide-quick-row${i === active ? ' on' : ''}`, role: 'option', 'aria-selected': String(i === active) },
+        const row = h('div', { class: `ide-quick-row${i === active ? ' on' : ''}`, id: `ide-quick-${i}`, role: 'option', 'aria-selected': String(i === active) },
           it.iconName ? icon(it.iconName) : null,
           h('span', { class: 'ide-quick-label' }, it.label),
           it.description ? h('span', { class: 'ide-quick-desc' }, it.description) : null,
@@ -138,6 +139,7 @@ export function quickInput<T = string>(opts: QuickOpts<T>): Promise<{ item?: Qui
         list.append(row);
         if (i === active) queueMicrotask(() => row.scrollIntoView({ block: 'nearest' }));
       });
+      if (shown.length) input.setAttribute('aria-activedescendant', `ide-quick-${active}`); else input.removeAttribute('aria-activedescendant');
       opts.onHighlight?.(shown[active] ?? null);
     };
     const refresh = async () => {

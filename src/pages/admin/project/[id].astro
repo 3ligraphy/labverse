@@ -57,12 +57,12 @@ import AdminShell from '@/components/admin/AdminShell.astro';
           </div>
         </div>
         <div class="si-zip" data-si-zip hidden><progress max="1" value="0"></progress><span class="mono" data-si-zip-text></span></div>
-        <div class="table-wrap">
+        <div class="si-list"><div class="table-wrap">
           <table class="table si-table">
             <thead><tr><th class="si-cb"><input type="checkbox" data-si-all aria-label="Select all shown" /></th><th>Name</th><th>Student ID</th><th>Group</th><th>Submitted</th><th>Status</th><th>Size</th><th><span class="sr-only">Actions</span></th></tr></thead>
             <tbody data-si-rows><tr><td colspan="8" class="muted">Loading…</td></tr></tbody>
           </table>
-        </div>
+        </div></div>
       </section>
       <aside class="si-card">
         <h2>By group</h2>
@@ -77,7 +77,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
 </Base>
 
 <style is:global>
-  .si-shell { min-height: 85dvh; padding-top: calc(var(--nav-h) + 44px); padding-bottom: 100px; display: grid; gap: 20px; align-content: start; }
+  .si-shell { min-height: 85dvh; padding-top: calc(var(--nav-h) + 44px); padding-bottom: 100px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-content: start; }
   .si-k { color: var(--accent-text); font-size: 12px; }
   .si-k a:hover { text-decoration: underline; }
   .si-top { display: flex; justify-content: space-between; align-items: end; gap: 20px; flex-wrap: wrap; }
@@ -92,14 +92,16 @@ import AdminShell from '@/components/admin/AdminShell.astro';
   .si-kpi.late b { color: var(--warn); }
   .si-meter { margin-top: 10px; height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
   .si-meter i { display: block; height: 100%; width: var(--w); background: var(--accent); border-radius: inherit; }
-  .si-grid { display: grid; gap: 18px; }
-  @media (min-width: 1100px) { .si-grid { grid-template-columns: 1fr 300px; align-items: start; } }
+  .si-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  /* the summary stands beside the list only where the list keeps all its columns */
+  @media (min-width: 1660px) { .si-grid { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; } }
   .si-card { border: 1px solid var(--line-2); background: var(--surface); border-radius: var(--r-lg); padding: clamp(16px, 3vw, 24px); min-width: 0; }
   .si-card h2 { font-size: var(--fs-lg); letter-spacing: -.02em; }
   .si-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
   .si-search { max-width: 280px; height: 40px; padding: 0 14px; }
   .si-tools { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
   .si-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .si-batch > span:empty { display: none; } /* nothing selected: no gap before the button */
   .si-chip { padding: 6px 12px; border: 1px solid var(--line-2); border-radius: 999px; background: none; color: var(--text-2); font: 500 12.5px var(--font-body); cursor: pointer; }
   .si-chip span { color: var(--text-3); font-family: var(--font-mono); font-size: 12px; }
   .si-chip[aria-pressed="true"] { border-color: var(--accent-text); background: var(--accent-soft); color: var(--accent-text); }
@@ -111,12 +113,13 @@ import AdminShell from '@/components/admin/AdminShell.astro';
   .si-table tr.sel td { background: var(--accent-soft); }
   .si-table mark { background: color-mix(in oklab, var(--accent) 45%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
   .si-table td { vertical-align: top; }
-  /* phones: one card per hand-in */
-  @media (max-width: 719px) {
-    .si-card .table-wrap:has(.si-table) { border: 0; overflow: visible; contain: none; }
+  .si-list { container-type: inline-size; }
+  /* where the eight columns have no room: one card per hand-in */
+  @container (max-width: 980px) {
+    .si-list .table-wrap { border: 0; overflow: visible; }
     .si-table, .si-table tbody, .si-table tr, .si-table td { display: block; }
     .si-table thead { display: none; }
-    .si-table tbody tr { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-bottom: 10px; padding: 12px 14px 12px 44px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+    .si-table tbody tr { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 116px), 1fr)); gap: 8px 12px; margin-bottom: 10px; padding: 12px 14px 12px 44px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
     .si-table td { padding: 0; border: 0; font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
     .si-table td.si-cb { position: absolute; left: 14px; top: 14px; }
     .si-table td:nth-child(2) { grid-column: 1 / -1; font-size: 15px; }
@@ -131,9 +134,8 @@ import AdminShell from '@/components/admin/AdminShell.astro';
     .si-table td[colspan] { grid-column: 1 / -1; padding: 0; }
     .si-table td[colspan]::before { content: none !important; }
     .si-table tr:has(td[colspan]) { padding-left: 14px; }
-    .si-tools, .si-head { align-items: stretch; }
-    .si-search { max-width: none; width: 100%; }
   }
+  @media (max-width: 719px) { .si-tools, .si-head { align-items: stretch; } .si-search { max-width: none; width: 100%; } }
   .si-table .note { display: block; margin-top: 4px; max-width: 38ch; font-size: 12.5px; color: var(--text-3); }
   .si-tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font: 600 12px/1.5 var(--font-mono); text-transform: uppercase; letter-spacing: .05em; }
   .si-tag.ok { background: var(--accent-soft); color: var(--accent-text); }
@@ -141,7 +143,8 @@ import AdminShell from '@/components/admin/AdminShell.astro';
   .si-row-act { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
   .si-del { color: var(--danger); margin-left: auto; } /* apart from Preview / Open file: a destructive action */
   .si-row-act { flex-wrap: wrap; }
-  .si-groups { list-style: none; padding: 0; margin-top: 12px; display: grid; gap: 8px; }
+  @container (min-width: 981px) { .si-table td:last-child { min-width: 262px; } }
+  .si-groups { list-style: none; padding: 0; margin-top: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 8px 22px; }
   .si-groups li { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; font-size: 13.5px; }
   .si-groups .bar { grid-column: 1 / -1; height: 5px; border-radius: 99px; background: var(--line); overflow: hidden; }
   .si-groups .bar i { display: block; height: 100%; width: var(--w); background: var(--accent); }

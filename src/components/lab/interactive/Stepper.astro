@@ -91,7 +91,7 @@ if (!steps.length) throw new Error(`<Stepper label="${label}">: steps are requir
   .stp :global(.stp-ln[data-now='run']) { border-left-color: var(--warn); background: color-mix(in oklab, var(--warn) 14%, transparent); }
   .stp :global(.stp-ln[data-now='match']) { border-left-color: var(--ok); background: color-mix(in oklab, var(--ok) 15%, transparent); }
   .stp :global(.stp-ln[data-now='stop']) { border-left-color: var(--danger); background: color-mix(in oklab, var(--danger) 13%, transparent); }
-  .stp :global(.stp-ln[data-now='skip']), .stp :global(.stp-ln[data-now='dim']) { opacity: 0.38; }
+  .stp :global(.stp-ln[data-now='skip']), .stp :global(.stp-ln[data-now='dim']) { opacity: 0.65; }
   .stp :global(.stp-code .c) { color: var(--text-3); }
 
   /* a value the code works with, e.g. permission = null */

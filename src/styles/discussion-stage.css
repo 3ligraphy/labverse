@@ -75,7 +75,7 @@
 .st-team { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
 .st-card { position: relative; display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: 22px; border: 1px solid var(--st-line); background: var(--st-card); transition: transform .35s cubic-bezier(.2, .8, .2, 1), box-shadow .35s, border-color .35s, background .35s, opacity .35s; }
 .st-card[data-you='true'] { border-color: rgba(255, 255, 255, .22); }
-.st-card[data-absent='true'] { opacity: .45; }
+.st-card[data-absent='true'] { opacity: .7; }
 .st-av { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; font: 700 17px/1 var(--font-display); background: rgba(255, 255, 255, .08); color: #cdd5e3; transition: background .35s, color .35s, box-shadow .35s; }
 .st-card[data-joined='true'] .st-av { background: color-mix(in srgb, var(--st-ok) 22%, transparent); color: #c9ffe8; box-shadow: 0 0 0 2px color-mix(in srgb, var(--st-ok) 55%, transparent); }
 .st-card-who { display: grid; gap: 3px; min-width: 0; margin-right: auto; }
