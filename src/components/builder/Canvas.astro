@@ -165,6 +165,7 @@ const json = JSON.stringify(config).replace(/</g, '\\u003c');
   .cv-edge-line.temp { stroke: var(--accent-text); stroke-dasharray: 6 5; }
   .cv-edge-cut { opacity: 0; cursor: pointer; transition: opacity var(--t-fast); }
   .cv-edge:hover .cv-edge-cut { opacity: 1; }
+  @media (hover: none) { .cv-edge-cut { opacity: 0.75; } } /* a finger cannot hover: what can be tapped must be seen */
   .cv-edge-cut circle { fill: var(--surface); stroke: var(--danger); stroke-width: 1.5; }
   .cv-edge-cut path { stroke: var(--danger); stroke-width: 1.8; stroke-linecap: round; }
 

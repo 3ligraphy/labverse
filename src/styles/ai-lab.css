@@ -259,7 +259,7 @@
 .vz-sp-meter { display: flex; gap: 3px; margin-left: auto; }
 .vz-sp-meter i { width: 16px; height: 8px; background: var(--line-2); transition: background var(--t-med); }
 .vz-sp-meter i.is-on { background: var(--ax-bad); box-shadow: 0 0 6px var(--ax-bad); }
-.vz-sp-list { list-style: none; margin: 10px 0 0 !important; padding: 0 !important; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px; }
+.vz-sp-list { list-style: none; margin: 10px 0 0 !important; padding: 0 !important; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 6px; }
 .vz-sp-list li { display: flex; gap: 10px; align-items: baseline; margin: 0 !important; padding: 8px 10px; border: 1px dashed color-mix(in oklab, var(--ax-bad) 45%, var(--line-2)); font-size: 13.5px; color: var(--text-2); }
 .vz-sp-list li span { font-family: var(--font-mono); font-weight: 700; color: var(--ax-bad); }
 .vz-sp-list li.is-ok { border-style: solid; border-color: var(--ax-ok); }
@@ -285,7 +285,7 @@
 .vz-prd-sec.is-off { opacity: 0.65; border-left-style: dashed; }
 .vz-prd-sec.is-off .vz-prd-t { text-decoration: line-through; }
 .vz-prd .ax-actions { border-top: 0; padding-inline: 0; }
-.vz-prd-tasks { list-style: none; margin: 0 !important; padding: 0 !important; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+.vz-prd-tasks { list-style: none; margin: 0 !important; padding: 0 !important; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 8px; }
 .vz-prd-tasks:empty { display: none; }
 .vz-prd-task { position: relative; margin: 0 !important; padding: 12px; border: 1px solid var(--line-2); background: var(--ax-glass); display: grid; gap: 6px; align-content: start; animation: vz-pop 380ms var(--ease-out); }
 .vz-prd-task > .mono:first-child { font-size: 11px; letter-spacing: 0.14em; color: var(--ax-a); }

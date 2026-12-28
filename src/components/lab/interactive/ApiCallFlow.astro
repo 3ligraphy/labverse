@@ -146,7 +146,8 @@ const STEPS = [
   .acf-server.busy .acf-led:nth-child(2) { animation-delay: .2s; } .acf-server.busy .acf-led:nth-child(3) { animation-delay: .4s; }
   @keyframes acf-blink { to { opacity: .35; } }
   .acf-body { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 12px; }
-  .acf-code { margin: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-2); background: #0c0f13; color: #aab1bd; font: 12.5px/1.7 var(--font-mono); overflow-x: auto; }
+  /* every line is as wide as the longest: the colour of the running line does not stop halfway when the code is moved sideways */
+  .acf-code { display: grid; grid-template-columns: minmax(max-content, 1fr); align-content: start; margin: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-2); background: #0c0f13; color: #aab1bd; font: 12.5px/1.7 var(--font-mono); overflow-x: auto; }
   .acf-cl { display: block; border-radius: 4px; padding: 0 4px; transition: background .25s, color .25s; }
   .acf-cl.on { background: rgb(200 255 77 / 0.14); color: #c8ff4d; }
   .acf-say { display: grid; align-content: start; gap: 6px; }

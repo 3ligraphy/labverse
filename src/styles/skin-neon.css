@@ -253,7 +253,7 @@
 .nx-ov-head h2 { margin-top: 10px; font-family: var(--font-display); font-size: clamp(1.9rem, 1rem + 3vw, 3.2rem); line-height: 1.05; text-transform: uppercase; }
 .nx-ov-head h2 span { background: var(--nx-grad-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .nx-ov-head > p:last-child { margin-top: 14px; max-width: 62ch; color: var(--text-2); }
-.nx-cards { list-style: none; padding: 0; margin: 0; width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.nx-cards { list-style: none; padding: 0; margin: 0; width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 14px; }
 .nx-card {
   position: relative; display: grid; gap: 8px; align-content: start; padding: 22px 20px 24px; min-height: 220px;
   border: 1px solid var(--line-2); background: var(--nx-brackets), var(--nx-glass); overflow: hidden;

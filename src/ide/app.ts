@@ -1,6 +1,7 @@
 /** BUENOVA Code — composition root: builds the workbench, registers commands and menus, starts the services. */
 import * as monaco from 'monaco-editor';
 import { basename, h, icon } from './core/dom';
+import { installIcons } from './core/icons';
 import { allCommands, installKeyboard, keyOf, onCommandError, prettyKey, register, run } from './core/commands';
 import { WorkspaceFS } from './core/fs';
 import type { IDE, IdeUser } from './core/ide';
@@ -31,6 +32,7 @@ function currentWorkspace(): Workspace | null {
 }
 
 export async function boot(mount: HTMLElement, user: IdeUser | null) {
+  installIcons();
   const ws = currentWorkspace();
   if (!ws) { renderStart(mount, user); return null; }
   const fs = new WorkspaceFS(ws.id);

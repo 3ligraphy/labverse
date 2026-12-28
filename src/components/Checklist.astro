@@ -37,7 +37,8 @@ const C = 2 * Math.PI * 34;
 </div>
 
 <style>
-  .cl { padding: 0; overflow: hidden; }
+  .cl { padding: 0; overflow: hidden; display: flex; flex-direction: column; max-height: var(--cl-max, none); } /* where it stays beside a page it is never taller than the window: the list scrolls, the progress and Reset stay */
+  .cl-head, .cl-foot { flex: none; }
   .cl-head { display: flex; align-items: center; gap: 20px; padding: 24px; border-bottom: 1px solid var(--line); }
   .cl-ring { position: relative; flex: none; width: 80px; height: 80px; display: grid; place-items: center; }
   .cl-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
@@ -47,7 +48,7 @@ const C = 2 * Math.PI * 34;
   :global(:root[data-theme='light']) .cl-rf { stroke: var(--accent-text); }
   .cl-msg { font-size: 14px; margin-top: 4px; }
   .cl.done .cl-msg { color: var(--ok); font-weight: 550; }
-  .cl-list { list-style: none; padding: 8px; }
+  .cl-list { position: relative; min-height: 0; overflow-y: auto; list-style: none; padding: 8px; }
   .cl-list li { display: flex; align-items: center; gap: 8px; border-radius: var(--r-md); transition: background var(--t-fast); }
   .cl-list li:hover { background: var(--surface-2); }
   .cl-item { flex: 1; display: flex; align-items: center; gap: 14px; padding: 14px 12px; cursor: pointer; min-height: 56px; }

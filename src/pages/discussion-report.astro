@@ -190,7 +190,7 @@ const title = `${course} · Group ${group} · Discussion analysis`;
   .dr-card h3 { margin: 18px 0 6px; font-size: 1.05rem; }
   .dr-lead { font-size: 1.05rem; }
   .dr-empty { opacity: .7; font-style: italic; }
-  .dr-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 4px 24px; }
+  .dr-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 4px 24px; }
   .dr-item { border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); padding: 10px 0; }
   .dr-item h4 { margin: 0 0 4px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
   .dr-item h4 span { opacity: .6; font-weight: 400; }

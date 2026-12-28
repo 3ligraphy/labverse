@@ -86,7 +86,7 @@ if (!steps.length) throw new Error(`<Stepper label="${label}">: steps are requir
   .stp :global([data-now='hide']) { opacity: 0; visibility: hidden; }
 
   /* code: one span.stp-ln per line; data-now = run (being checked) · match (this runs) · stop (return early) · skip · dim */
-  .stp :global(.stp-code) { margin: 0; padding: 10px 0; border-radius: 12px; border: 1px solid var(--line); background: var(--code-bg); color: var(--cm-var); font: 12.5px/1.65 var(--font-mono); overflow-x: auto; white-space: pre; }
+  .stp :global(.stp-code) { display: grid; grid-template-columns: minmax(max-content, 1fr); align-content: start; margin: 0; padding: 10px 0; border-radius: 12px; border: 1px solid var(--line); background: var(--code-bg); color: var(--cm-var); font: 12.5px/1.65 var(--font-mono); overflow-x: auto; white-space: pre; }
   .stp :global(.stp-ln) { display: block; padding: 0 12px 0 10px; border-left: 3px solid transparent; transition: background-color 0.3s var(--ease-out), border-color 0.3s var(--ease-out), opacity 0.3s var(--ease-out); }
   .stp :global(.stp-ln[data-now='run']) { border-left-color: var(--warn); background: color-mix(in oklab, var(--warn) 14%, transparent); }
   .stp :global(.stp-ln[data-now='match']) { border-left-color: var(--ok); background: color-mix(in oklab, var(--ok) 15%, transparent); }

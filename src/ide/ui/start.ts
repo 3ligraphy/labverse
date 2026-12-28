@@ -9,6 +9,7 @@ import { memo, workspaces } from '../core/settings';
 import { applyTheme } from '../core/themes';
 import { COURSE_PROJECTS, courseWorkspace, existingCourseWorkspace } from '../core/course-projects';
 import { confirmBox } from './widgets';
+import { restButton } from '../../scripts/rest-button';
 
 const open = (id: string) => { location.href = `/ide?ws=${encodeURIComponent(id)}`; };
 const ago = (t: number) => {
@@ -35,27 +36,31 @@ export function renderStart(mount: HTMLElement, user: { name: string } | null) {
   applyTheme();
   document.title = 'BUENOVA Code';
   const recentList = h('div', { class: 'st-recent-list' });
+  const FIRST = 12; // so many projects are listed at first, the others after "Show all"
+  let showAll = false;
+  /** After the list was drawn anew, the keyboard goes on at this project. */
+  const focusRecent = (i: number) => { const rows = recentList.querySelectorAll<HTMLElement>('.st-recent-open'); rows[Math.min(i, rows.length - 1)]?.focus(); };
   const paintRecent = () => {
     clear(recentList);
     const all = workspaces.all();
-    if (!all.length) { recentList.append(h('p', { class: 'st-dim' }, 'No projects yet. Choose a language on the left to make your first one.')); return; }
-    for (const w of all.slice(0, 12)) {
+    if (!all.length) { recentList.append(h('p', { class: 'st-dim' }, 'No projects yet. Choose a language to make your first one.')); return; }
+    for (const [i, w] of all.slice(0, showAll ? all.length : FIRST).entries()) {
       const t = TEMPLATES.find((x) => x.id === w.kind);
-      const row = h('div', { class: 'st-recent', role: 'button', tabIndex: 0, title: `Open ${w.name}` },
-        h('span', { class: 'st-dot', style: { background: t?.color ?? 'var(--ide-dim)' } }),
-        h('span', { class: 'st-recent-name' }, w.name),
-        h('span', { class: 'st-dim' }, `${name(w.kind)} · ${ago(w.opened)}`),
-        h('button', { class: 'ide-icon-btn st-del', type: 'button', title: `Delete ${w.name}`, onclick: async (e: Event) => {
-          e.stopPropagation();
+      const row = h('div', { class: 'st-recent' },
+        h('button', { class: 'st-recent-open', type: 'button', title: `Open ${w.name}`, onclick: () => open(w.id) },
+          h('span', { class: 'st-dot', style: { background: t?.color ?? 'var(--ide-dim)' } }),
+          h('span', { class: 'st-recent-name' }, w.name),
+          h('span', { class: 'st-dim' }, `${name(w.kind)} · ${ago(w.opened)}`)),
+        h('button', { class: 'ide-icon-btn st-del', type: 'button', title: `Delete ${w.name}`, 'aria-label': `Delete ${w.name}`, onclick: async () => {
           if (!(await confirmBox(`Delete the project "${w.name}"?`, 'Its files are removed from this browser. This cannot be undone.', ['Delete'], true))) return;
           workspaces.remove(w.id);
           await WorkspaceFS.destroy(w.id);
           paintRecent();
+          focusRecent(i);
         } }, icon('trash')));
-      row.addEventListener('click', () => open(w.id));
-      row.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(w.id); });
       recentList.append(row);
     }
+    if (!showAll && all.length > FIRST) recentList.append(restButton(`Show all ${all.length} projects`, 'ide-btn st-all', recentList, FIRST, () => { showAll = true; paintRecent(); }));
   };
 
   /** The name box that appears in a card after it is chosen. */
@@ -103,7 +108,7 @@ export function renderStart(mount: HTMLElement, user: { name: string } | null) {
     h('header', { class: 'st-head' },
       h('a', { class: 'st-back', href: '/' }, '← BUENOVA'),
       h('span', { class: 'st-user st-dim' }, user ? `Signed in as ${user.name}` : 'Your projects are saved in this browser')),
-    h('div', { class: 'st-hero' },
+    h('main', null, h('div', { class: 'st-hero' },
       h('div', { class: 'st-logo', 'aria-hidden': 'true' }, 'B'),
       h('div', null, h('h1', null, 'BUENOVA Code'), h('p', { class: 'st-dim' }, 'Choose what you want to build. Everything runs here in your browser: nothing to install. Press ▶ Run to see it.'))),
     h('div', { class: 'st-cols' },
@@ -123,7 +128,7 @@ export function renderStart(mount: HTMLElement, user: { name: string } | null) {
       h('section', { 'aria-label': 'Recent projects', class: 'st-side' },
         h('h2', null, 'Recent projects'), recentList,
         h('button', { class: 'ide-btn st-import', type: 'button', onclick: () => zip.click() }, icon('file-zip'), ' Import a project (ZIP)'), zip,
-        h('p', { class: 'st-dim st-note' }, 'Mobile apps run in the phone emulator, web apps in a preview, and programs (JavaScript, TypeScript, Python, C++, SQL) in the terminal.'))),
+        h('p', { class: 'st-dim st-note' }, 'Mobile apps run in the phone emulator, web apps in a preview, and programs (JavaScript, TypeScript, Python, C++, SQL) in the terminal.')))),
   ));
   paintRecent();
 }

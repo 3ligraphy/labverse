@@ -15,7 +15,7 @@ const { hints } = Astro.props;
 <div class="hr" data-hr data-reveal>
   <div class="hr-row">
     <button type="button" class="btn btn-ghost btn-sm hr-hint-btn" data-hr-hint-btn>💡 Hint 1 of {hints.length}</button>
-    <button type="button" class="btn btn-ghost btn-sm hr-solution-btn" data-hr-solution-btn>Show solution</button>
+    <button type="button" class="btn btn-ghost btn-sm hr-solution-btn" data-hr-solution-btn aria-expanded="false">Show solution</button>
   </div>
   <ol class="hr-hints" data-hr-hints></ol>
   <div class="hr-solution" data-hr-solution hidden>
@@ -53,6 +53,7 @@ const { hints } = Astro.props;
       solutionBtn.addEventListener('click', () => {
         solution.hidden = !solution.hidden;
         solutionBtn.textContent = solution.hidden ? 'Show solution' : 'Hide solution';
+        solutionBtn.setAttribute('aria-expanded', String(!solution.hidden));
       });
 
       updateHintBtn();
@@ -63,13 +64,13 @@ const { hints } = Astro.props;
 </script>
 
 <style>
-  .hr { margin: 16px 0; display: grid; gap: 10px; }
+  .hr { margin: 16px 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; } /* never as wide as a long line of code: the code scrolls inside its frame */
   .hr-row { display: flex; flex-wrap: wrap; gap: 8px; }
   .hr-hints { list-style: none; padding: 0 !important; margin: 0 !important; display: grid; gap: 8px; }
   .hr-hints:empty { display: none; }
-  .hr-hint { display: grid; grid-template-columns: 26px 1fr; gap: 12px; align-items: baseline; margin: 0 !important; padding: 12px 14px; border-radius: 10px; background: var(--accent-soft); border: 1px solid color-mix(in oklab, var(--accent-text) 25%, transparent); font-size: 14px; color: var(--text); animation: hr-in 350ms var(--ease-out); }
+  .hr-hint { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 12px; align-items: baseline; margin: 0 !important; padding: 12px 14px; border-radius: 10px; background: var(--accent-soft); border: 1px solid color-mix(in oklab, var(--accent-text) 25%, transparent); font-size: 14px; color: var(--text); animation: hr-in 350ms var(--ease-out); }
   .hr-num { align-self: start; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 700 12px var(--font-mono); background: var(--accent); color: var(--accent-ink); }
-  .hr-text { padding-top: 2px; }
+  .hr-text { padding-top: 2px; overflow-wrap: anywhere; }
   .hr-solution { padding-top: 2px; }
   .hr-solution[hidden] { display: none; }
   @keyframes hr-in { from { opacity: 0; transform: translateY(-4px); } }

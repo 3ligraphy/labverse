@@ -141,7 +141,8 @@ const fmt = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 
   .sb-rules { display: grid; gap: 8px; padding-left: 20px; color: var(--text-2); font-size: 14.5px; }
 
   .sb-card { border: 1px solid var(--line-2); background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); padding: clamp(20px, 4vw, 28px); }
-  @media (min-width: 960px) { .sb-card { position: sticky; top: calc(var(--nav-h) + 20px); } }
+  /* it stays beside the task only where all of it fits; in a lower window it scrolls with the page, so its button is never out of reach */
+  @media (min-width: 960px) and (min-height: 760px) { .sb-card { position: sticky; top: calc(var(--nav-h) + 20px); max-height: calc(100dvh - var(--nav-h) - 40px); overflow-y: auto; } }
   .sb-card h2 { font-size: var(--fs-lg); letter-spacing: -.02em; }
   .sb-form, .sb-closed { display: grid; gap: 14px; }
   .sb-form label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; min-width: 0; }

@@ -104,7 +104,7 @@ const groups = [...groupBy(commands, (c) => c.data.category)];
   .ch-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 48px; padding-block: 48px var(--section-y); }
   @media (min-width: 1024px) { .ch-layout { grid-template-columns: 220px minmax(0, 1fr); gap: 64px; } }
   .ch-side { display: none; }
-  @media (min-width: 1024px) { .ch-side { display: block; position: sticky; top: calc(var(--nav-h) + 32px); align-self: start; } }
+  @media (min-width: 1024px) { .ch-side { display: block; position: sticky; top: calc(var(--nav-h) + 32px); align-self: start; max-height: calc(100dvh - var(--nav-h) - 56px); overflow-y: auto; } }
   .ch-side ul { list-style: none; padding: 0; border-left: 1px solid var(--line); }
   .ch-side a { display: flex; justify-content: space-between; padding: 6px 0 6px 14px; margin-left: -1px; border-left: 1px solid transparent; font-size: 14px; color: var(--text-2); transition: color var(--t-fast), border-color var(--t-fast); }
   .ch-side a:hover { color: var(--text); }

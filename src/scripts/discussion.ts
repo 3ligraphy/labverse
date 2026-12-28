@@ -8,6 +8,7 @@ import { compactDay, freeTimes, started, usualGap, type LogEntry, type LogMove, 
 import { createProjectPanel } from '@/scripts/project-panel';
 import { DiscussionRequestError, discussionRequest } from './discussion-booking';
 import { calmly } from './redraw';
+import { restButton } from './rest-button';
 import { speechInput, type SpeechInput } from './voice-chain';
 import { clipMeta, sampleVoice } from './voiceprint';
 import { createTapes } from './discussion-tapes';
@@ -50,6 +51,13 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, 
   return el;
 }
 const fmtNum = (n: number) => String(Number(n.toFixed(2)));
+/** The file names of an uploaded archive: the first 200, the rest after "Show all". */
+function archiveList(files: string[]) {
+  const line = (f: string) => h('li', { text: f });
+  const list = h('ul', {}, ...files.slice(0, 200).map(line));
+  if (files.length > 200) list.append(h('li', {}, restButton(`Show all ${files.length} files`, 'dz-link', list, 200, () => list.replaceChildren(...files.map(line)))));
+  return list;
+}
 const pad = (n: number) => String(n).padStart(2, '0');
 const mmss = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; };
 const dayKey = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -2661,7 +2669,7 @@ export function initDiscussion() {
               a.quality ? h('p', {}, h('b', { text: 'Quality: ' }), a.quality) : null,
               sec('Features', a.features), sec('Signs of AI-generated work', a.aiSignals), sec('Questions to ask', a.questions))
               : h('p', { class: 'dz-hint', text: u.error || 'Not analysed yet: open the Submission tab and choose Analyse again.' }),
-            u.files?.length ? h('details', {}, h('summary', { text: `Files in the archive (${u.files.length})` }), h('ul', {}, ...u.files.slice(0, 200).map((f) => h('li', { text: f })))) : null);
+            u.files?.length ? h('details', {}, h('summary', { text: `Files in the archive (${u.files.length})` }), archiveList(u.files)) : null);
         })));
         return;
       }
@@ -3010,14 +3018,18 @@ export function initDiscussion() {
   }
 
   /* free time: open slots and gaps, with what can be done with each */
+  const FREE_FIRST = 40, LOG_FIRST = 80, MOVES_FIRST = 12; // so many lines at first, the rest after "Show all"
+  let freeWhole = false, logWhole = false;
+  const movesWhole = new Set<string>(); // the changes whose moves are all shown
   function renderFree() {
     const list = $('[data-free]');
     if (!list) return;
-    const items = freeTimes(data!.config).slice(0, 40);
-    get('free-count').textContent = String(items.length);
+    const every = freeTimes(data!.config);
+    const items = freeWhole ? every : every.slice(0, FREE_FIRST);
+    get('free-count').textContent = String(every.length);
     const free = data!.config.teams.filter((t) => !slotOf(t.number)).map((t) => t.number);
     // per day: how much sooner the day could end
-    const days = [...new Set(items.map((i) => i.day))];
+    const days = [...new Set(every.map((i) => i.day))];
     get('free-days').replaceChildren(...days.map((day) => {
       const daySlots = data!.config.slots.filter((s) => cairoDay(s.start) === day);
       const r = compactDay(data!.config, day, runStates());
@@ -3046,7 +3058,8 @@ export function initDiscussion() {
       const li = h('li', { class: 'dz-free-i', 'data-key': f.slot ?? f.start, 'data-kind': f.kind }, h('span', {}, h('strong', { class: 'mono', text: when }), h('small', { text: f.kind === 'open' ? `Open slot · ${f.minutes} min` : `Gap · ${f.minutes} min with no slot` })), h('span', 'dz-row', ...acts));
       if (slot) dropTarget(li, () => dropLabel(slot), () => dropOn(slot, drag!));
       return li;
-    }) : [h('li', { class: 'dz-hint', text: 'No free time left: every upcoming slot is booked.' })]));
+    }) : [h('li', { class: 'dz-hint', text: 'No free time left: every upcoming slot is booked.' })]),
+    ...(every.length > items.length ? [h('li', { 'data-key': 'all' }, restButton(`Show all ${every.length}`, 'btn btn-ghost btn-sm', list, items.length, () => { freeWhole = true; renderFree(); }))] : []));
   }
 
   /* history: every schedule change, who made it, and undo */
@@ -3062,29 +3075,33 @@ export function initDiscussion() {
     const res = await discussionRequest<{ entries: LogRow[] }>(`${endpoint}&schedule-log`);
     log = res.entries;
     logLoaded = Date.now();
-    renderLog();
+    calmly(get('log'), renderLog);
   }
   function renderLog() {
     const q = get<HTMLInputElement>('log-filter').value.trim().replace(/^(?:group|g)\s*/i, '');
-    const rows = log.filter((e) => !q || e.moves.some((m) => String(m.group) === q)).slice(0, 80);
+    const every = log.filter((e) => !q || e.moves.some((m) => String(m.group) === q));
+    const rows = logWhole ? every : every.slice(0, LOG_FIRST);
     const by = (who: string) => who.startsWith('student ') ? who : staffName(who);
     const move = (m: LogMove) => m.from && m.to ? `${shortDay(m.from) === shortDay(m.to) ? timeOf(m.from) : `${shortDay(m.from)} ${timeOf(m.from)}`} → ${shortDay(m.from) === shortDay(m.to) ? '' : `${shortDay(m.to)} `}${timeOf(m.to)}`
       : m.to ? `booked ${shortDay(m.to)} ${timeOf(m.to)}` : `unbooked (was ${shortDay(m.from!)} ${timeOf(m.from!)})`;
     get('log').replaceChildren(...(rows.length ? rows.map((e) => {
       const c = e.counts;
       const extra = [c.added ? `+${c.added} slot${c.added > 1 ? 's' : ''}` : '', c.removed ? `−${c.removed} slot${c.removed > 1 ? 's' : ''}` : '', c.breaks ? `${c.breaks} break` : '', c.edited && !e.moves.length ? `${c.edited} edited` : ''].filter(Boolean).join(' · ');
-      return h('li', { class: 'dz-log-i', 'data-undone': e.undone ? 'true' : undefined },
+      const moves = movesWhole.has(e.id) ? e.moves : e.moves.slice(0, MOVES_FIRST);
+      const moveList = h('ul', 'dz-log-moves', ...moves.map((m) => h('li', {}, h('b', { text: `G${m.group}` }), h('span', { class: 'mono', text: move(m) }))));
+      if (e.moves.length > moves.length) moveList.append(h('li', {}, restButton(`Show all ${e.moves.length} groups`, 'dz-link', moveList, moves.length, () => { moveList.replaceChildren(...e.moves.map((m) => h('li', {}, h('b', { text: `G${m.group}` }), h('span', { class: 'mono', text: move(m) })))); movesWhole.add(e.id); })));
+      return h('li', { class: 'dz-log-i', 'data-key': e.id, 'data-undone': e.undone ? 'true' : undefined },
         h('div', 'dz-log-h', h('strong', { text: ACTIONS[e.action] ?? e.action }), h('time', { class: 'dz-hint', datetime: e.at, title: new Date(e.at).toLocaleString(), text: relative(e.at) }),
           isAdmin && e.undoable ? h('button', { class: 'dz-link', text: 'Undo', onclick: () => run(async () => {
             if (!(await ask('Undo this change?', `${ACTIONS[e.action] ?? e.action}${e.moves.length ? `: ${e.moves.map((m) => `Group ${m.group}`).join(', ')}` : ''} goes back to how it was.`, 'Undo'))) return;
             await scheduleAction('undo', { entry: e.id }, 'Change undone.');
           }) }) : null),
-        e.moves.length ? h('ul', 'dz-log-moves', ...e.moves.slice(0, 12).map((m) => h('li', {}, h('b', { text: `G${m.group}` }), h('span', { class: 'mono', text: move(m) })))) : null,
-        e.moves.length > 12 ? h('small', { class: 'dz-hint', text: `and ${e.moves.length - 12} more` }) : null,
+        e.moves.length ? moveList : null,
         extra ? h('small', { class: 'dz-hint', text: extra }) : null,
         e.note ? h('small', { class: 'dz-log-note', text: `“${e.note}”` }) : null,
         h('small', { class: 'dz-hint', text: `${by(e.by)}${e.undone ? ` · undone by ${staffName(e.undone.by)}` : ''}` }));
-    }) : [h('li', { class: 'dz-hint', text: log.length ? 'No change for that group.' : 'No changes yet. Moves, swaps, breaks and bookings appear here.' })]));
+    }) : [h('li', { class: 'dz-hint', text: log.length ? 'No change for that group.' : 'No changes yet. Moves, swaps, breaks and bookings appear here.' })]),
+    ...(every.length > rows.length ? [h('li', { 'data-key': 'all' }, restButton(`Show all ${every.length} changes`, 'btn btn-ghost btn-sm', get('log'), rows.length, () => { logWhole = true; renderLog(); }))] : []));
   }
   get('log-filter').addEventListener('input', renderLog);
   get('log-refresh').addEventListener('click', () => run(loadLog));

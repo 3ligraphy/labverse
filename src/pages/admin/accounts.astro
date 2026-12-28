@@ -181,6 +181,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
   .ac-msg { min-height: 18px; font-size: 13px; }
   .ac-msg.err { color: var(--danger); }
   .ac-msg.ok { color: var(--ok); }
+  .ac-row > .ac-msg { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; } /* its own line under the account, never a column that squeezes the name */
   .ac-fine { font-size: 12px; color: var(--text-3); }
   .ac-link { display: grid; gap: 8px; padding: 12px; border-radius: 12px; background: var(--accent-soft); }
   .ac-link code { word-break: break-all; font-size: 12px; }
@@ -289,7 +290,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
       const r = await safeFetch(`/api/admin/accounts?id=${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       return r.ok ? null : (await r.json().catch(() => ({}))).error ?? 'Could not save.';
     };
-    const note = (el: HTMLElement, text: string, ok = false) => { const m = document.createElement('p'); m.className = `ac-msg ${ok ? 'ok' : 'err'} mono`; m.textContent = text; el.closest('.ac-row')!.append(m); if (!ok) setTimeout(() => m.remove(), 5000); };
+    const note = (el: HTMLElement, text: string, ok = false) => { const m = document.createElement('p'); m.className = `ac-msg ${ok ? 'ok' : 'err'} mono`; m.setAttribute('role', ok ? 'status' : 'alert'); m.textContent = text; el.closest('.ac-row')!.append(m); if (!ok) setTimeout(() => m.remove(), 5000); };
 
     root.querySelectorAll<HTMLButtonElement>('[data-f]').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.f!; root.querySelectorAll('[data-f]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); render(); }));
     q?.addEventListener('input', render);

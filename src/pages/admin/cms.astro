@@ -151,6 +151,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
   .cms-files { position: absolute; top: calc(100% - 4px); padding: 12px 16px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-md); list-style: none; line-height: 1.8; }
   .cms-workspace { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 18px; align-items: start; }
   .cms-sidebar { padding: 9px; display: grid; gap: 3px; position: sticky; top: calc(var(--bar-top) + 92px); }
+  .cms-sidebar, .cms-preview-card { max-height: calc(100dvh - var(--bar-top) - 112px); overflow-y: auto; }
   .cms-sidebar button, .cms-side-link { min-height: 38px; border: 0; border-radius: 9px; padding: 0 10px; display: flex; align-items: center; justify-content: space-between; color: var(--text-2); background: none; font: 550 13px var(--font-body); text-align: left; cursor: pointer; }
   .cms-sidebar button:hover:not(:disabled) { color: var(--text); background: var(--surface-2); }
   .cms-side-link { flex-wrap: wrap; align-content: center; gap: 2px 8px; padding-block: 6px; }
@@ -243,6 +244,7 @@ import AdminShell from '@/components/admin/AdminShell.astro';
     .cms-workspace { grid-template-columns: 1fr; }
     /* the sections take as many lines as they need: all of them stay on the screen */
     .cms-sidebar { position: static; display: flex; flex-wrap: wrap; border-radius: 12px; }
+    .cms-sidebar, .cms-preview-card { max-height: none; }
     .cms-sidebar button, .cms-side-link { flex: 0 0 auto; min-height: 44px; white-space: nowrap; }
     .cms-side-label, .cms-side-rule, .cms-sidebar button:disabled, .cms-side-link small { display: none; }
     .cms-course-layout { grid-template-columns: 1fr; }

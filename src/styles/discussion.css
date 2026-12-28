@@ -461,6 +461,7 @@
 @media (max-width: 1280px) { .dz { --marks: 360px; --rail: 280px; } }
 @media (max-width: 1100px) {
   .dz { height: auto; min-height: 100dvh; overflow: visible; grid-template-rows: auto auto; }
+  .dz:fullscreen { overflow-y: auto; } /* in full screen the page behind does not scroll, so this part has to */
   .dz-top { position: sticky; top: 0; grid-template-columns: 1fr auto; grid-template-areas: 'l r' 'v v'; padding: 8px 12px; row-gap: 8px; }
   .dz-top-l { grid-area: l; } .dz-top-r { grid-area: r; } .dz-views { grid-area: v; justify-self: stretch; }
   .dz-views button { flex: 1; justify-content: center; }
@@ -1077,7 +1078,7 @@
 .dz-ai-zone[data-modal='true'] > .dz-ai-zone-h { position: sticky; top: 0; z-index: 3; margin: 0 calc(-1 * clamp(18px, 3vw, 36px)); padding: 18px clamp(18px, 3vw, 36px) 10px; background: color-mix(in oklab, var(--panel) 92%, transparent); backdrop-filter: blur(12px); }
 .dz-ai-zone[data-modal='true'] > .dz-ai-find { position: sticky; top: 66px; z-index: 3; margin: -16px calc(-1 * clamp(18px, 3vw, 36px)) 0; padding: 4px clamp(18px, 3vw, 36px) 12px; background: color-mix(in oklab, var(--panel) 92%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--hair); }
 .dz-ai-zone[data-modal='true'] .dz-ai-zone-h h2 { font-size: 18px; }
-.dz-ai-zone[data-modal='true'] .dz-tools { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.dz-ai-zone[data-modal='true'] .dz-tools { grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); }
 .dz-ai-zone[data-modal='true'] .dz-ai-parts { grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); gap: 12px; align-items: start; }
 .dz-ai-zone[data-modal='true'] .dz-ai-cat { grid-column: 1 / -1; }
 .dz-ai-zone[data-modal='true'] .dz-ai-part { padding: 14px 16px; }
@@ -1440,7 +1441,7 @@
 .tp-sec { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--hair); border-radius: 14px; background: var(--surface); }
 .tp-sec h4 { margin: 0; font-size: .92rem; }
 .tp-sub { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-.tp-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.tp-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 14px; }
 .tp-cols ul { margin: 4px 0 0; padding-left: 1.1rem; display: grid; gap: 4px; }
 .tp-filters { display: flex; gap: 6px; flex-wrap: wrap; }
 .tp-chip { border: 1px solid var(--hair); background: var(--panel); border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer; color: var(--text-2); }

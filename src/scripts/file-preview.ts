@@ -13,6 +13,7 @@
  */
 import { loadPdfjs, officeLines, unzip } from './doc-text.ts';
 import { notDownloaded, plain } from './net.ts';
+import { restButton } from './rest-button.ts';
 
 export type PreviewItem = {
   /** what the file is, e.g. the student's name or the brief's title */
@@ -31,7 +32,7 @@ type Kind = 'pdf' | 'image' | 'docx' | 'pptx' | 'zip' | 'other';
 const KINDS: Record<string, Kind> = { pdf: 'pdf', png: 'image', jpg: 'image', jpeg: 'image', docx: 'docx', pptx: 'pptx', zip: 'zip' };
 const KIND_LABEL: Record<Kind, string> = { pdf: 'PDF', image: 'Image', docx: 'Word', pptx: 'PowerPoint', zip: 'ZIP', other: 'File' };
 const SKIP_IN_ZIP = /(^|\/)(__MACOSX\/|\._|\.DS_Store$)/;
-const MAX_ZIP_ENTRIES = 200;
+const ZIP_FIRST = 200; // so many files of a ZIP are listed at first, the rest after "Show all"
 
 export const extOf = (name: string) => (/\.([a-z0-9]+)(?:$|[?#])/i.exec(name)?.[1] ?? '').toLowerCase();
 export const kindOf = (name: string): Kind => KINDS[extOf(name)] ?? 'other';
@@ -328,12 +329,15 @@ export function documentView(lines: string[], kind: 'docx' | 'pptx'): HTMLElemen
 }
 
 async function zipView(bytes: Uint8Array, open: (name: string, data: Uint8Array) => void): Promise<HTMLElement> {
-  const files = await unzip(bytes, (n) => !n.endsWith('/') && !SKIP_IN_ZIP.test(n));
+  return zipList(await unzip(bytes, (n) => !n.endsWith('/') && !SKIP_IN_ZIP.test(n)), open);
+}
+
+export function zipList(files: Map<string, Uint8Array>, open: (name: string, data: Uint8Array) => void): HTMLElement {
   const box = el('div', 'fp-zip');
   const names = [...files.keys()].sort((a, b) => a.localeCompare(b));
   box.append(el('p', 'fp-note', `${names.length} file${names.length === 1 ? '' : 's'} in this ZIP. Open any PDF, image, Word or PowerPoint file.`));
   const ul = el('ul');
-  for (const name of names.slice(0, MAX_ZIP_ENTRIES)) {
+  const line = (name: string) => {
     const data = files.get(name)!;
     const kind = kindOf(name);
     const li = el('li');
@@ -343,10 +347,15 @@ async function zipView(bytes: Uint8Array, open: (name: string, data: Uint8Array)
     if (kind === 'other' || kind === 'zip') b.disabled = true;
     else b.addEventListener('click', () => open(name, data));
     li.append(b);
-    ul.append(li);
+    return li;
+  };
+  ul.append(...names.slice(0, ZIP_FIRST).map(line));
+  if (names.length > ZIP_FIRST) {
+    const rest = el('li');
+    rest.append(restButton(`Show all ${names.length} files`, 'btn btn-ghost btn-sm', ul, ZIP_FIRST, () => rest.replaceWith(...names.slice(ZIP_FIRST).map(line))));
+    ul.append(rest);
   }
   box.append(ul);
-  if (names.length > MAX_ZIP_ENTRIES) box.append(el('p', 'fp-note', `Showing the first ${MAX_ZIP_ENTRIES} files.`));
   if (!names.length) box.append(el('p', 'fp-status', 'This ZIP is empty.'));
   return box;
 }

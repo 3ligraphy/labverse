@@ -72,7 +72,7 @@
 .st-tools { display: flex; gap: 8px; }
 
 /* team cards: light up when asked */
-.st-team { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.st-team { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 14px; }
 .st-card { position: relative; display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: 22px; border: 1px solid var(--st-line); background: var(--st-card); transition: transform .35s cubic-bezier(.2, .8, .2, 1), box-shadow .35s, border-color .35s, background .35s, opacity .35s; }
 .st-card[data-you='true'] { border-color: rgba(255, 255, 255, .22); }
 .st-card[data-absent='true'] { opacity: .7; }

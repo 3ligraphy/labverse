@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 
 GlobalRegistrator.register({ url: 'http://localhost/', width: 1280, height: 800 });
-const { documentView, downloadUrl, extOf, fileNameOf, kindOf } = await import('../src/scripts/file-preview.ts');
+const { documentView, downloadUrl, extOf, fileNameOf, kindOf, zipList } = await import('../src/scripts/file-preview.ts');
 
 test('every hand-in type maps to a viewer; anything else falls back to download', () => {
   assert.equal(kindOf('Proposal.PDF'), 'pdf');
@@ -35,4 +35,22 @@ test('Word and PowerPoint text shows slides as headings, rows as tables and bull
   assert.match(doc.querySelector('.fp-note')?.textContent ?? '', /PowerPoint/);
   const empty = documentView([], 'docx');
   assert.match(empty.textContent ?? '', /no readable text/);
+});
+
+test('a big ZIP lists its first 200 files, and the button brings the rest', () => {
+  const files = new Map(Array.from({ length: 230 }, (_, i) => [`shots/${String(i + 1).padStart(3, '0')}.png`, new Uint8Array(10)]));
+  let opened = '';
+  const box = zipList(files, (name) => { opened = name; });
+  assert.match(box.textContent ?? '', /230 files in this ZIP/);
+  assert.equal(box.querySelectorAll('.fp-entry').length, 200);
+  [...box.querySelectorAll('button')].find((b) => b.textContent === 'Show all 230 files')!.click();
+  assert.equal(box.querySelectorAll('.fp-entry').length, 230);
+  assert.equal(box.querySelectorAll('li').length, 230, 'the button is gone');
+  [...box.querySelectorAll<HTMLButtonElement>('.fp-entry')].at(-1)!.click();
+  assert.equal(opened, 'shots/230.png');
+});
+
+test('a small ZIP has no such button; an empty one says so', () => {
+  assert.equal(zipList(new Map([['a.pdf', new Uint8Array(3)]]), () => {}).querySelectorAll('button').length, 1);
+  assert.match(zipList(new Map(), () => {}).textContent ?? '', /This ZIP is empty/);
 });

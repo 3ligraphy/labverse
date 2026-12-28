@@ -1,5 +1,6 @@
 /* BUENOVA Code — workbench styles. Colors come from the active theme (core/themes.ts sets the --ide-* variables). */
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ide-bg, #1f1f1f); }
+html:has(.st), html:has(.st) body { height: auto; overflow: visible; } /* the start screen is a page that scrolls; only an open project is locked to the window */
 .ide-root, .ide-root *, .ide-menu, .ide-menu *, .ide-quick-veil *, .ide-veil *, .ide-toasts * { box-sizing: border-box; }
 .ide-root, .ide-menu, .ide-quick, .ide-dialog, .ide-toasts {
   font: 13px/1.4 'Segoe UI', system-ui, -apple-system, 'Inter', sans-serif; color: var(--ide-fg);
@@ -243,10 +244,10 @@ kbd { font: 11px/1 inherit; padding: 3px 5px; border: 1px solid var(--ide-border
 
 /* dialogs + toasts */
 .ide-veil { position: fixed; inset: 0; z-index: 4600; display: grid; place-items: center; background: rgb(0 0 0 / 0.35); }
-.ide-dialog { width: min(460px, calc(100vw - 32px)); padding: 20px; background: var(--ide-widget-bg); border: 1px solid var(--ide-border); border-radius: 8px; box-shadow: 0 12px 40px rgb(0 0 0 / 0.5); }
+.ide-dialog { width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 24px); overflow-y: auto; padding: 20px; background: var(--ide-widget-bg); border: 1px solid var(--ide-border); border-radius: 8px; box-shadow: 0 12px 40px rgb(0 0 0 / 0.5); }
 .ide-dialog-msg { margin: 0 0 6px; font-size: 14px; font-weight: 600; } .ide-dialog-detail { margin: 0; color: var(--ide-dim); white-space: pre-wrap; }
 .ide-dialog-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
-.ide-toasts { position: fixed; right: 12px; bottom: 32px; z-index: 4400; display: grid; gap: 8px; width: min(420px, calc(100vw - 24px)); }
+.ide-toasts { position: fixed; right: 12px; bottom: 32px; z-index: 4400; display: grid; gap: 8px; width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 44px); overflow-y: auto; }
 .ide-toast { display: flex; gap: 10px; align-items: flex-start; padding: 10px; background: var(--ide-widget-bg); border: 1px solid var(--ide-border); border-radius: 6px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.35); }
 .ide-toast p { margin: 0; white-space: pre-wrap; word-break: break-word; user-select: text; }
 .ide-toast-body { flex: 1; min-width: 0; } .ide-toast-actions { display: flex; gap: 6px; margin-top: 8px; justify-content: flex-end; }
@@ -282,7 +283,8 @@ kbd { font: 11px/1 inherit; padding: 3px 5px; border: 1px solid var(--ide-border
 .ide-term-host { flex: 1; min-width: 0; position: relative; }
 .ide-term-pane { position: absolute; inset: 4px 0 0 14px; }
 .ide-term-list { width: 190px; flex: none; overflow: auto; border-left: 1px solid var(--ide-border); }
-.ide-term-list .ide-icon-btn { margin-left: auto; opacity: 0; } .ide-term-list .ide-row:hover .ide-icon-btn { opacity: 1; }
+.ide-term-list .ide-icon-btn { margin-left: auto; opacity: 0; } .ide-term-list .ide-row:hover .ide-icon-btn, .ide-term-list .ide-icon-btn:focus-visible { opacity: 1; }
+@media (hover: none) { .ide-term-list .ide-icon-btn { opacity: 0.7; } }
 .ide-term .xterm-viewport { background: transparent !important; }
 
 /* preview + phone emulator */
@@ -370,7 +372,7 @@ kbd { font: 11px/1 inherit; padding: 3px 5px; border: 1px solid var(--ide-border
 .ide-dbg-input { flex: 1; background: none; border: 0; outline: none; color: var(--ide-fg); font: 12px/22px Consolas, 'Cascadia Code', monospace; user-select: text; }
 
 /* start screen: choose a language, or open a recent project */
-.st { min-height: 100dvh; box-sizing: border-box; padding: 18px clamp(16px, 4vw, 48px) 48px; background: var(--ide-bg); color: var(--ide-fg); font: 14px/1.5 'Segoe UI', system-ui, -apple-system, sans-serif; overflow: auto; }
+.st { min-height: 100dvh; box-sizing: border-box; padding: 18px clamp(16px, 4vw, 48px) 48px; background: var(--ide-bg); color: var(--ide-fg); font: 14px/1.5 'Segoe UI', system-ui, -apple-system, sans-serif; }
 .st *, .st *::before { box-sizing: border-box; }
 .st-dim { color: var(--ide-dim); }
 .st-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; max-width: 1180px; margin: 0 auto; }
@@ -382,7 +384,7 @@ kbd { font: 11px/1 inherit; padding: 3px 5px; border: 1px solid var(--ide-border
 .st-hero p { margin: 4px 0 0; max-width: 62ch; }
 .st-cols { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 32px; max-width: 1180px; margin: 0 auto; align-items: start; }
 .st h2 { font-size: 16px; font-weight: 600; margin: 0 0 12px; }
-.st-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.st-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 12px; }
 .st-card { border: 1px solid var(--ide-border); border-radius: 12px; background: var(--ide-side-bg); overflow: hidden; transition: border-color .2s, transform .2s; }
 .st-card:hover, .st-card.picked { border-color: var(--c); }
 .st-card:hover { transform: translateY(-1px); }
@@ -398,14 +400,17 @@ kbd { font: 11px/1 inherit; padding: 3px 5px; border: 1px solid var(--ide-border
 .st-name .ide-input { flex: 1; }
 .st-side { display: grid; gap: 10px; align-content: start; }
 .st-recent-list { display: grid; gap: 2px; }
-.st-recent { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 24px; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; cursor: pointer; }
-.st-recent:hover, .st-recent:focus-visible { background: var(--ide-hover); outline: none; }
+.st-recent { display: flex; align-items: center; gap: 4px; padding-right: 8px; border-radius: 8px; }
+.st-recent:hover, .st-recent:focus-within { background: var(--ide-hover); }
+.st-recent-open { flex: 1; min-width: 0; display: grid; grid-template-columns: 10px minmax(0, 1fr); align-items: center; gap: 0 10px; padding: 7px 8px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .st-dot { width: 10px; height: 10px; border-radius: 50%; }
-.st-recent-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.st-recent .st-dim { font-size: 12px; white-space: nowrap; }
+.st-recent-name { overflow-wrap: anywhere; }
+.st-recent .st-dim { grid-column: 2; font-size: 12px; }
 .st-del { opacity: 0; }
 .st-recent:hover .st-del, .st-del:focus-visible { opacity: 1; }
+@media (hover: none) { .st-del { opacity: 0.7; width: 40px; height: 40px; } }
 .st-import { justify-self: start; display: inline-flex; align-items: center; gap: 4px; }
+.st-all { justify-self: start; margin: 4px 8px; }
 .st-note { font-size: 12.5px; margin: 6px 0 0; }
 .ide-preview-addr { flex: 1; min-width: 0; padding: 3px 10px; border-radius: 6px; background: var(--ide-input-bg); color: var(--ide-dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 860px) { .st-cols { grid-template-columns: minmax(0, 1fr); } }

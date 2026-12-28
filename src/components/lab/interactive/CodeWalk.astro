@@ -89,7 +89,8 @@ const md = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;
   .cw-file { font-size: 12.5px; color: var(--text); padding: 2px 8px; border-radius: 6px; background: var(--code-bg); border: 1px solid var(--line); }
   .cw-title { font-size: 14px; color: var(--text); }
   .cw-count { margin-left: auto; font-size: 12px; color: var(--text-2); }
-  .cw-code { margin: 0; max-height: 380px; overflow: auto; padding: 10px 0; background: var(--code-bg); font: 12.5px/1.7 var(--font-mono); color: var(--text-2); }
+  /* every line is as wide as the longest: the colour of a line does not stop halfway when the code is moved sideways */
+  .cw-code { display: grid; grid-template-columns: minmax(max-content, 1fr); align-content: start; margin: 0; max-height: 380px; overflow: auto; padding: 10px 0; background: var(--code-bg); font: 12.5px/1.7 var(--font-mono); color: var(--text-2); }
   .cw-code:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -2px; }
   .cw-l { display: block; padding: 0 14px 0 0; white-space: pre; transition: background .25s, color .25s; }
   .cw-l i { display: inline-block; width: 3.2em; padding-right: 1em; text-align: right; font-style: normal; color: var(--text-2); user-select: none; }

@@ -4,28 +4,33 @@ import { clear, h, icon } from '../core/dom';
 /* ------------------------------------------------------------------ context menu */
 export type MenuItem = { label: string; key?: string; run?: () => unknown; disabled?: boolean; checked?: boolean; submenu?: MenuItem[] } | 'sep';
 let openMenus: HTMLElement[] = [];
+let menuFrom: HTMLElement | null = null; // what had the keyboard before the menu opened
 export function closeMenus() { openMenus.forEach((m) => m.remove()); openMenus = []; }
 
-export function showMenu(x: number, y: number, items: MenuItem[], opts: { parent?: HTMLElement; onClose?: () => void } = {}) {
-  if (!opts.parent) closeMenus();
+/** `row`: the row of the menu this one belongs to; ← leads back to it. */
+export function showMenu(x: number, y: number, items: MenuItem[], opts: { row?: HTMLElement; onClose?: () => void } = {}) {
+  if (!opts.row) { closeMenus(); menuFrom = document.activeElement as HTMLElement | null; }
   const menu = h('div', { class: 'ide-menu', role: 'menu', tabIndex: -1 });
-  let sub: HTMLElement | null = null;
+  let sub: HTMLElement | null = null, subRow: HTMLElement | null = null;
+  const openSub = (row: HTMLElement, list: MenuItem[] | undefined) => {
+    if (subRow === row && sub?.isConnected) return;
+    sub?.remove(); sub = null; subRow = row;
+    if (!list) return;
+    const r = row.getBoundingClientRect();
+    sub = showMenu(r.right - 2, r.top - 4, list, { row, onClose: opts.onClose });
+  };
+  const enterSub = () => sub?.querySelector<HTMLButtonElement>('.ide-menu-item:not(:disabled)')?.focus();
   for (const it of items) {
     if (it === 'sep') { menu.append(h('div', { class: 'ide-menu-sep' })); continue; }
-    const row = h('button', { class: 'ide-menu-item', role: 'menuitem', type: 'button', disabled: it.disabled },
+    const row = h('button', { class: 'ide-menu-item', role: 'menuitem', type: 'button', disabled: it.disabled, 'aria-haspopup': it.submenu ? 'menu' : null },
       h('span', { class: 'ide-menu-check' }, it.checked ? icon('check') : null),
       h('span', { class: 'ide-menu-label' }, it.label),
       it.submenu ? icon('chevron-right') : h('span', { class: 'ide-menu-key' }, it.key ?? ''));
-    row.addEventListener('mouseenter', () => {
-      sub?.remove(); sub = null;
-      if (it.submenu && !it.disabled) {
-        const r = row.getBoundingClientRect();
-        sub = showMenu(r.right - 2, r.top - 4, it.submenu, { parent: menu });
-      }
-    });
+    row.addEventListener('mouseenter', () => openSub(row, it.disabled ? undefined : it.submenu));
+    row.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' && it.submenu) { e.preventDefault(); openSub(row, it.submenu); enterSub(); } });
     row.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (it.submenu) return;
+      if (it.submenu) { openSub(row, it.submenu); enterSub(); return; }
       closeMenus();
       opts.onClose?.();
       void it.run?.();
@@ -42,9 +47,10 @@ export function showMenu(x: number, y: number, items: MenuItem[], opts: { parent
     const i = rows.indexOf(document.activeElement as HTMLButtonElement);
     if (e.key === 'ArrowDown') { e.preventDefault(); rows[(i + 1) % rows.length]?.focus(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); rows[(i - 1 + rows.length) % rows.length]?.focus(); }
-    else if (e.key === 'Escape') { closeMenus(); opts.onClose?.(); }
+    else if (e.key === 'ArrowLeft' && opts.row) { e.preventDefault(); menu.remove(); opts.row.focus(); }
+    else if (e.key === 'Escape') { closeMenus(); opts.onClose?.(); menuFrom?.focus?.(); }
   });
-  if (!opts.parent) {
+  if (!opts.row) {
     menu.focus();
     const off = (e: Event) => {
       if (openMenus.some((m) => m.contains(e.target as Node))) return;
@@ -191,15 +197,25 @@ export async function ask(placeholder: string, value = '', validate?: (t: string
 }
 
 /* ------------------------------------------------------------------ confirm */
+/** Asks a question; resolves to the pressed button, or null for "no". Until then the keyboard stays inside, afterwards it is back where it was. */
 export function confirmBox(message: string, detail = '', buttons: string[] = ['OK'], danger = false): Promise<string | null> {
   return new Promise((resolve) => {
-    const done = (v: string | null) => { veil.remove(); resolve(v); };
+    const back = document.activeElement as HTMLElement | null;
+    const done = (v: string | null) => { veil.remove(); back?.focus?.(); resolve(v); };
     const btns = buttons.map((b, i) => h('button', { class: `ide-btn${i === 0 ? (danger ? ' danger' : ' primary') : ''}`, type: 'button', onclick: () => done(b) }, b));
-    const box = h('div', { class: 'ide-dialog', role: 'alertdialog', 'aria-modal': 'true' },
-      h('p', { class: 'ide-dialog-msg' }, message), detail ? h('p', { class: 'ide-dialog-detail' }, detail) : null,
+    const box = h('div', { class: 'ide-dialog', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': message, 'aria-describedby': detail ? 'ide-dialog-detail' : null },
+      h('p', { class: 'ide-dialog-msg' }, message), detail ? h('p', { class: 'ide-dialog-detail', id: 'ide-dialog-detail' }, detail) : null,
       h('div', { class: 'ide-dialog-btns' }, btns, h('button', { class: 'ide-btn', type: 'button', onclick: () => done(null) }, 'Cancel')));
     const veil = h('div', { class: 'ide-veil' }, box);
-    veil.addEventListener('keydown', (e) => { if (e.key === 'Escape') done(null); e.stopPropagation(); });
+    veil.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') done(null);
+      if (e.key !== 'Tab') return;
+      e.preventDefault();
+      const stops = [...box.querySelectorAll('button')];
+      stops[(stops.indexOf(document.activeElement as HTMLButtonElement) + (e.shiftKey ? -1 : 1) + stops.length) % stops.length].focus();
+    });
+    veil.addEventListener('mousedown', (e) => { if (!(e.target as Element).closest('button')) e.preventDefault(); }); // the focus stays on the buttons
     document.body.append(veil);
     btns[0].focus();
   });

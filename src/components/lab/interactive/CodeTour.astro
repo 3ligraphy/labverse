@@ -229,7 +229,8 @@ const boxTitle = consoleTitle ?? (hasTerminal ? 'Output' : 'Console');
   .ct-codewrap { position: relative; min-width: 0; height: 380px; background: var(--code-bg); }
   @media (min-width: 900px) { .ct-codewrap { height: auto; min-height: 470px; } }
   .ct-nophone .ct-codewrap { height: auto; min-height: 0; }
-  .ct-code { position: absolute; inset: 0; margin: 0; overflow: auto; padding: 12px 0; background: var(--code-bg); font: 13px/1.75 var(--font-mono); color: var(--cm-var); }
+  /* every line is as wide as the longest: the colour of a line does not stop halfway when the code is moved sideways */
+  .ct-code { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(max-content, 1fr); align-content: start; margin: 0; overflow: auto; padding: 12px 0; background: var(--code-bg); font: 13px/1.75 var(--font-mono); color: var(--cm-var); }
   .ct-nophone .ct-code { position: relative; max-height: 470px; }
   /* code wider than its frame: the bar (scripts/wide.ts) stands in the foot of the frame, and the last lines can be scrolled above it */
   .ct:not(.ct-nophone) .ct-codewrap:has(> .ct-code[data-reach='on']) { display: grid; grid-template-columns: minmax(0, 1fr); align-content: end; }

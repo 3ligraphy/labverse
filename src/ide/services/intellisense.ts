@@ -7,9 +7,11 @@
  *  3. Keywords and snippets for languages that have no language service in the browser (Python, C++, Java, …).
  */
 import * as monaco from 'monaco-editor';
+import { basket } from '../core/basket';
 import { debounce } from '../core/dom';
 import { register } from '../core/commands';
 import type { IDE } from '../core/ide';
+import { showTypeErrors } from '../ui/editors';
 
 const CDN = 'https://cdn.jsdelivr.net/npm/';
 const tsApi: any = (monaco as any).typescript ?? (monaco.languages as any).typescript;
@@ -27,10 +29,20 @@ class TypeAcquisition {
   private active = 0;
   private files = 0;
   private pending = 0;
+  /** Type files on their way to the type checker, as [text, address]. */
+  private types = basket<[string, string]>((files) => {
+    showTypeErrors(!this.pending);
+    for (const f of files) { tsApi.typescriptDefaults.addExtraLib(...f); tsApi.javascriptDefaults.addExtraLib(...f); }
+  }, 1000, 5000);
   constructor(private ide: IDE) {}
 
   private status() {
     this.ide.wb.status('types', 'left', 50, this.pending > 0 ? { iconName: 'sync', text: `Types: ${this.files}`, title: 'Downloading type definitions for IntelliSense…' } : {});
+  }
+  /** One download less to wait for; after the last one the type checker gets everything. */
+  private done() {
+    this.pending--; this.status();
+    if (!this.pending) { this.types.flush(); showTypeErrors(true); }
   }
   private task<T>(fn: () => Promise<T>): Promise<T> {
     return new Promise((resolve, reject) => {
@@ -39,7 +51,7 @@ class TypeAcquisition {
     });
   }
   private async get(url: string): Promise<Response | null> {
-    try { const r = await this.task(() => fetch(url)); return r.ok ? r : null; } catch { return null; }
+    try { const r = await this.task(() => fetch(url, { signal: AbortSignal.timeout?.(20_000) })); return r.ok ? r : null; } catch { return null; }
   }
 
   private pkg(name: string, range = 'latest'): Promise<Pkg | null> {
@@ -88,8 +100,7 @@ class TypeAcquisition {
       const res = await this.get(`${CDN}${p.name}@${p.version}${path}`);
       if (!res) return;
       const text = await res.text();
-      tsApi.typescriptDefaults.addExtraLib(text, virt);
-      tsApi.javascriptDefaults.addExtraLib(text, virt);
+      this.types.add([text, virt]);
       this.files++;
       const dir = path.slice(0, path.lastIndexOf('/'));
       const jobs: Promise<void>[] = [];
@@ -111,7 +122,7 @@ class TypeAcquisition {
         }
       }
       await Promise.all(jobs);
-    } finally { this.pending--; this.status(); }
+    } finally { this.done(); }
   }
 
   private wanted = new Set<string>();
@@ -138,10 +149,10 @@ class TypeAcquisition {
       if (!this.added.has(pj)) {
         this.added.add(pj);
         const text = JSON.stringify({ name: p.name, version: p.version, types: p.json.types ?? p.json.typings, typings: p.json.typings, main: p.json.main, exports: p.json.exports, typesVersions: p.json.typesVersions });
-        tsApi.typescriptDefaults.addExtraLib(text, pj); tsApi.javascriptDefaults.addExtraLib(text, pj);
+        this.types.add([text, pj]);
       }
       await this.addFile(p, entry, depth);
-    } finally { this.pending--; this.status(); }
+    } finally { this.done(); }
   }
 
   /** Looks at package.json and at the imports in the source files, and fetches what is missing. */

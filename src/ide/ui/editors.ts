@@ -7,7 +7,7 @@ import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
 import JsonWorker from 'monaco-editor/language/json/json.worker?worker';
 import CssWorker from 'monaco-editor/language/css/css.worker?worker';
 import HtmlWorker from 'monaco-editor/language/html/html.worker?worker';
-import TsWorker from 'monaco-editor/language/typescript/ts.worker?worker';
+import TsWorker from '../ts-worker?worker';
 import { Emitter, basename, clear, dirname, extname, h, icon, uid } from '../core/dom';
 import { IMAGE, isBinaryPath, type WorkspaceFS } from '../core/fs';
 import { memo, settings } from '../core/settings';
@@ -35,10 +35,24 @@ if (tsApi) {
   tsApi.javascriptDefaults.setCompilerOptions(opts);
   tsApi.typescriptDefaults.setEagerModelSync(true);
   tsApi.javascriptDefaults.setEagerModelSync(true);
-  // packages are installed inside the runtime, not in the editor: "cannot find module" would be noise
-  const quiet = { noSemanticValidation: false, noSyntaxValidation: false, diagnosticCodesToIgnore: [2307, 2732, 2792, 7016, 2875, 1259, 2686, 1375, 1378, 7026, 2688] };
-  tsApi.typescriptDefaults.setDiagnosticsOptions(quiet);
-  tsApi.javascriptDefaults.setDiagnosticsOptions(quiet);
+  showTypeErrors(true);
+}
+
+/**
+ * Syntax errors are always shown. Type errors can only be trusted when a package's types are there completely or not at
+ * all: half of them bring wrong errors into correct code ("Property … does not exist"), so the type loader switches
+ * them off until the rest has arrived.
+ */
+export function showTypeErrors(on: boolean) {
+  for (const defaults of tsApi ? [tsApi.typescriptDefaults, tsApi.javascriptDefaults] : []) {
+    if (defaults.getDiagnosticsOptions().diagnosticCodesToIgnore && defaults.getDiagnosticsOptions().noSemanticValidation === !on) continue;
+    defaults.setDiagnosticsOptions({
+      noSyntaxValidation: false, noSemanticValidation: !on,
+      // packages are installed inside the runtime, not in the editor: "cannot find module" would be noise, and so
+      // would "do you need to install type definitions for node / a test runner?"
+      diagnosticCodesToIgnore: [2307, 2732, 2792, 7016, 2875, 1259, 2686, 1375, 1378, 7026, 2688, 2580, 2582, 2591, 2593],
+    });
+  }
 }
 
 const LANG_BY_EXT: Record<string, string> = {
@@ -603,7 +617,7 @@ export class Editors {
         // siblings of this segment: jump to another file or folder next to it
         const entries = await this.fs.list(dirname(full));
         const r = b.getBoundingClientRect();
-        showMenu(r.left, r.bottom, entries.filter((e) => e.name !== '.git').slice(0, 60).map((e) => ({ label: e.dir ? `${e.name}/` : e.name, checked: e.path === full, run: () => (e.dir ? this.onReveal(e.path) : this.openFile(e.path)) })));
+        showMenu(r.left, r.bottom, entries.filter((e) => e.name !== '.git').map((e) => ({ label: e.dir ? `${e.name}/` : e.name, checked: e.path === full, run: () => (e.dir ? this.onReveal(e.path) : this.openFile(e.path)) })));
       });
       g.crumbsEl.append(b, last ? '' : icon('chevron-right', 'ide-crumb-sep'));
     });

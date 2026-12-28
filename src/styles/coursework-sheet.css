@@ -24,7 +24,7 @@
 .cs-btn-primary { background: var(--cs-acc); color: #0b0f06; border: 0; }
 
 .cs-dist, .cs-stats { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; }
-.cs-dist { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.cs-dist { grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); }
 .cs-dist li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; padding: 9px 14px 10px; border-radius: 12px; border: 1px solid var(--cs-line); background: var(--cs-panel); }
 .cs-dist li:first-child { background: linear-gradient(135deg, rgba(200, 255, 77, .12), transparent), var(--cs-panel); border-color: rgba(200, 255, 77, .3); }
 .cs-dist span { flex: 1 0 100%; font-size: 12.5px; color: var(--cs-dim); }

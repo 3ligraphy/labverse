@@ -65,7 +65,7 @@ const guides = await getSetup();
   .su-layout { display: grid; gap: 48px; padding-block: 56px var(--section-y); }
   @media (min-width: 1024px) {
     .su-layout { grid-template-columns: minmax(0, 1fr) 400px; gap: 64px; }
-    .su-aside { position: sticky; top: calc(var(--nav-h) + 32px); align-self: start; }
+    .su-aside { position: sticky; top: calc(var(--nav-h) + 32px); align-self: start; --cl-max: calc(100dvh - var(--nav-h) - 56px); }
   }
   .steps { list-style: none; padding: 0; }
   .step { display: grid; grid-template-columns: 48px 1fr; gap: 20px; }
